@@ -1,0 +1,1952 @@
+-- src/range.lua: the firing line. Range Day (free practice) and Match.
+local B = require("ob.ballistics")
+local U = require("src.util")
+local D = require("src.data")
+local W = require("src.world")
+local S = require("src.shot")
+local Scope = require("src.scope")
+local I = require("src.input")
+local A = require("src.audio")
+local Fonts = require("src.fonts")
+local Targets = require("src.targets")
+local Spotter = require("src.spotter")
+
+local G = love.graphics
+local atan2 = math.atan2 or math.atan
+
+local R = {}
+R.__index = R
+
+
+-- opts: { rifle = preset, venue = venue, mode = "range"|"match", app = app }
+function R.new(opts)
+  local self = setmetatable({}, R)
+  self.app = opts.app
+  self.settings = opts.app.settings
+  self.mode = opts.mode
+  self.preset = opts.rifle
+  self.venue = opts.venue
+  self.world = W.new(opts.venue, opts.seed or os.time())
+  self.rifle = S.make_rifle(opts.rifle)
+  S.set_temp(self.rifle, self.world.temp)
+  S.zero(self.rifle, self.world, self.settings)
+  self.dope = S.dope(self.rifle, self.world, self.settings, self.world.far * 1.05)
+  if opts.versus and opts.versus.cfg and opts.versus.cfg.mode == "duel" then
+    -- The other shooter is the only target: a silhouette at a range both rifles reach.
+    local reach = self.dope[#self.dope] and self.dope[#self.dope].range or 0
+    local pool = {}
+    for _, tg in ipairs(self.world.targets) do
+      if tg.kind == "ipsc" and tg.dist <= reach * 0.95 then pool[#pool + 1] = tg end
+    end
+    if #pool == 0 then
+      for _, tg in ipairs(self.world.targets) do
+        if tg.dist <= reach * 0.95 and not tg.motion and tg.w >= 0.2 then pool[#pool + 1] = tg end
+      end
+    end
+    if #pool == 0 then pool = { self.world.targets[1] } end
+    local pick = pool[(math.floor((opts.seed or 0) / 5) % #pool) + 1]
+    pick.n, pick.motion = 1, nil
+    self.world.targets = { pick }
+  end
+  self.rng = U.rng((opts.seed or os.time()) + 99)
+  self.cant_rng = U.rng((opts.seed or os.time()) + 7)
+
+  local first = self.world.targets[1]
+  self.yaw = atan2(first.z, first.x)
+  self.pitch = atan2(first.y, math.sqrt(first.x ^ 2 + first.z ^ 2)) - 0.002
+  self.mag_min, self.mag_max = opts.rifle.mag_min or 5, opts.rifle.mag_max or 25
+  self.mag = U.clamp(8, self.mag_min, self.mag_max)
+  self.dial_e, self.dial_w = 0, 0
+  self.time = 0
+  self.breath = { state = "breathe", t = 0, held = 0, recover = 0, meter = 1 }
+  self.recoil = { y = 0, vy = 0, x = 0, vx = 0 }
+  self.bolt = 0
+  self.flights = {}
+  self.dust = {}
+  self.msg, self.msg_t = nil, 0
+  self.lase = nil
+  self.lased = {}
+  self.overlay = nil
+  self.pause = nil
+  self.shots, self.hits = 0, 0
+  self.log = {}
+  self.debriefs = {}
+  self.popups = {}
+  self.zones = {}
+  self.cam = { b = 0 }
+  self.spotter_level = Spotter.level(self.app.career and self.app.career.spotter_n)
+  self.db_i = 0
+  self.pos = D.positions[1]
+  self.cant = 0       -- rifle tilt, rad (+ clockwise from behind)
+  self.heat = 0       -- barrel heat, 0..1
+  self.wind_call = 0  -- the shooter's wind call, m/s (+ blowing left to right)
+  self.stats = { causes = {}, calls = {}, miss_sum = 0, miss_n = 0 }
+  self.calc = { range = 400 * B.M_PER_YD, angle = 0, speed = 0, clock = 3, field = 1 }
+
+  if self.mode == "drill" then
+    -- Wind Drill: ten rounds at plates in the far half of the range; the
+    -- score is hits and how close your wind calls were.
+    local reach = self.dope[#self.dope] and self.dope[#self.dope].range or 0
+    local pool = {}
+    local nt = #self.world.targets
+    for i = math.min(nt, math.ceil(nt / 2)), nt do
+      local tg = self.world.targets[i]
+      if tg.x <= reach and not tg.motion and tg.kind ~= "popper" and tg.w >= 0.2 then pool[#pool + 1] = i end
+    end
+    if #pool == 0 then pool = { 1 } end
+    local seq = {}
+    for i = 1, 10 do seq[i] = pool[1 + math.floor(self.rng.next() * #pool) % #pool] end
+    self.drill = { n = 1, total = 10, hits = 0, pending = 0, seq = seq, state = "live", errs = {}, strength = {} }
+    self:message("Wind Drill: call the wind in the calculator (Y), then shoot.", 6)
+  elseif self.mode == "match" then
+    self.match = {
+      stages = D.matches[self.venue.id], i = 1, state = "brief",
+      score = 0, hits = 0, shots = 0, results = {},
+    }
+    self:start_brief()
+  elseif self.mode == "challenge" or self.mode == "daily" or self.mode == "field" or self.mode == "versus" then
+    -- One synthetic stage run through the match machinery.
+    local st
+    if self.mode == "challenge" then
+      local ch = opts.challenge
+      self.challenge = ch
+      st = { name = ch.name, pos = ch.pos, time = ch.time, seq = ch.seq, info = ch.info }
+    elseif self.mode == "versus" then
+      self.versus = opts.versus
+      self.vmode = self.versus.cfg.mode or "score"
+      self.vrole = self.versus:my_role()
+      local n = opts.seed or 0
+      local pos = D.positions[(math.floor(n / 3) % 3) + 1].id
+      if self.vmode == "duel" then
+        local seq = {}
+        for i = 1, 60 do seq[i] = 1 end
+        st = { name = "Duel", pos = pos, time = 180, seq = seq,
+          info = "The silhouette is the other shooter. A hit scores 4, C 2, D 1. First to 12 wins. X: take cover for two seconds." }
+        self.cover_t, self.cover_cd, self.hit_flash, self.taken = 0, 0, 0, 0
+      elseif self.vmode == "spotter" then
+        st = { name = "Spotter team", pos = pos, time = 240, seq = self:pick_targets(6, true),
+          info = "Your spotter sees where each round lands and reads the wind. Wait for the call. The DOPE card is yours." }
+      else
+        st = { name = "Versus", pos = pos, time = 180, seq = self:pick_targets(6, true),
+          info = "Same range, rifle and weather for both of you. Six rounds. Highest score wins." }
+      end
+    elseif self.mode == "daily" then
+      self.daily_key = opts.daily_key
+      local n = tonumber(opts.daily_key) or 0
+      st = { name = "Daily " .. tostring(opts.daily_key):gsub("^(%d%d%d%d)(%d%d)(%d%d)$", "%1-%2-%3"),
+        pos = D.positions[(math.floor(n / 3) % 3) + 1].id, time = 240, seq = self:pick_targets(6, true),
+        info = "Same venue, rifle and weather for everyone today. Six rounds." }
+    else
+      self.field = true
+      self.lase_left = 3
+      st = { name = "Field Stage", pos = D.positions[2 + math.floor(self.rng.next() * 2) % 2].id, time = 180,
+        seq = self:pick_targets(5, false),
+        info = "Ranges unknown. The DOPE card is yours, the calculator is not, and the rangefinder has three lases. Mil-range off the target sizes (Select)." }
+    end
+    self.match = {
+      stages = { st }, i = 1, state = "brief", single = true,
+      score = 0, hits = 0, shots = 0, results = {},
+    }
+    self:start_brief()
+  elseif self.rifle.sg and self.rifle.sg < 1.2 then
+    self:message(string.format("Warning: stability %.2f. This twist is too slow for the bullet.", self.rifle.sg), 7)
+  else
+    self:message("Range is hot. Lase a plate, dial, and send it.", 5)
+  end
+  return self
+end
+
+function R:message(text, secs)
+  self.msg, self.msg_t = text, secs or 4
+end
+
+---------------------------------------------------------------------------
+-- Match flow
+---------------------------------------------------------------------------
+
+function R:start_brief()
+  local m = self.match
+  local st = m.stages[m.i]
+  m.state = "brief"
+  if st.pos then self.pos = D.position_by_id(st.pos) end
+  m.seq_i = 1
+  m.time_left = st.time
+  m.stage_hits, m.stage_points = 0, 0
+  m.stage_a, m.stage_gongs, m.first_hit = 0, 0, false
+  m.pending = 0
+  for _, tg in ipairs(self.world.targets) do tg.marks = {} end
+end
+
+-- n targets in firing order, reachable with this rifle: no tiny plates, a
+-- popper at most once (it lies down after a hit), movers only if asked.
+function R:pick_targets(n, movers)
+  local reach = self.dope[#self.dope] and self.dope[#self.dope].range or 0
+  local pool = {}
+  for i, tg in ipairs(self.world.targets) do
+    if tg.dist <= reach * 0.97 and (movers or not tg.motion) and tg.w >= 0.2 then pool[#pool + 1] = i end
+  end
+  if #pool == 0 then pool = { 1 } end
+  local seq, used = {}, {}
+  for k = 1, n do
+    local pick
+    for _ = 1, 30 do
+      pick = pool[1 + math.floor(self.rng.next() * #pool) % #pool]
+      if not (self.world.targets[pick].kind == "popper" and used[pick]) then break end
+    end
+    if self.world.targets[pick].kind == "popper" then used[pick] = true end
+    seq[k] = pick
+  end
+  return seq
+end
+
+-- The end of a single-stage mode (or a whole match): records and rewards.
+function R:finish_match()
+  local m, app = self.match, self.app
+  if self.challenge then
+    local ch = self.challenge
+    m.goal_ok = D.goal_met(ch.goal, m)
+    if m.goal_ok then m.badge = app:award("ch_" .. ch.id, ch.reward) end
+    app:save()
+  elseif self.versus then
+    local v = self.versus
+    if self.vmode == "spotter" then
+      if m.hits >= 4 then m.badge = app:award("spotter_team") end
+    else
+      m.versus_result = (v.opp.known and v.opp.done) and (m.score > v.opp.score and "win" or (m.score < v.opp.score and "loss" or "tie")) or nil
+    end
+    app:add_points(m.score, "Versus")
+    app:save()
+  elseif self.daily_key then
+    local first = not (app.career.daily.best and app.career.daily.best[self.daily_key])
+    app:record_daily(self.daily_key, m.score)
+    if first then app:add_points(m.score, "Daily") end
+  elseif self.field then
+    if m.hits >= 4 then m.badge = app:award("hunter") end
+    app:add_points(m.score, "Field Stage")
+    app:save()
+  else
+    app:record_match(self.venue.id, self.preset.id, m.score)
+  end
+end
+
+-- Back to the title; ends a Wi-Fi session politely.
+function R:leave()
+  if self.versus then self.versus:bye(); self.versus:close() end
+  self.app:go_title()
+end
+
+function R:called_target()
+  local d = self.drill
+  if d then
+    if d.state ~= "live" or d.n > d.total then return nil end
+    return self.world.targets[d.seq[d.n]]
+  end
+  local m = self.match
+  if not m or m.state ~= "live" then return nil end
+  local st = m.stages[m.i]
+  local n = st.seq[m.seq_i]
+  return n and self.world.targets[n] or nil
+end
+
+function R:end_stage(reason)
+  local m = self.match
+  if m.state ~= "live" then return end
+  m.state = "done"
+  m.reason = reason
+  m.results[m.i] = { hits = m.stage_hits, points = m.stage_points, of = #m.stages[m.i].seq }
+  m.score = m.score + m.stage_points
+end
+
+---------------------------------------------------------------------------
+-- Update
+---------------------------------------------------------------------------
+
+function R:sway(dt)
+  local s = self.settings.sway
+  local k = (s == "off") and 0 or ((s == "low") and 0.5 or 1)
+  local b = self.breath
+  local t = self.time
+  -- Breathing cycle and the effect of holding it.
+  if b.state == "breathe" then
+    if I.down("breath") and b.recover <= 0 then b.state = "hold"; b.held = 0 end
+    b.meter = math.min(1, b.meter + dt * 0.25)
+  elseif b.state == "hold" then
+    b.held = b.held + dt
+    b.meter = math.max(0, b.meter - dt / 10)
+    if not I.down("breath") then
+      b.state = "breathe"
+    elseif b.meter <= 0 then
+      b.state = "breathe"; b.recover = 3
+      self:message("Out of breath.", 2)
+    end
+  end
+  b.recover = math.max(0, b.recover - dt)
+  local hold = (b.state == "hold")
+  local target_amp = hold and 0 or ((b.recover > 0) and 1.6 or 1)
+  b.amp = (b.amp or 1) + (target_amp - (b.amp or 1)) * math.min(1, dt * 2.5)
+  local wobble = hold and (0.5 + math.max(0, b.held - 5) * 0.35) or (1 + b.recover * 0.3)
+  b.wobble = (b.wobble or 1) + (wobble - (b.wobble or 1)) * math.min(1, dt * 3)
+  local A0 = 0.16 * k * b.wobble * self.pos.sway * (self.preset.sway_k or 1)
+  local wx = A0 * (0.6 * math.sin(0.73 * t) + 0.4 * math.sin(1.91 * t + 1.3) + 0.15 * math.sin(4.1 * t))
+  local wy = A0 * (0.6 * math.sin(0.91 * t + 0.5) + 0.4 * math.sin(2.31 * t) + 0.15 * math.sin(3.7 * t + 2))
+  b.phase = (b.phase or 0) + dt * 2 * math.pi / 4.2
+  local breathe = 0.45 * k * b.amp * math.sin(b.phase)
+  -- The rifle's tilt wanders too (a bubble level on the scope shows it).
+  local sigma = math.rad(self.pos.cant) * k * (hold and 0.5 or 1)
+  local tau = 2.5
+  self.cant = self.cant - self.cant / tau * dt + sigma * math.sqrt(2 * dt / tau) * self.cant_rng.gauss()
+  local pulse = hold and 0.025 * k * math.max(0, math.sin(t * 2 * math.pi * 1.2)) ^ 8 or 0
+  return wx, wy + breathe + pulse
+end
+
+function R:aim_view()
+  local sx, sy = self.sway_x or 0, self.sway_y or 0
+  return self.yaw + (sx + self.recoil.x) / 1000, self.pitch + (sy + self.recoil.y) / 1000
+end
+
+function R:fire()
+  local yaw = self.yaw + (self.sway_x or 0) / 1000
+  local pitch = self.pitch + (self.sway_y or 0) / 1000
+  -- A small, random trigger disturbance.
+  local jerk = (self.settings.sway == "off") and 0 or 0.04 * (self.preset.trigger_k or 1)
+  yaw = yaw + self.rng.gauss() * jerk / 1000
+  pitch = pitch + self.rng.gauss() * jerk / 1000
+  local called = self:called_target()
+  local res = S.fire(self.rifle, self.world, self.settings, { yaw = yaw, pitch = pitch },
+    { e = self.dial_e, w = self.dial_w }, self.rng, called, { heat = self.heat, cant = self.cant })
+  res.wind_call = self.calc.touched and self:calc_cross() or nil
+  res.pos = self.pos.id
+  self.heat = math.min(1, self.heat + (0.04 + self.preset.recoil * 0.012) * (self.preset.heat_k or 1))
+  if self.preset.custom then self.preset.rounds = (self.preset.rounds or 0) + 1 end
+  self.flights[#self.flights + 1] = { res = res, t = 0, called = called, n = self.shots + 1 }
+  self._last_res = res
+  self.shots = self.shots + 1
+  local pitch = 1.15 - math.min(0.4, self.preset.recoil / 30)
+  A.play(self.preset.id == "22lr" and "rimfire" or "shot", (self.preset.brake and 1.0 or 0.9) * (self.preset.suppressed and 0.35 or 1), pitch)
+  if self.preset.brake then
+    -- The brake blasts sideways: louder, and a cloud of dust that hangs in
+    -- front of the scope for a moment.
+    A.play("blast", 0.8, pitch)
+    local col = self.world.venue.grass
+    for _ = 1, 7 do
+      self.dust[#self.dust + 1] = {
+        x = 3 + self.rng.next() * 3, y = (self.world:ground(4, 0)) + 0.4 + self.rng.next() * 0.8, z = self.rng.gauss() * 1.2,
+        vx = 0.5, vy = 0.4 + self.rng.next(), vz = self.rng.gauss() * 0.6,
+        size = 0.6 + self.rng.next() * 0.5, age = 0, life = 0.9 + self.rng.next() * 0.5,
+        r = col[1] * 0.8 + 0.2, g = col[2] * 0.75 + 0.18, b = col[3] * 0.65 + 0.12,
+      }
+    end
+  end
+  for i, delay in ipairs(self.venue.echo or {}) do
+    A.later(delay, "echo", 0.5 / i * (self.preset.suppressed and 0.35 or 1), pitch)
+  end
+  -- Recoil: the view jumps and settles a little off.
+  local kick = self.preset.recoil * 2.2 * self.pos.recoil
+  self.recoil.vy = self.recoil.vy + kick * 14
+  self.recoil.vx = self.recoil.vx + self.rng.gauss() * kick * 3
+  self.yaw = self.yaw + self.rng.gauss() * self.preset.recoil * 0.03 / 1000
+  self.pitch = self.pitch + self.rng.gauss() * self.preset.recoil * 0.03 / 1000
+  self.bolt = (self.preset.id == "50bmg") and 2.0 or 1.1
+  A.later(0.55, "bolt", 0.6)
+  if self.drill then
+    self.drill.n = self.drill.n + 1
+    self.drill.pending = self.drill.pending + 1
+  end
+  if self.match and self.match.state == "live" then
+    local m = self.match
+    self.flights[#self.flights].stage_idx = m.seq_i
+    m.seq_i = m.seq_i + 1
+    m.pending = m.pending + 1
+    m.shots = m.shots + 1
+  end
+end
+
+-- The steam of dust a heavy splash throws up.
+function R:puff(x, y, z, n, size)
+  local col = self.world.venue.grass
+  for _ = 1, n do
+    self.dust[#self.dust + 1] = {
+      x = x + self.rng.gauss() * 0.3, y = y + 0.2 + self.rng.next() * 0.4, z = z + self.rng.gauss() * 0.3,
+      vx = self.rng.gauss() * 0.8, vy = 1 + self.rng.next() * 2.5, vz = self.rng.gauss() * 0.8,
+      size = (0.25 + self.rng.next() * 0.35) * (size or 1), age = 0, life = 1.4 + self.rng.next(),
+      r = col[1] * 0.75 + 0.15, g = col[2] * 0.7 + 0.12, b = col[3] * 0.6 + 0.1,
+    }
+  end
+end
+
+function R:popup(x, y, z, text, color, big)
+  self.popups[#self.popups + 1] = { x = x, y = y, z = z, text = text, age = 0, color = color or { 1, 1, 1 }, big = big }
+end
+
+function R:resolve(fl)
+  local res = fl.res
+  local imp = res.impact
+  local w = self.world
+  local c = res.call
+  local called = fl.called
+  local hit = imp and imp.kind == "target"
+  local tg_hit = hit and imp.target or nil
+  local counts = hit and imp.counts ~= false
+  local scored = counts and (not called or tg_hit == called)
+  local zone = hit and imp.zone or nil
+  local pts = scored and Targets.points(tg_hit.dist, zone) or 0
+  if scored and self.vmode == "duel" then pts = ({ A = 4, C = 2, D = 1 })[zone] or 1 end
+  local live_scored = self.match or self.drill
+  -- How far the miss was, in metres at the plate.
+  local miss_m = c and math.sqrt(c.up ^ 2 + c.right ^ 2) * c.rho / 1000 or nil
+  local near = (not hit) and c and miss_m < math.max(1.2, c.target.w * 1.5)
+
+  if hit then
+    local tg = tg_hit
+    tg.swing_v = tg.swing_v + U.clamp(imp.lat / tg.w * 6, -2, 2) + 1.5
+    tg.flash = 0.12
+    tg.marks[#tg.marks + 1] = { imp.lat, imp.vert }
+    local d = math.sqrt(imp.x ^ 2 + imp.y ^ 2 + imp.z ^ 2)
+    local delay = d / w.sound_speed
+    local vol = U.clamp(1.2 - d / 2500, 0.25, 1)
+    if tg.kind == "gong" then
+      A.later(delay, "gong", vol, tg.pitch)
+      tg.swing_v = tg.swing_v + 1.2
+    elseif tg.kind == "popper" then
+      A.later(delay, "ding", vol, 1.5)
+      w:drop(tg)
+    elseif tg.kind == "bull" and not counts then
+      A.later(delay, "ding", vol * 0.6, 0.55)
+    elseif tg.kind == "ipsc" or tg.kind == "walker" then
+      A.later(delay, "thud", vol * 0.7)
+    else
+      A.later(delay, "ding", vol)
+    end
+  elseif imp then
+    local d = math.sqrt(imp.x ^ 2 + imp.z ^ 2)
+    -- A splash right beside the plate is a bigger, closer-looking puff.
+    local close_splash = false
+    if c then
+      local dxm, dzm = imp.x - (c.tx or c.target.x), imp.z - (c.tz or c.target.z)
+      close_splash = math.sqrt(dxm * dxm + dzm * dzm) < 12
+    end
+    self:puff(imp.x, imp.y, imp.z, close_splash and 18 or 9, close_splash and 1.6 or 1)
+    A.later(d / w.sound_speed, "thud", U.clamp((close_splash and 1.0 or 0.8) - d / 2500, 0.1, 0.7))
+  end
+  if near then
+    -- The bullet went past close enough to hear.
+    local tgp = c.target
+    A.later(math.sqrt(tgp.x ^ 2 + tgp.z ^ 2) / w.sound_speed + 0.1, "whiz", U.clamp(0.7 - tgp.dist / 3500, 0.15, 0.6))
+  end
+
+  local db = self:make_debrief(fl)
+  local an = db and db.an
+
+  -- Popup over the target.
+  if hit then
+    local lift = tg_hit.h * 0.6 + 0.5
+    if scored and tg_hit.kind ~= "plate" and zone and zone ~= "core" then
+      local zc = { A = { 0.55, 1, 0.55 }, C = { 1, 0.85, 0.35 }, D = { 1, 0.6, 0.4 } }
+      self:popup(tg_hit.x, tg_hit.y + lift, tg_hit.z, string.format("%s +%d", zone, pts), zc[zone], true)
+    elseif scored then
+      self:popup(tg_hit.x, tg_hit.y + lift, tg_hit.z, string.format("+%d", pts), { 0.7, 1, 0.7 }, true)
+    elseif not counts then
+      self:popup(tg_hit.x, tg_hit.y + lift, tg_hit.z, "edge", { 1, 0.6, 0.45 })
+    else
+      self:popup(tg_hit.x, tg_hit.y + lift, tg_hit.z, "wrong plate", { 1, 0.6, 0.45 })
+    end
+  elseif near then
+    self:popup(c.tx or c.target.x, (c.ty or c.target.y) + c.target.h * 0.6 + 0.5, c.tz or c.target.z, "close!", { 1, 0.85, 0.5 })
+  end
+
+  -- The call.
+  local ctx = {
+    style = self.settings.spotter_style, level = self.spotter_level, rng = self.rng, tg = tg_hit or (c and c.target),
+    called = called, near = near, unit = U.angle_name(),
+  }
+  if scored then
+    ctx.result, ctx.dist, ctx.vel, ctx.zone, ctx.pts = "hit", U.dist(tg_hit.dist), U.velocity(imp.v), zone, pts
+    ctx.popper, ctx.gong = tg_hit.kind == "popper", tg_hit.kind == "gong"
+  elseif hit and not counts then
+    ctx.result = "edge"
+  elseif hit and called then
+    ctx.result = "wrong"
+  elseif c then
+    local up, rt = c.up / U.angle_unit_mil(), c.right / U.angle_unit_mil()
+    ctx.result = "miss"
+    ctx.up_n, ctx.right_n = U.ang(math.abs(c.up)), U.ang(math.abs(c.right))
+    ctx.up_dir, ctx.right_dir = up >= 0 and "high" or "low", rt >= 0 and "right" or "left"
+  elseif imp then
+    ctx.result = "dirt"
+    ctx.ground = U.dist(math.sqrt(imp.x ^ 2 + imp.z ^ 2))
+  else
+    ctx.result = "none"
+  end
+  if an and not (self.match and self.match.state == "live") and not self.drill then
+    ctx.wind = Spotter.wind_read(self.spotter_level, an.eff_wind, db.gusty, self.rng, U.speed_value, U.speed_unit())
+    -- The biggest cause, other than the dialled solution, for the coach.
+    local best, bv = nil, 0.15
+    for _, r2 in ipairs(an.rows) do
+      local mag = math.sqrt(r2.v * r2.v + r2.h * r2.h)
+      if r2.key ~= "dial" and r2.key ~= "hold" and mag > bv then best, bv = r2, mag end
+    end
+    if best then ctx.cause = string.format("%s, %s %s", best.name:lower(), U.ang(bv), U.angle_name()) end
+  end
+  local text
+  if self.vmode == "spotter" and self.vrole == "shooter" then
+    text = scored and ("Hit." .. (zone and (" " .. zone .. " zone.") or "")) or "Shot away. Wait for your spotter."
+  elseif self.settings.spotter then
+    text = Spotter.line(ctx)
+  else
+    text = scored and "Hit." or (hit and not counts and "Edge." or "Miss.")
+  end
+  self:message(text, 5)
+  self.app:note_spotter_shot()
+  self.spotter_level = Spotter.level(self.app.career.spotter_n)
+
+  if scored then
+    self.hits = self.hits + 1
+    if zone and Targets.ZONE_VALUE[zone] then self.zones[zone] = (self.zones[zone] or 0) + 1 end
+    local rec = self.app:note_hit(self, tg_hit, zone)
+    if rec then self:message(text .. "   " .. rec, 7) end
+  else
+    self.app:note_miss()
+  end
+
+  if self.drill then
+    local d = self.drill
+    d.pending = math.max(0, d.pending - 1)
+    if scored then d.hits = d.hits + 1 end
+    if db and db.call_err then
+      d.errs[#d.errs + 1] = math.abs(db.call_err) / B.MPS_PER_MPH
+      d.strength[#d.strength + 1] = db.call_strength / B.MPS_PER_MPH
+    end
+    if d.n > d.total and d.pending == 0 then
+      d.state = "done"
+      local mean = 0
+      for _, e in ipairs(d.errs) do mean = mean + e end
+      mean = (#d.errs > 0) and mean / #d.errs or nil
+      d.mean_err = mean
+      d.points = d.hits + ((mean and mean < 1.5) and 3 or 0)
+      if self.app.add_points then self.app:add_points(d.points, "Wind Drill") end
+      self.app:note_drill(mean)
+    end
+  end
+  self.log[#self.log + 1] = { n = fl.n, hit = scored, text = text }
+  if self.versus then
+    if self.vmode == "spotter" and self.vrole == "shooter" then
+      local an = db and db.an
+      self.versus:event("shot", fl.n, scored and 1 or 0, an and string.format("%.2f", an.up) or "x",
+        an and string.format("%.2f", an.right) or "x", called and called.n or 0, called and string.format("%.0f", called.dist) or 0)
+    elseif self.vmode == "duel" and scored then
+      self.versus:event("hit", zone or "D", pts)
+    end
+  end
+  if self.match then
+    local m = self.match
+    m.pending = math.max(0, m.pending - 1)
+    if m.state == "live" and scored then
+      m.stage_hits = m.stage_hits + 1
+      m.stage_points = m.stage_points + pts
+      m.hits = m.hits + 1
+      if zone == "A" then m.stage_a = (m.stage_a or 0) + 1 end
+      if tg_hit.kind == "gong" then m.stage_gongs = (m.stage_gongs or 0) + 1 end
+      if fl.stage_idx == 1 then m.first_hit = true end
+    end
+    if m.state == "live" and m.seq_i > #m.stages[m.i].seq and m.pending == 0 then
+      self:end_stage("complete")
+    end
+  end
+end
+
+-- What the debrief screen shows about a shot: the miss split into causes
+-- and the path as seen from the side and from above.
+function R:make_debrief(fl)
+  local res = fl.res
+  local inp = res.inp
+  local ok, an = pcall(S.analyze, self.rifle, self.world, self.settings, res)
+  if not ok then an = nil end
+  local db = { n = fl.n, an = an, match_live = self.match and self.match.state == "live" }
+  if inp and #res.flight > 1 then
+    local yaw, pitch = inp.yaw, inp.pitch
+    local cy, sy, tp = math.cos(yaw), math.sin(yaw), math.tan(pitch)
+    local imp = res.impact
+    local t_end = imp and imp.t or math.huge
+    local pts = {}
+    local last_d = 0
+    local end_d
+    if an then end_d = (an.tx * cy + an.tz * sy) * 1.08 end
+    for _, p in ipairs(res.flight) do
+      local d = p.x * cy + p.z * sy
+      if p.t > t_end then break end
+      if end_d and d > end_d and not imp then break end
+      pts[#pts + 1] = { d = d, h = p.y - d * tp, lat = -p.x * sy + p.z * cy,
+        g = self.world:ground(p.x, p.z) - d * tp }
+      last_d = d
+    end
+    if imp then
+      local d = imp.x * cy + imp.z * sy
+      pts[#pts + 1] = { d = d, h = imp.y - d * tp, lat = -imp.x * sy + imp.z * cy, g = imp.y - d * tp }
+    end
+    local chart = { pts = pts, zones = {} }
+    if an then
+      local tg = an.target
+      local td = an.tx * cy + an.tz * sy
+      chart.plate = { d = td, h = tg.y - td * tp, w = tg.w, hh = tg.h, lat = -an.tx * sy + an.tz * cy, n = tg.n }
+    end
+    for i, zn in ipairs(self.world.zones) do
+      chart.zones[i] = {
+        start = zn.start / math.max(cy, 0.2),
+        flown = inp.shot.wind[i].cross, now = inp.now_wind[i].cross,
+        vert = inp.shot.wind[i].vert,
+        k = zn.terrain_k, relief = zn.relief,
+      }
+    end
+    if self.settings.ghost and an and not an.hit then
+      local g = S.ghost(self.rifle, self.settings, res)
+      if g then
+        chart.ghost = {}
+        for _, p in ipairs(g) do
+          local d = p.x * cy + p.z * sy
+          chart.ghost[#chart.ghost + 1] = { d = d, h = p.y - d * tp, lat = -p.x * sy + p.z * cy }
+        end
+        db.ghost_end = g[#g]
+      end
+    end
+    db.chart = chart
+    local gsum = 0
+    for i = 1, #inp.shot.wind do gsum = gsum + math.abs(inp.shot.wind[i].cross - inp.now_wind[i].cross) end
+    db.gusty = gsum / math.max(1, #inp.shot.wind) > 1.0 * B.MPS_PER_MPH
+  end
+  if an then
+    local hv = 0
+    for _, r in ipairs(an.rows) do
+      local mag = math.sqrt(r.v * r.v + r.h * r.h)
+      local c = self.stats.causes[r.key] or { sum = 0, n = 0 }
+      c.sum, c.n = c.sum + mag, c.n + 1
+      self.stats.causes[r.key] = c
+    end
+    if not an.hit then
+      self.stats.miss_sum = self.stats.miss_sum + math.sqrt(an.up ^ 2 + an.right ^ 2)
+      self.stats.miss_n = self.stats.miss_n + 1
+    end
+    if res.wind_call and an.eff_wind then
+      db.call = res.wind_call
+      db.call_err = res.wind_call - an.eff_wind
+      -- Positive: you called the wind stronger than it was (in its direction).
+      local dir = an.eff_wind >= 0 and 1 or -1
+      db.call_strength = db.call_err * dir
+      if math.abs(an.eff_wind) > 0.5 * B.MPS_PER_MPH then
+        self.stats.calls[#self.stats.calls + 1] = { err = db.call_err, strength = db.call_strength }
+      end
+    end
+  end
+  self.debriefs[#self.debriefs + 1] = db
+  if #self.debriefs > 30 then table.remove(self.debriefs, 1) end
+  if self.overlay ~= "debrief" then self.db_i = #self.debriefs end
+  if self.app.log_shot then
+    pcall(self.app.log_shot, self.app, self, fl, db)
+  end
+  return db
+end
+
+-- Takes cover (duel): hidden and safe for a moment, then a pause before the next time.
+function R:take_cover()
+  if self.cover_t > 0 or self.cover_cd > 0 then return false end
+  self.cover_t = 1.8
+  self.versus:event("duck", 1)
+  return true
+end
+
+-- What the other device tells us.
+function R:versus_events()
+  local v = self.versus
+  while true do
+    local ev = v:poll()
+    if not ev then break end
+    local a = ev.args
+    if ev.kind == "duck" and self.vmode == "duel" then
+      local tg = self.world.targets[1]
+      if tg then tg.hidden = (a[1] == "1") end
+    elseif ev.kind == "hit" and self.vmode == "duel" then
+      local pts = tonumber(a[2]) or 1
+      self.taken = (self.taken or 0) + pts
+      self.hit_flash = 0.7
+      self.cover_t, self.cover_cd = 3, 0
+      v:event("duck", 1)
+      A.play("gong", 0.4)
+      self:message(string.format("HIT! %s zone, %d against you.", a[1], pts), 3)
+    elseif ev.kind == "corr" then
+      local up, right = tonumber(a[1]) or 0, tonumber(a[2]) or 0
+      local txt = string.format("%s, %s", (math.abs(up) < 0.005) and "elevation ok" or (U.ang(math.abs(up)) .. (up > 0 and " up" or " down")),
+        (math.abs(right) < 0.005) and "windage ok" or (U.ang(math.abs(right)) .. (right > 0 and " right" or " left")))
+      self.spot_text = "Come " .. txt
+      self.spot_hud = string.format("%s %s  %s %s", up >= 0 and "U" or "D", U.ang(math.abs(up)), right >= 0 and "R" or "L", U.ang(math.abs(right)))
+      self:message("SPOTTER: " .. self.spot_text, 9)
+      A.play("beep", 0.6)
+    elseif ev.kind == "wind" then
+      local mph = tonumber(a[1]) or 0
+      local txt = math.abs(mph) < 1 and "wind light" or string.format("wind about %.0f mph from the %s",
+        math.abs(U.speed_value(math.abs(mph) * B.MPS_PER_MPH)), mph > 0 and "left" or "right")
+      self.spot_wind = txt
+      self.spot_wind_hud = math.abs(mph) < 1 and "wind light" or string.format("wind %.0f %s", math.abs(U.speed_value(math.abs(mph) * B.MPS_PER_MPH)), mph > 0 and "from L" or "from R")
+      self:message("SPOTTER: " .. txt, 8)
+      A.play("beep", 0.6)
+    end
+  end
+end
+
+-- Keeps the Wi-Fi session going (also while the pause menu is open).
+function R:pump_versus(dt)
+  local v, m = self.versus, self.match
+  if not v then return end
+  v.clock = self.world.time
+  if m then
+    v:set_score(m.score + (m.state == "live" and m.stage_points or 0), m.stage_hits or 0, m.shots or 0,
+      m.state == "done" or m.state == "summary")
+  end
+  v:update(dt)
+  self:versus_events()
+  -- Spotter round: tell the spotter which target is up.
+  if self.vmode == "spotter" and self.vrole == "shooter" and m and m.state == "live" then
+    local tg = self:called_target()
+    if tg and tg ~= self.last_called then
+      self.last_called = tg
+      v:event("tgt", tg.n, string.format("%.1f", tg.dist), string.format("%.2f", tg.w), string.format("%.2f", tg.h), tg.kind or "plate")
+    end
+  end
+  if self.vmode == "duel" and m then
+    self.hit_flash = math.max(0, (self.hit_flash or 0) - dt)
+    if self.cover_t > 0 then
+      self.cover_t = self.cover_t - dt
+      if self.cover_t <= 0 then
+        self.cover_t, self.cover_cd = 0, 2.5
+        v:event("duck", 0)
+      end
+    else
+      self.cover_cd = math.max(0, self.cover_cd - dt)
+    end
+    if m.state == "live" and (m.stage_points >= 12 or v.opp.score >= 12 or v.opp.done) then
+      self:end_stage("complete")
+      self:message(m.stage_points >= 12 and "First to twelve. You win!" or "The other shooter got there first.", 5)
+    end
+  end
+  if m and m.state == "summary" and not m.versus_checked and v.opp.known and v.opp.done then
+    m.versus_checked = true
+    if m.score > v.opp.score then
+      m.badge = self.app:award("duelist")
+      m.versus_result = "win"
+    else
+      m.versus_result = m.score < v.opp.score and "loss" or "tie"
+    end
+  end
+  if v.state == "lost" and not self.versus_lost then
+    self.versus_lost = true
+    self:message("Lost contact with " .. (v.peer_name or "the other shooter") .. ".", 6)
+  end
+end
+
+function R:update(dt)
+  self:pump_versus(dt)
+  if self.pause then return self:update_pause(dt) end
+  self.time = self.time + dt
+  local w = self.world
+  w:update(dt)
+  self.heat = self.heat * math.exp(-dt / 90)
+  if math.floor(w.time / 20) ~= math.floor((w.time - dt) / 20) then S.set_temp(self.rifle, w.temp) end
+  A.update(dt)
+  if self.msg_t > 0 then self.msg_t = self.msg_t - dt end
+  do -- wind noise follows the wind at the shooter, gusts included
+    local z = w.zones[1]
+    A.set_ambient(U.clamp(z.speed / (14 * B.MPS_PER_MPH), 0.05, 1) * (self.settings.detail == "low" and 0.6 or 1))
+  end
+
+  local m = self.match
+  if self.drill and self.drill.state == "done" then
+    if I.pressed("a") and #self.flights == 0 then I.consume("a"); self.app:go_title(); return end
+  end
+  if m then
+    if m.state == "brief" then
+      if I.pressed("a") then m.state = "live"; A.play("beep", 0.8); I.consume("a") end
+      if I.pressed("b") then self:leave(); return end
+    elseif m.state == "live" then
+      m.time_left = m.time_left - dt
+      if m.time_left <= 0 then
+        m.time_left = 0
+        self:end_stage("time")
+        self:message("Time!", 3)
+      end
+    elseif m.state == "done" then
+      if I.pressed("a") and #self.flights == 0 then
+        I.consume("a")
+        if m.i < #m.stages then
+          m.i = m.i + 1
+          self:start_brief()
+        else
+          m.state = "summary"
+          self:finish_match()
+        end
+      end
+    elseif m.state == "summary" then
+      if I.pressed("a") or I.pressed("b") then self:leave(); return end
+    end
+  end
+
+  -- Aim: the stick moves the line of sight; speed scales with the field
+  -- of view, the right stick is a fine adjust.
+  local hf = Scope.half_fov(self.mag)
+  local st = I.stick
+  local function curve(v) return v * math.abs(v) end
+  self.yaw = self.yaw + (curve(st.lx) * 1.1 + st.rx * 0.18) * hf * dt
+  self.pitch = self.pitch - (curve(st.ly) * 1.1 + st.ry * 0.18) * hf * dt
+  self.yaw = U.clamp(self.yaw, -0.25, 0.25)
+  self.pitch = U.clamp(self.pitch, -0.35, 0.35)
+
+  local live = not m or m.state == "live"
+  if self.overlay == "debrief" then
+    if I.pressed("left") then self.db_i = math.max(1, self.db_i - 1) end
+    if I.pressed("right") then self.db_i = math.min(#self.debriefs, self.db_i + 1) end
+    if I.pressed("b") then self.overlay = nil; I.consume("b") end
+  elseif self.overlay == "calc" then
+    self:update_calc()
+  elseif self.overlay ~= "list" then
+    if I.down("zoomin") then self.mag = math.min(self.mag_max, self.mag * (1 + 1.2 * dt)) end
+    if I.down("zoomout") then self.mag = math.max(self.mag_min, self.mag / (1 + 1.2 * dt)) end
+    local click = U.click_mil()
+    local function turret(de, dw)
+      self.dial_e = U.clamp(U.round(self.dial_e / click + de) * click, -5, 35)
+      self.dial_w = U.clamp(U.round(self.dial_w / click + dw) * click, -12, 12)
+      A.play("click", 0.5)
+    end
+    if I.pressed("up") then turret(1, 0) end
+    if I.pressed("down") then turret(-1, 0) end
+    if I.pressed("right") then turret(0, 1) end
+    if I.pressed("left") then turret(0, -1) end
+    -- Zeroing the turrets takes a double press, so a stray B cannot lose
+    -- a dialled solution.
+    if I.pressed("b") and (not m or m.state == "live") and (self.dial_e ~= 0 or self.dial_w ~= 0) then
+      if self.zero_arm and self.time <= self.zero_arm then
+        self.zero_arm = nil
+        self.dial_e, self.dial_w = 0, 0
+        A.play("click", 0.5); A.later(0.06, "click", 0.5)
+        self:message("Turrets back to zero.", 2)
+      else
+        self.zero_arm = self.time + 0.6
+        A.play("click", 0.3)
+        self:message("Press B again to zero the turrets.", 1)
+      end
+    end
+  end
+  if I.pressed("a") and live and self.overlay ~= "calc" then self:do_lase() end
+  local function toggle(name)
+    if self.overlay == name then self.overlay = nil else self.overlay = name end
+  end
+  if I.pressed("x") then
+    if self.vmode == "duel" then
+      if live and not self:take_cover() then self:message("Cover not ready.", 1.5) end
+    elseif self.vmode == "spotter" then
+      self:message("Your spotter has the wind.", 2)
+    else
+      toggle("kestrel")
+    end
+  end
+  if I.pressed("y") then
+    local h = (self.field or self.vmode == "spotter") and "card" or self.settings.help
+    if self.drill or h == "calc" then
+      toggle("calc")
+      if self.overlay == "calc" then self:calc_open() end
+    elseif h == "card" then toggle("dope")
+    else self:message("Ballistic help is off (Settings).", 3) end
+  end
+  if I.pressed("select") then
+    if self.overlay == "debrief" then self.overlay = "list"
+    elseif self.overlay == "list" then self.overlay = nil
+    elseif #self.debriefs > 0 then self.overlay = "debrief"; self.db_i = #self.debriefs
+    else self.overlay = "list" end
+  end
+  if I.pressed("start") then self.pause = { sel = 1 }; I.consume("start"); return end
+
+  self.sway_x, self.sway_y = self:sway(dt)
+
+  -- Recoil spring.
+  local rc = self.recoil
+  rc.vy = rc.vy + (-rc.y * 60 - rc.vy * 11) * dt
+  rc.y = rc.y + rc.vy * dt
+  rc.vx = rc.vx + (-rc.x * 60 - rc.vx * 11) * dt
+  rc.x = rc.x + rc.vx * dt
+
+  self.bolt = math.max(0, self.bolt - dt)
+  if I.pressed("fire") and live then
+    if self.bolt > 0 then
+      -- still cycling
+    elseif m and m.seq_i > #m.stages[m.i].seq then
+      self:message("Stage complete: no rounds left.", 2)
+    elseif self.drill and self.drill.n > self.drill.total then
+      self:message("Drill complete.", 2)
+    else
+      self:fire()
+    end
+  end
+
+  -- Slow motion for the last moment of a long flight, and the camera that
+  -- follows it in.
+  local sm = self.settings.slowmo
+  local focus, slowing = nil, false
+  for i = #self.flights, 1, -1 do
+    local fl = self.flights[i]
+    local k = 1
+    if sm ~= "off" and not fl.done and fl.res.tof >= 0.7 and fl.res.tof - fl.t < 0.45 then
+      k = 0.25
+      slowing = true
+      focus = fl
+    end
+    fl.slow = k < 1
+    fl.t = fl.t + dt * k
+    if not fl.done and fl.t >= fl.res.tof then
+      fl.done = true
+      fl.done_at = self.time
+      self:resolve(fl)
+    end
+    if fl.done and sm ~= "off" and fl.res.tof >= 0.7 and self.time - fl.done_at < 0.9 then focus = focus or fl end
+    if fl.done and fl.t > fl.res.tof + 0.5 and self.time - (fl.done_at or 0) > 0.9 then table.remove(self.flights, i) end
+  end
+  self.slowing = slowing
+  -- Impact camera: eases onto the plate, lets go if the stick moves.
+  local cm = self.cam
+  local stick = math.max(math.abs(I.stick.lx), math.abs(I.stick.ly), math.abs(I.stick.rx), math.abs(I.stick.ry))
+  local want = (sm == "cam" and focus and stick < 0.35) and 1 or 0
+  if want == 1 then
+    local c2 = focus.res.call
+    local tgf = (focus.res.impact and focus.res.impact.target) or (c2 and c2.target)
+    cm.target = tgf or cm.target
+  end
+  cm.b = cm.b + (want - cm.b) * math.min(1, dt * (want == 1 and 5 or 9))
+  if cm.b < 0.01 then cm.b = 0 end
+  for i = #self.popups, 1, -1 do
+    local p = self.popups[i]
+    p.age = p.age + dt
+    if p.age > 2.2 then table.remove(self.popups, i) end
+  end
+  for i = #self.dust, 1, -1 do
+    local p = self.dust[i]
+    p.age = p.age + dt
+    local zn = w:zone_at(p.x)
+    p.vx = p.vx + (zn.wx - p.vx) * dt * 0.8
+    p.vz = p.vz + (zn.wz - p.vz) * dt * 0.8
+    p.vy = p.vy - 2.5 * dt
+    p.x, p.y, p.z = p.x + p.vx * dt, math.max(p.y + p.vy * dt, w:ground(p.x, p.z)), p.z + p.vz * dt
+    p.size = p.size + dt * 0.5
+    if p.age > p.life then table.remove(self.dust, i) end
+  end
+  if self.lase then self.lase.t = self.lase.t - dt; if self.lase.t <= 0 then self.lase.keep = true end end
+end
+
+function R:do_lase()
+  if self.field then
+    if self.lase_left <= 0 then self:message("Rangefinder battery is flat. Mil-range it.", 3); return end
+    self.lase_left = self.lase_left - 1
+  end
+  local yaw, pitch = self:aim_view()
+  local d, tg = self.world:raycast(yaw, pitch, 5000)
+  A.play("beep", 0.5)
+  if d then
+    -- Rangefinders are good, not perfect: a metre or so at distance, and a
+    -- couple of tenths of a degree on the angle. Readout to 1 yd / 1 m.
+    local unit = U.metric() and 1 or B.M_PER_YD
+    d = U.round((d + self.rng.gauss() * (0.3 + d * 0.0004)) / unit) * unit
+    pitch = pitch + self.rng.gauss() * 0.0025
+    self.lase = { d = d, angle = pitch, t = 6, target = tg }
+    if tg then self.lased[tg.n] = d end
+  else
+    self.lase = { d = nil, t = 3 }
+  end
+end
+
+---------------------------------------------------------------------------
+-- Ballistic calculator
+---------------------------------------------------------------------------
+
+-- Crosswind of the calculator's wind call (m/s, + blowing left to right).
+function R:calc_cross()
+  local c = self.calc
+  return -c.speed * math.sin(c.clock * math.pi / 6)
+end
+
+function R:calc_solve()
+  local c = self.calc
+  local down = -c.speed * math.cos(c.clock * math.pi / 6)
+  c.sol = S.solve(self.rifle, self.world, self.settings, c.range, c.angle, down, self:calc_cross(), self.yaw)
+  c.dirty = false
+end
+
+function R:calc_open()
+  local c = self.calc
+  if self.lase and self.lase.d then
+    c.range, c.angle = self.lase.d, self.lase.angle
+  end
+  self:calc_solve()
+end
+
+local CALC_FIELDS = 4
+
+function R:update_calc()
+  local c = self.calc
+  if I.pressed("up") then c.field = (c.field - 2) % CALC_FIELDS + 1 end
+  if I.pressed("down") then c.field = c.field % CALC_FIELDS + 1 end
+  local dir = (I.pressed("right") and 1 or 0) - (I.pressed("left") and 1 or 0)
+  local coarse = (I.pressed("zoomin") and 1 or 0) - (I.pressed("zoomout") and 1 or 0)
+  local mult = (coarse ~= 0) and coarse * 10 or dir
+  if mult ~= 0 then
+    if c.field == 1 then
+      local unit = U.metric() and 1 or B.M_PER_YD
+      c.range = U.clamp(c.range + mult * 10 * unit, 50, 5000)
+    elseif c.field == 2 then
+      c.angle = U.clamp(c.angle + math.rad(0.5) * mult / (coarse ~= 0 and 2 or 1), -math.rad(45), math.rad(45))
+    elseif c.field == 3 then
+      local unit = U.metric() and 1 or B.MPS_PER_MPH
+      c.speed = U.clamp(c.speed + 0.5 * unit * mult / (coarse ~= 0 and 2 or 1), 0, 40 * B.MPS_PER_MPH)
+      c.touched = true
+    else
+      c.clock = (c.clock - 1 + 0.5 * mult / (coarse ~= 0 and 3.33 or 1)) % 12 + 1
+      c.touched = true
+    end
+    c.dirty = true
+  end
+  if c.dirty then self:calc_solve() end
+  if I.pressed("a") then
+    if c.sol then
+      local click = U.click_mil()
+      self.dial_e = U.clamp(U.round(c.sol.elev / click) * click, -5, 35)
+      self.dial_w = U.clamp(U.round(c.sol.drift / click) * click, -12, 12)
+      c.touched = true
+      A.play("click", 0.5); A.later(0.06, "click", 0.5)
+      self:message("Turrets set from the calculator.", 2.5)
+    end
+    I.consume("a")
+  end
+  if I.pressed("b") then self.overlay = nil; I.consume("b") end
+end
+
+function R:pause_items()
+  local m = self.match
+  local locked = m and m.state ~= "summary" and m.stages[m.i] and m.stages[m.i].pos
+  return {
+    "Resume",
+    (locked and "Position: " or "Position: ") .. self.pos.name .. (locked and " (set by stage)" or ""),
+    "Session summary", "Settings", "Quit to title",
+  }, locked
+end
+
+function R:update_pause(dt)
+  local p = self.pause
+  if p.view == "summary" then
+    if I.pressed("b") or I.pressed("a") or I.pressed("start") then p.view = nil end
+    return
+  end
+  local items, locked = self:pause_items()
+  if I.pressed("up") then p.sel = (p.sel - 2) % #items + 1 end
+  if I.pressed("down") then p.sel = p.sel % #items + 1 end
+  if I.pressed("b") or I.pressed("start") then self.pause = nil; return end
+  local function cycle_pos(dir)
+    if locked then return end
+    local _, i = D.position_by_id(self.pos.id)
+    self.pos = D.positions[(i - 1 + dir) % #D.positions + 1]
+    A.play("click", 0.4)
+  end
+  if p.sel == 2 then
+    if I.pressed("right") or I.pressed("a") then cycle_pos(1) end
+    if I.pressed("left") then cycle_pos(-1) end
+  elseif I.pressed("a") then
+    if p.sel == 1 then self.pause = nil
+    elseif p.sel == 3 then p.view = "summary"
+    elseif p.sel == 4 then
+      self.app:open_settings(self)
+      self.pause = nil
+    else self:leave() end
+  end
+end
+
+-- Called when settings change mid-session (units, Coriolis, spin).
+function R:settings_changed()
+  S.zero(self.rifle, self.world, self.settings)
+  self.dope = S.dope(self.rifle, self.world, self.settings, self.world.far * 1.05)
+  local click = U.click_mil()
+  self.dial_e = U.round(self.dial_e / click) * click
+  self.dial_w = U.round(self.dial_w / click) * click
+end
+
+---------------------------------------------------------------------------
+-- Drawing
+---------------------------------------------------------------------------
+
+local function panel(x, y, w, h, alpha)
+  G.setColor(0.04, 0.05, 0.06, alpha or 0.86)
+  G.rectangle("fill", x, y, w, h, 6, 6)
+  G.setColor(0.5, 0.55, 0.6, 0.6)
+  G.rectangle("line", x + 0.5, y + 0.5, w - 1, h - 1, 6, 6)
+end
+
+local function label(text, x, y, color)
+  G.setFont(Fonts.small)
+  G.setColor(color or { 0.6, 0.66, 0.7 })
+  G.print(text, x, y)
+end
+
+local function value(text, x, y, color, font)
+  G.setFont(font or Fonts.big)
+  G.setColor(color or { 0.95, 0.95, 0.9 })
+  G.print(text, x, y)
+end
+
+-- Bubble level on the scope: the rifle's tilt in degrees.
+function R:draw_level()
+  local deg = math.deg(self.cant)
+  local cx, cy = 320, 438
+  G.setColor(0, 0, 0, 0.45)
+  G.rectangle("fill", cx - 48, cy - 7, 96, 14, 7, 7)
+  G.setColor(0.7, 0.75, 0.8, 0.8)
+  G.rectangle("line", cx - 48 + 0.5, cy - 7 + 0.5, 95, 13, 7, 7)
+  G.line(cx - 6, cy - 5, cx - 6, cy + 5)
+  G.line(cx + 6, cy - 5, cx + 6, cy + 5)
+  local off = U.clamp(deg / 3, -1, 1) * 38
+  local a = math.abs(deg)
+  if a < 0.35 then G.setColor(0.5, 1, 0.55) elseif a < 1 then G.setColor(1, 0.85, 0.35) else G.setColor(1, 0.45, 0.35) end
+  G.circle("fill", cx + off, cy, 4.5)
+end
+
+function R:draw_hud()
+  local m = self.match
+  local L, RX = 8, 546
+  local amber = { 1, 0.78, 0.25 }
+  -- Left: turrets, magnification, breath.
+  label("ELEVATION", L, 34)
+  local e = self.dial_e / U.angle_unit_mil()
+  value((e >= 0 and "U " or "D ") .. string.format("%.1f", math.abs(e)), L, 48)
+  label(U.angle_name(), L + 2, 76)
+  label("WINDAGE", L, 100)
+  local wv = self.dial_w / U.angle_unit_mil()
+  value((wv >= 0 and "R " or "L ") .. string.format("%.1f", math.abs(wv)), L, 114)
+  label(U.angle_name(), L + 2, 142)
+  label("POWER", L, 166)
+  value(string.format("%.0fx", self.mag), L, 180)
+  label("BREATH", L, 216)
+  local b = self.breath
+  G.setColor(0.2, 0.22, 0.25)
+  G.rectangle("fill", L, 232, 84, 8)
+  local col = (b.state == "hold") and { 0.4, 0.8, 1 } or ((b.recover > 0) and { 0.9, 0.3, 0.2 } or { 0.5, 0.7, 0.5 })
+  G.setColor(col)
+  G.rectangle("fill", L, 232, 84 * b.meter, 8)
+  label(b.state == "hold" and "holding" or (b.recover > 0 and "recovering" or "L2 to hold"), L, 244)
+  label("BOLT", L, 272)
+  if self.bolt > 0 then label("cycling", L, 286, { 0.9, 0.5, 0.3 })
+  else label("ready", L, 286, { 0.5, 0.9, 0.5 }) end
+  label("BARREL", L, 308)
+  G.setColor(0.2, 0.22, 0.25)
+  G.rectangle("fill", L, 322, 84, 8)
+  local hc = { 0.45 + 0.55 * self.heat, 0.75 - 0.45 * self.heat, 0.5 - 0.3 * self.heat }
+  G.setColor(hc)
+  G.rectangle("fill", L, 322, 84 * self.heat, 8)
+  label(self.heat < 0.25 and "cool" or (self.heat < 0.6 and "warm" or "hot"), L, 334)
+  label(self.pos.name, L, 372, { 0.7, 0.8, 0.9 })
+  label(self.preset.name, L, 420)
+  label(self.preset.bullet, L, 434)
+
+  -- Right: rangefinder, match info.
+  label("RANGE", RX, 34)
+  if self.lase and self.lase.d then
+    value(string.format("%.0f", U.dist_value(self.lase.d)), RX, 48, self.lase.keep and { 0.75, 0.75, 0.7 } or nil)
+    label(U.dist_unit() .. string.format("  %+.1f°", math.deg(self.lase.angle)), RX + 2, 76)
+    if self.lase.target then label("on T" .. self.lase.target.n, RX + 2, 90, amber) end
+  elseif self.lase then
+    value("----", RX, 48, { 0.6, 0.4, 0.4 })
+    label("no return", RX + 2, 76)
+  else
+    value("----", RX, 48, { 0.4, 0.4, 0.4 })
+    label(self.field and string.format("A to lase (%d left)", self.lase_left) or "A to lase", RX + 2, 76)
+  end
+  if self.drill then
+    local d = self.drill
+    label("DRILL", RX, 116)
+    value(string.format("%d/%d", math.min(d.n, d.total), d.total), RX, 130)
+    label("ENGAGE", RX, 166)
+    local tg = self:called_target()
+    value(tg and ("T" .. tg.n) or "--", RX, 180, amber)
+    label("HITS", RX, 216)
+    value(tostring(d.hits), RX, 230)
+    label("WIND CALL ERR", RX, 266)
+    if #d.errs > 0 then
+      local sum = 0
+      for _, e in ipairs(d.errs) do sum = sum + e end
+      value(string.format("%.1f", sum / #d.errs), RX, 280)
+      label(U.speed_unit() == "mph" and "mph avg" or "avg (mph)", RX + 2, 308)
+    else
+      value("--", RX, 280, { 0.4, 0.4, 0.4 })
+    end
+  elseif m and m.state ~= "summary" then
+    local st = m.stages[m.i]
+    label("STAGE " .. m.i .. "/" .. #m.stages, RX, 116)
+    value(st.name, RX, 130, nil, Fonts.medium)
+    local tg = self:called_target()
+    label("ENGAGE", RX, 160)
+    value(tg and ("T" .. tg.n) or "--", RX, 174, amber)
+    label("TIME", RX, 210)
+    value(string.format("%d", math.ceil(m.time_left)), RX, 224, m.time_left < 15 and { 1, 0.4, 0.3 } or nil)
+    label("ROUNDS", RX, 260)
+    value(string.format("%d", math.max(0, #st.seq - m.seq_i + 1)), RX, 274)
+    label("SCORE", RX, 310)
+    value(tostring(m.score + (m.state == "live" and m.stage_points or 0)), RX, 324)
+    if self.versus then
+      local v = self.versus
+      local blue = { 0.55, 0.85, 1 }
+      if self.vmode == "spotter" then
+        label("SPOTTER", RX, 356, blue)
+        value(self.spot_hud or "--", RX, 367, blue, Fonts.small)
+        if self.spot_wind_hud then label(self.spot_wind_hud, RX, 383, blue) end
+      elseif self.vmode == "duel" then
+        label("COVER", RX, 356, blue)
+        local c = self.cover_t > 0 and "IN COVER" or (self.cover_cd > 0 and string.format("%.1f s", self.cover_cd) or "ready (X)")
+        value(c, RX, 370, self.cover_t > 0 and { 1, 0.85, 0.3 } or blue, Fonts.small)
+        label(string.format("THEM %d", v.opp.score), RX, 392, blue)
+      else
+        label((v.peer_name or "Rival"):sub(1, 10) .. (v.opp.done and " (done)" or ""), RX, 356, blue)
+        value(v.opp.known and string.format("%d  %d/%d", v.opp.score, v.opp.hits, v.opp.shots) or "--", RX, 370, blue, Fonts.medium)
+      end
+    end
+  else
+    label("SHOTS", RX, 116)
+    value(tostring(self.shots), RX, 130)
+    label("HITS", RX, 166)
+    value(tostring(self.hits), RX, 180)
+  end
+  if #self.debriefs > 0 and self.overlay ~= "debrief" then
+    label("SELECT: debrief", RX, 392, { 0.55, 0.7, 0.85 })
+  end
+  label(self.venue.name, RX, 420)
+  label(({ match = "Match", drill = "Wind Drill", versus = "Versus", challenge = "Challenge", daily = "Daily", field = "Field Stage" })[self.mode] or "Range Day", RX, 434)
+
+  -- Message line.
+  if self.msg and self.msg_t > 0 then
+    G.setFont(Fonts.medium)
+    local tw = Fonts.medium:getWidth(self.msg)
+    G.setColor(0, 0, 0, 0.6)
+    G.rectangle("fill", 320 - tw / 2 - 8, 456, tw + 16, 22, 4, 4)
+    G.setColor(1, 1, 0.92)
+    G.print(self.msg, 320 - tw / 2, 459)
+  end
+end
+
+function R:draw_kestrel()
+  local x, y, w, h = 112, 192, 210, 240
+  G.setColor(0.08, 0.12, 0.08, 0.92)
+  G.rectangle("fill", x, y, w, h, 10, 10)
+  G.setColor(0.55, 0.75, 0.45)
+  G.rectangle("line", x + 0.5, y + 0.5, w - 1, h - 1, 10, 10)
+  local wd = self.world
+  local zn = wd.zones[1]
+  -- The meter reads the wind where you are, with a little noise.
+  local t = self.time
+  local spd = zn.speed * (1 + 0.04 * U.noise(t * 3, 9))
+  local from = zn.from - self.yaw
+  local avg, hi, lo = wd:wind_stats()
+  G.setFont(Fonts.small)
+  G.setColor(0.7, 0.95, 0.6)
+  G.print("WEATHER METER (at shooter)", x + 10, y + 8)
+  local rows = {
+    { "Wind", U.speed(spd) },
+    { "Avg 20 s", U.speed(avg) },
+    { "Gust/lull", string.format("%.1f / %.1f", U.speed_value(hi), U.speed_value(lo)) },
+    { "From", U.clock(from) .. string.format("  (%03.0f°)", (math.deg(zn.from) + self.venue.azimuth) % 360) },
+    { "Temp", U.temp(wd.temp) },
+    { "Station", U.pressure(wd.pressure) },
+    { "Humidity", string.format("%.0f %%", wd.humidity * 100) },
+    { "Density alt", U.metric() and string.format("%.0f m", wd:density_altitude())
+      or string.format("%.0f ft", wd:density_altitude() / B.M_PER_FT) },
+    { "Facing", string.format("%03.0f°", (self.venue.azimuth + math.deg(self.yaw)) % 360) },
+    { "Latitude", string.format("%.1f°", self.venue.latitude) },
+  }
+  for i, r in ipairs(rows) do
+    G.setColor(0.55, 0.75, 0.5)
+    G.print(r[1], x + 10, y + 12 + i * 20)
+    G.setColor(0.85, 1, 0.75)
+    G.setFont(Fonts.medium)
+    G.print(r[2], x + 92, y + 9 + i * 20)
+    G.setFont(Fonts.small)
+  end
+end
+
+function R:draw_dope()
+  local x, y, w = 330, 34, 206
+  local rows = self.dope
+  local RH = 14
+  local h = 58 + #rows * RH
+  panel(x, y, w, h, 0.9)
+  G.setFont(Fonts.small)
+  G.setColor(1, 0.85, 0.4)
+  G.print("DOPE  " .. self.preset.name .. "  (" .. U.angle_name() .. ")", x + 8, y + 6)
+  G.setColor(0.6, 0.66, 0.7)
+  G.print(U.dist_unit(), x + 8, y + 24)
+  G.print("Elev", x + 52, y + 24)
+  G.print("Wind10", x + 96, y + 24)
+  G.print("TOF", x + 152, y + 24)
+  for i, r in ipairs(rows) do
+    local yy = y + 28 + i * RH
+    local sub = r.mach and r.mach < 1.15
+    G.setColor(sub and 1 or 0.92, sub and 0.65 or 0.92, sub and 0.5 or 0.88)
+    G.print(string.format("%4.0f", U.dist_value(r.range)), x + 8, yy)
+    G.print(U.ang(r.elev), x + 52, yy)
+    G.print(U.ang(r.wind10), x + 100, yy)
+    G.print(string.format("%.2f", r.tof), x + 152, yy)
+  end
+  G.setColor(0.55, 0.6, 0.65)
+  G.print("Wind10: hold per 10 mph full value", x + 8, y + h - 14)
+end
+
+function R:draw_list()
+  local x, y, w = 150, 70, 340
+  local n = #self.world.targets
+  local h = 50 + n * 20
+  panel(x, y, w, h, 0.92)
+  G.setFont(Fonts.medium)
+  G.setColor(1, 0.85, 0.4)
+  G.print("TARGETS", x + 10, y + 8)
+  G.setFont(Fonts.small)
+  G.setColor(0.6, 0.66, 0.7)
+  G.print("#", x + 10, y + 30)
+  G.print("Kind / size", x + 40, y + 30)
+  G.print("Lased", x + 200, y + 30)
+  G.print(U.angle_name() .. " wide", x + 265, y + 30)
+  for i, tg in ipairs(self.world.targets) do
+    local yy = y + 30 + i * 20
+    local called = self:called_target() == tg
+    G.setColor(called and 1 or 0.92, called and 0.8 or 0.92, called and 0.3 or 0.88)
+    G.print("T" .. i, x + 10, yy)
+    local size = tg.round and (U.length_small(tg.w) .. " round") or (U.length_small(tg.w) .. " x " .. U.length_small(tg.h))
+    G.print((({ plate = "Plate", gong = "Gong", bull = "Bull", popper = "Pop", ipsc = "IPSC", walker = "Mover" })[tg.kind] or "Plate") .. " " .. size, x + 40, yy)
+    local ld = self.lased[i]
+    G.print(ld and U.dist(ld) or "--", x + 200, yy)
+    G.print(ld and U.ang(tg.w / ld * 1000) or "--", x + 265, yy)
+  end
+end
+
+function R:draw_match_overlay()
+  local m = self.match
+  if not m then return end
+  if m.state == "brief" then
+    local st = m.stages[m.i]
+    panel(130, 110, 380, 230, 0.93)
+    G.setFont(Fonts.small)
+    G.setColor(0.6, 0.66, 0.7)
+    G.print("STAGE " .. m.i .. " OF " .. #m.stages, 146, 122)
+    G.setFont(Fonts.title)
+    G.setColor(1, 0.85, 0.4)
+    G.print(st.name, 146, 138)
+    G.setFont(Fonts.medium)
+    G.setColor(0.92, 0.92, 0.88)
+    G.printf(st.info, 146, 180, 350)
+    local seq = {}
+    for _, n in ipairs(st.seq) do seq[#seq + 1] = "T" .. n end
+    G.print("Order: " .. table.concat(seq, "  "), 146, 222)
+    G.print(string.format("Rounds: %d    Par time: %d s", #st.seq, st.time), 146, 246)
+    G.setFont(Fonts.small)
+    G.setColor(0.6, 0.66, 0.7)
+    local rule = "Hits score 1 point per 100 yd. Timer starts on A."
+    if m.single then
+      if self.challenge then
+        rule = string.format("Goal: %s. Reward: badge and %d points.", D.goal_text(self.challenge.goal), self.challenge.reward)
+      elseif self.daily_key then
+        local best = self.app.career.daily.best and self.app.career.daily.best[self.daily_key]
+        rule = "Today's best: " .. (best and (best .. " points") or "none yet") .. ". Timer starts on A."
+      elseif self.field then
+        rule = "Zones: A full, C 60%, D 20%. Timer starts on A."
+      elseif self.versus then
+        rule = ({ duel = "Duel: first to 12 points. X takes cover.", spotter = "Your spotter calls wind and corrections. Timer starts on A." })[self.vmode]
+          or "Both of you shoot the same stage. Timer starts on A."
+      end
+    end
+    G.printf(rule, 146, 280, 350)
+    G.setColor(1, 1, 1)
+    G.setFont(Fonts.medium)
+    G.print("A  Start stage        B  Leave match", 146, 306)
+  elseif m.state == "done" then
+    local r = m.results[m.i]
+    panel(170, 150, 300, 150, 0.93)
+    G.setFont(Fonts.title)
+    G.setColor(1, 0.85, 0.4)
+    G.print(m.reason == "time" and "Time!" or "Stage done", 186, 162)
+    G.setFont(Fonts.medium)
+    G.setColor(0.92, 0.92, 0.88)
+    G.print(string.format("Hits %d of %d   Points %d", r.hits, r.of, r.points), 186, 208)
+    G.print("Total " .. m.score, 186, 232)
+    G.setColor(1, 1, 1)
+    G.print(#self.flights > 0 and "(waiting for impact...)" or "A  Continue", 186, 266)
+  elseif m.state == "summary" then
+    panel(150, 110, 340, 240, 0.95)
+    G.setFont(Fonts.title)
+    G.setColor(1, 0.85, 0.4)
+    G.print(m.single and m.stages[1].name or "Match complete", 166, 122)
+    G.setFont(Fonts.medium)
+    G.setColor(0.92, 0.92, 0.88)
+    for i, r in ipairs(m.results) do
+      if self.vmode == "duel" then
+        G.print(string.format("%-14s %d hits   %d pts", m.stages[i].name, r.hits, r.points), 166, 160 + i * 24)
+      else
+        G.print(string.format("%-14s %d/%d   %d pts", m.stages[i].name, r.hits, r.of, r.points), 166, 160 + i * 24)
+      end
+    end
+    G.setColor(1, 1, 1)
+    G.print("Score " .. m.score, 166, 270)
+    G.setColor(0.6, 0.66, 0.7)
+    if self.challenge then
+      local ch = self.challenge
+      if m.goal_ok then
+        G.setColor(0.6, 1, 0.65)
+        G.print(m.badge and string.format("Goal met. Badge earned, +%d points.", ch.reward) or "Goal met again.", 166, 294)
+      else
+        G.setColor(1, 0.6, 0.5)
+        G.print("Goal not met: " .. D.goal_text(ch.goal), 166, 294)
+      end
+    elseif self.versus and self.vmode == "spotter" then
+      G.setColor(0.6, 1, 0.65)
+      G.print(m.badge and "Good Team badge earned." or "Four hits earn the Good Team badge.", 166, 294)
+    elseif self.versus then
+      local v = self.versus
+      local name = v.peer_name or "Rival"
+      if v.opp.known and v.opp.done then
+        local res = m.versus_result
+        if res == "win" then G.setColor(0.6, 1, 0.65) elseif res == "loss" then G.setColor(1, 0.6, 0.5) else G.setColor(1, 0.9, 0.5) end
+        G.print(string.format("%s %d   You %d   %s", name, v.opp.score, m.score,
+          res == "win" and (m.badge and "You win! Duelist badge." or "You win!") or (res == "loss" and "They win." or "Tie.")), 166, 294)
+      else
+        G.print(string.format("Waiting for %s (%d so far)", name, v.opp.known and v.opp.score or 0), 166, 294)
+      end
+    elseif self.daily_key then
+      local d = self.app.career.daily
+      G.print(string.format("Best today %d   Streak %d day%s", d.best and d.best[self.daily_key] or m.score, d.streak or 1, (d.streak or 1) == 1 and "" or "s"), 166, 294)
+    elseif self.field then
+      G.print(m.badge and "Hunter badge earned." or "Four hits earn the Hunter badge.", 166, 294)
+    else
+      local best = self.app:best_score(self.venue.id, self.preset.id)
+      G.print("Best with this rifle here: " .. (best or m.score), 166, 294)
+    end
+    G.setColor(1, 1, 1)
+    G.print("A  Back to title", 166, 320)
+  end
+end
+
+function R:draw_pause()
+  if self.pause.view == "summary" then return self:draw_summary() end
+  local items = self:pause_items()
+  panel(170, 140, 300, 190, 0.95)
+  G.setFont(Fonts.title)
+  G.setColor(1, 0.85, 0.4)
+  G.print("Paused", 186, 150)
+  G.setFont(Fonts.medium)
+  for i, s in ipairs(items) do
+    local sel = (i == self.pause.sel)
+    G.setColor(sel and 1 or 0.7, sel and 0.9 or 0.7, sel and 0.4 or 0.7)
+    G.print((sel and "> " or "  ") .. s, 190, 190 + (i - 1) * 24)
+  end
+end
+
+-- Signed angle (mrad) as "U 0.4" / "D 0.2" (vertical) or "R" / "L".
+local function signed(v, pos, neg)
+  if math.abs(v) < 0.005 / math.max(1, U.angle_unit_mil()) then return "0.0" end
+  return (v >= 0 and pos or neg) .. " " .. U.ang(math.abs(v))
+end
+
+local ROW_COLORS = {
+  hold = { 0.5, 0.8, 1 }, wind = { 1, 0.78, 0.25 }, spin = { 0.8, 0.6, 1 },
+  cor = { 0.8, 0.6, 1 }, cant = { 0.95, 0.7, 0.85 }, move = { 0.55, 0.9, 0.85 }, track = { 0.9, 0.85, 0.55 }, rifle = { 0.6, 0.9, 0.6 }, dial = { 1, 0.5, 0.45 },
+}
+
+local function short_len(m)
+  if U.metric() then return string.format("%.1f m", m) end
+  return string.format("%.1f ft", m / B.M_PER_FT)
+end
+
+function R:draw_debrief()
+  local db = self.debriefs[self.db_i]
+  local X0, Y0, PW, PH = 40, 24, 560, 424
+  panel(X0, Y0, PW, PH, 0.95)
+  if not db then return end
+  local an, ch = db.an, db.chart
+  G.setFont(Fonts.medium)
+  G.setColor(1, 0.85, 0.4)
+  local title = "SHOT " .. db.n
+  if an then title = title .. string.format("   T%d  %s", an.target.n, U.dist(an.rho)) end
+  G.print(title, X0 + 12, Y0 + 8)
+  G.setFont(Fonts.small)
+  G.setColor(0.6, 0.66, 0.7)
+  local pager = string.format("< %d / %d >", self.db_i, #self.debriefs)
+  G.print(pager, X0 + PW - 12 - Fonts.small:getWidth(pager), Y0 + 10)
+  if an then
+    G.setFont(Fonts.medium)
+    G.setColor(an.hit and 0.5 or 1, an.hit and 1 or 0.55, an.hit and 0.5 or 0.45)
+    G.print(an.hit and "HIT" or "MISS", X0 + 190, Y0 + 8)
+  end
+
+  -- Chart frame.
+  local cx0, cx1 = X0 + 60, X0 + PW - 14
+  local cw = cx1 - cx0
+  if ch and #ch.pts > 1 then
+    local pts = ch.pts
+    local dmax = pts[#pts].d
+    if ch.plate then dmax = math.max(dmax, ch.plate.d * 1.02) end
+    dmax = math.max(dmax, 50)
+    local function px(d) return cx0 + d / dmax * cw end
+
+    -- Side view: height above the line of sight.
+    local sy0, sy1 = Y0 + 30, Y0 + 118
+    local hmin, hmax = 0, 0
+    for _, p in ipairs(pts) do hmin = math.min(hmin, p.h); hmax = math.max(hmax, p.h) end
+    if ch.plate then
+      hmin = math.min(hmin, ch.plate.h - ch.plate.hh / 2)
+      hmax = math.max(hmax, ch.plate.h + ch.plate.hh / 2)
+    end
+    local pad = math.max(0.15, (hmax - hmin) * 0.12)
+    hmin, hmax = hmin - pad, hmax + pad
+    local function py(h) return sy1 - (h - hmin) / (hmax - hmin) * (sy1 - sy0) end
+    G.setColor(0.1, 0.14, 0.18)
+    G.rectangle("fill", cx0, sy0, cw, sy1 - sy0)
+    -- Ground below the path.
+    G.setColor(0.32, 0.27, 0.18)
+    for i = 1, #pts - 1 do
+      local a, b = pts[i], pts[i + 1]
+      local ytop = math.min(sy1, math.max(sy0, py(a.g)))
+      if ytop < sy1 then G.rectangle("fill", px(a.d), ytop, math.max(1, px(b.d) - px(a.d)), sy1 - ytop) end
+    end
+    -- Line of sight.
+    G.setColor(0.45, 0.55, 0.65)
+    G.line(cx0, py(0), cx0 + cw, py(0))
+    G.setFont(Fonts.tiny)
+    G.print("line of sight", cx0 + 4, py(0) - 11)
+    -- Plate.
+    if ch.plate then
+      local p = ch.plate
+      G.setColor(1, 0.55, 0.15)
+      local top, bot = py(p.h + p.hh / 2), py(p.h - p.hh / 2)
+      G.rectangle("fill", px(p.d) - 1.5, top, 3, math.max(3, bot - top))
+    end
+    -- The path that would have hit (dashed), then the bullet path.
+    local function dashed(list, fx, fy)
+      G.setColor(0.45, 1, 0.55, 0.95)
+      G.setLineWidth(1.5)
+      for i = 1, #list - 1, 2 do
+        local a, b = list[i], list[math.min(#list, i + 1)]
+        G.line(fx(a), fy(a), fx(b), fy(b))
+      end
+      G.setLineWidth(1)
+    end
+    if ch.ghost then
+      dashed(ch.ghost, function(p) return px(p.d) end, function(p) return py(p.h) end)
+      G.setFont(Fonts.tiny)
+      G.setColor(0.45, 1, 0.55)
+      G.print("path that would have hit", cx0 + cw - 118, sy0 + 3)
+    end
+    G.setColor(1, 1, 0.8)
+    G.setLineWidth(2)
+    local line = {}
+    for _, p in ipairs(pts) do line[#line + 1] = px(p.d); line[#line + 1] = py(p.h) end
+    G.line(line)
+    G.setLineWidth(1)
+    G.setFont(Fonts.tiny)
+    G.setColor(0.6, 0.66, 0.7)
+    G.print(short_len(hmax), X0 + 8, sy0)
+    G.print(short_len(hmin), X0 + 8, sy1 - 10)
+    G.print("height", X0 + 8, (sy0 + sy1) / 2 - 5)
+
+    -- Top view: sideways travel, with the wind zones.
+    local ty0, ty1 = Y0 + 128, Y0 + 180
+    local lmax = 0.4
+    for _, p in ipairs(pts) do lmax = math.max(lmax, math.abs(p.lat)) end
+    if ch.plate then lmax = math.max(lmax, math.abs(ch.plate.lat) + ch.plate.w / 2) end
+    lmax = lmax * 1.2
+    local function pyl(l) return (ty0 + ty1) / 2 - l / lmax * (ty1 - ty0) / 2 end
+    G.setColor(0.1, 0.14, 0.18)
+    G.rectangle("fill", cx0, ty0, cw, ty1 - ty0)
+    for i, z in ipairs(ch.zones) do
+      local zx0 = px(z.start)
+      local zx1 = (ch.zones[i + 1] and px(ch.zones[i + 1].start)) or (cx0 + cw)
+      if zx0 < cx0 + cw then
+        zx1 = math.min(zx1, cx0 + cw)
+        if i % 2 == 0 then
+          G.setColor(1, 1, 1, 0.045)
+          G.rectangle("fill", zx0, ty0, zx1 - zx0, ty1 - ty0)
+        end
+        G.setColor(0.3, 0.35, 0.4)
+        G.line(zx0, ty0, zx0, ty1)
+        G.setFont(Fonts.tiny)
+        local c = z.flown
+        G.setColor(1, 0.78, 0.25)
+        local txt = (math.abs(c) < 0.05 * B.MPS_PER_MPH) and "calm"
+          or string.format("%s %.1f", c > 0 and "R" or "L", U.speed_value(math.abs(c)))
+        G.print(txt, zx0 + 3, ty0 + 2)
+      end
+    end
+    G.setColor(0.45, 0.55, 0.65)
+    G.line(cx0, pyl(0), cx0 + cw, pyl(0))
+    if ch.plate then
+      local p = ch.plate
+      G.setColor(1, 0.55, 0.15)
+      local a, b = pyl(p.lat + p.w / 2), pyl(p.lat - p.w / 2)
+      G.rectangle("fill", px(p.d) - 1.5, a, 3, math.max(3, b - a))
+    end
+    if ch.ghost then
+      dashed(ch.ghost, function(p) return px(p.d) end, function(p) return pyl(p.lat) end)
+    end
+    G.setColor(1, 1, 0.8)
+    G.setLineWidth(2)
+    line = {}
+    for _, p in ipairs(pts) do line[#line + 1] = px(p.d); line[#line + 1] = pyl(p.lat) end
+    G.line(line)
+    G.setLineWidth(1)
+    G.setFont(Fonts.tiny)
+    G.setColor(0.6, 0.66, 0.7)
+    G.print("R " .. short_len(lmax), X0 + 8, ty0)
+    G.print("L " .. short_len(lmax), X0 + 8, ty1 - 10)
+    G.print("drift", X0 + 8, (ty0 + ty1) / 2 - 5)
+    G.print(U.dist(dmax / 2) .. "", px(dmax / 2) - 14, ty1 + 1)
+    G.print(U.dist(dmax) .. "", cx0 + cw - 40, ty1 + 1)
+  else
+    G.setFont(Fonts.small)
+    G.setColor(0.6, 0.66, 0.7)
+    G.print("No flight to show.", cx0, Y0 + 60)
+  end
+
+  -- The miss, by cause.
+  local ty = Y0 + 196
+  G.setFont(Fonts.small)
+  G.setColor(0.6, 0.66, 0.7)
+  if not an then
+    G.print("No plate near the line of fire, so there is nothing to compare with.", X0 + 12, ty)
+  else
+    G.print("WHAT MOVED THE BULLET  (" .. U.angle_name() .. ")", X0 + 12, ty)
+    G.print("up / down", X0 + 224, ty)
+    G.print("left / right", X0 + 392, ty)
+    local scale = 0.5
+    for _, r in ipairs(an.rows) do scale = math.max(scale, math.abs(r.v), math.abs(r.h)) end
+    scale = scale * 1.05
+    local function drawrow(yy, name, v, hv, col, vpos, vneg, hpos, hneg)
+      G.setColor(col)
+      G.print(name, X0 + 12, yy)
+      -- vertical bar
+      local bx = X0 + 306
+      G.setColor(0.25, 0.28, 0.32)
+      G.line(bx, yy + 1, bx, yy + 11)
+      local w = U.clamp(v / scale * 46, -46, 46)
+      G.setColor(col[1], col[2], col[3], 0.85)
+      G.rectangle("fill", math.min(bx, bx + w), yy + 3, math.max(1, math.abs(w)), 7)
+      G.setColor(0.9, 0.9, 0.86)
+      G.print(signed(v, vpos, vneg), X0 + 224, yy)
+      local hx = X0 + 480
+      G.setColor(0.25, 0.28, 0.32)
+      G.line(hx, yy + 1, hx, yy + 11)
+      w = U.clamp(hv / scale * 46, -46, 46)
+      G.setColor(col[1], col[2], col[3], 0.85)
+      G.rectangle("fill", math.min(hx, hx + w), yy + 3, math.max(1, math.abs(w)), 7)
+      G.setColor(0.9, 0.9, 0.86)
+      G.print(signed(hv, "R", "L"), X0 + 392, yy)
+    end
+    local yy = ty + 16
+    local rh = (#an.rows > 7) and 12 or 13
+    for _, r in ipairs(an.rows) do
+      drawrow(yy, r.name, r.v, r.h, ROW_COLORS[r.key] or { 1, 1, 1 }, "U", "D")
+      yy = yy + rh
+    end
+    G.setColor(0.4, 0.45, 0.5)
+    G.line(X0 + 12, yy + 1, X0 + PW - 12, yy + 1)
+    yy = yy + 4
+    G.setFont(Fonts.small)
+    G.setColor(1, 1, 1)
+    G.print("Miss at the plate", X0 + 12, yy)
+    G.print(signed(an.up, "U", "D"), X0 + 224, yy)
+    G.print(signed(an.right, "R", "L"), X0 + 392, yy)
+    yy = yy + 16
+    if an.eff_wind and not db.match_live then
+      local e = an.eff_wind
+      G.setColor(1, 0.78, 0.25)
+      local txt
+      if math.abs(e) < 0.4 * B.MPS_PER_MPH then
+        txt = "The wind did next to nothing to this bullet."
+      else
+        txt = string.format("The wind moved it like a steady %s crosswind from the %s.",
+          U.speed(math.abs(e)), e > 0 and "left" or "right")
+      end
+      G.print(txt, X0 + 12, yy)
+    elseif db.match_live then
+      G.setColor(0.6, 0.66, 0.7)
+      G.print("Wind detail is held back until the stage ends.", X0 + 12, yy)
+    end
+    if db.call and an.eff_wind and not db.match_live then
+      local function side(c)
+        if math.abs(c) < 0.05 * B.MPS_PER_MPH then return "calm" end
+        return string.format("%s %.1f", c > 0 and "R" or "L", U.speed_value(math.abs(c)))
+      end
+      G.setColor(0.7, 0.9, 1)
+      G.print(string.format("Your call: %s    actual: %s    off by %.1f %s", side(db.call), side(an.eff_wind),
+        U.speed_value(math.abs(db.call_err)), U.speed_unit()), X0 + 12, yy + 14)
+    end
+  end
+
+  -- The wind, as it was at the break and as the bullet met it.
+  if ch and not db.match_live then
+    local wy = Y0 + 352
+    G.setFont(Fonts.small)
+    G.setColor(0.6, 0.66, 0.7)
+    G.print("WIND BY ZONE (" .. U.speed_unit() .. ", R = to your right):  at the break  >  met by the bullet", X0 + 12, wy)
+    local colw = (PW - 24) / #ch.zones
+    for i, z in ipairs(ch.zones) do
+      local x = X0 + 12 + (i - 1) * colw
+      local function side(c)
+        if math.abs(c) < 0.05 * B.MPS_PER_MPH then return "calm" end
+        return string.format("%s %.1f", c > 0 and "R" or "L", U.speed_value(math.abs(c)))
+      end
+      G.setColor(0.92, 0.92, 0.88)
+      G.print(string.format("Z%d", i), x, wy + 15)
+      G.setColor(1, 0.78, 0.25)
+      G.print(side(z.now) .. " > " .. side(z.flown), x + 22, wy + 15)
+      G.setColor(0.6, 0.66, 0.7)
+      local note = {}
+      if math.abs(z.vert) > 0.15 then
+        note[#note + 1] = string.format("%s %.1f", z.vert > 0 and "up" or "down", U.speed_value(math.abs(z.vert)))
+      end
+      if z.k and z.k > 1.08 then note[#note + 1] = "crest"
+      elseif z.k and z.k < 0.93 then note[#note + 1] = "hollow" end
+      G.print(table.concat(note, ", "), x + 22, wy + 28)
+    end
+  end
+
+  G.setColor(0.5, 0.55, 0.6)
+  G.setFont(Fonts.tiny)
+  G.print("D-pad left/right: other shots     Select: targets     B: close", X0 + 12, Y0 + PH - 14)
+end
+
+function R:draw_calc()
+  local c = self.calc
+  local x, y, w, h = 330, 30, 206, 284
+  panel(x, y, w, h, 0.93)
+  G.setFont(Fonts.small)
+  G.setColor(1, 0.85, 0.4)
+  G.print("BALLISTIC CALCULATOR", x + 8, y + 6)
+  local clock = c.clock
+  local hr = math.floor(clock + 0.0001)
+  local from_txt = string.format("%d:%02d", hr == 0 and 12 or hr, (clock - hr) >= 0.25 and 30 or 0)
+  local rows = {
+    { "Range", U.dist(c.range) },
+    { "Angle", string.format("%+.1f°", math.deg(c.angle)) },
+    { "Wind", U.speed(c.speed) },
+    { "Wind from", from_txt },
+  }
+  for i, r in ipairs(rows) do
+    local yy = y + 26 + (i - 1) * 20
+    if i == c.field then
+      G.setColor(1, 0.8, 0.3, 0.18)
+      G.rectangle("fill", x + 4, yy - 2, w - 8, 18, 3, 3)
+    end
+    G.setFont(Fonts.small)
+    G.setColor(0.6, 0.66, 0.7)
+    G.print(r[1], x + 10, yy + 1)
+    G.setFont(Fonts.medium)
+    G.setColor(i == c.field and 1 or 0.92, i == c.field and 0.9 or 0.92, i == c.field and 0.5 or 0.88)
+    G.print(r[2], x + 92, yy - 1)
+  end
+  G.setFont(Fonts.tiny)
+  G.setColor(0.5, 0.55, 0.6)
+  G.print("12:00 = from target, 3:00 = from right", x + 10, y + 108)
+  local sol = c.sol
+  G.setColor(0.4, 0.45, 0.5)
+  G.line(x + 8, y + 122, x + w - 8, y + 122)
+  if sol then
+    local out = {
+      { "Elevation", signed(sol.elev, "U", "D") .. " " .. U.angle_name() },
+      { "Windage", signed(sol.drift, "R", "L") .. " " .. U.angle_name() },
+      { "Flight time", string.format("%.2f s", sol.tof) },
+      { "Velocity", U.velocity(sol.vel) },
+      { "Mach", string.format("%.2f%s", sol.mach or 0, (sol.mach or 9) < 1.2 and "  transonic" or "") },
+      { "Energy", string.format("%.0f ft-lb", sol.energy) },
+    }
+    for i, r in ipairs(out) do
+      local yy = y + 128 + (i - 1) * 21
+      G.setFont(Fonts.small)
+      G.setColor(0.6, 0.66, 0.7)
+      G.print(r[1], x + 10, yy + 2)
+      G.setFont(i <= 2 and Fonts.medium or Fonts.small)
+      local hot = (i == 5 and (sol.mach or 9) < 1.2)
+      G.setColor(hot and 1 or 0.95, hot and 0.65 or 0.95, hot and 0.5 or 0.9)
+      G.print(r[2], x + 92, yy + (i <= 2 and 0 or 2))
+    end
+  else
+    G.setFont(Fonts.small)
+    G.setColor(1, 0.55, 0.45)
+    G.print("This load cannot reach that far.", x + 10, y + 136)
+  end
+  G.setFont(Fonts.tiny)
+  G.setColor(0.6, 0.66, 0.7)
+  G.print("Air: as measured now (" .. U.temp(self.world.temp) .. ")", x + 10, y + 258)
+  G.print("A apply to turrets  B close  L1/R1 coarse", x + 10, y + 270)
+end
+
+function R:summary_lines()
+  local st = self.stats
+  local lines = {}
+  local acc = (self.shots > 0) and (self.hits / self.shots * 100) or 0
+  lines[#lines + 1] = string.format("Shots %d   Hits %d   (%.0f %%)", self.shots, self.hits, acc)
+  if st.miss_n > 0 then
+    lines[#lines + 1] = string.format("Average miss %s %s", U.ang(st.miss_sum / st.miss_n), U.angle_name())
+  end
+  return lines
+end
+
+local CAUSE_NAMES = { hold = "Your hold", wind = "Wind", spin = "Spin drift", cor = "Coriolis", move = "Target moved",
+  cant = "Rifle cant", track = "Scope tracking", rifle = "Rifle and load", dial = "Dialed solution" }
+local CAUSE_ORDER = { "hold", "wind", "spin", "cor", "cant", "move", "track", "rifle", "dial" }
+
+function R:draw_summary()
+  local x, y, w, h = 110, 40, 420, 400
+  panel(x, y, w, h, 0.96)
+  G.setFont(Fonts.big)
+  G.setColor(1, 0.85, 0.4)
+  G.print("Session summary", x + 14, y + 10)
+  G.setFont(Fonts.medium)
+  G.setColor(0.92, 0.92, 0.88)
+  local yy = y + 46
+  for _, l in ipairs(self:summary_lines()) do G.print(l, x + 14, yy); yy = yy + 20 end
+  yy = yy + 6
+  G.setFont(Fonts.small)
+  G.setColor(0.6, 0.66, 0.7)
+  G.print("WHAT MOVED YOUR BULLETS  (average size, " .. U.angle_name() .. ")", x + 14, yy)
+  yy = yy + 16
+  local maxv, worst, worst_v = 0.01, nil, 0
+  local avg = {}
+  for _, k in ipairs(CAUSE_ORDER) do
+    local c = self.stats.causes[k]
+    if c and c.n > 0 then
+      avg[k] = c.sum / c.n
+      maxv = math.max(maxv, avg[k])
+      if k ~= "dial" and avg[k] > worst_v then worst, worst_v = k, avg[k] end
+    end
+  end
+  for _, k in ipairs(CAUSE_ORDER) do
+    if avg[k] then
+      G.setColor(ROW_COLORS[k] or { 1, 1, 1 })
+      G.print(CAUSE_NAMES[k], x + 14, yy)
+      G.rectangle("fill", x + 130, yy + 3, math.max(1, avg[k] / maxv * 200), 7)
+      G.setColor(0.9, 0.9, 0.86)
+      G.print(U.ang(avg[k], 2), x + 340, yy)
+      yy = yy + 16
+    end
+  end
+  if yy == y + 46 + 20 * #self:summary_lines() + 6 + 16 then
+    G.setColor(0.6, 0.66, 0.7)
+    G.print("Fire a few shots first.", x + 14, yy)
+    yy = yy + 16
+  end
+  yy = yy + 8
+  G.setFont(Fonts.medium)
+  G.setColor(1, 0.78, 0.25)
+  local calls = self.stats.calls
+  if #calls > 0 then
+    local ab, bias = 0, 0
+    for _, c in ipairs(calls) do ab = ab + math.abs(c.err); bias = bias + c.strength end
+    ab, bias = ab / #calls / B.MPS_PER_MPH, bias / #calls / B.MPS_PER_MPH
+    G.print(string.format("Wind calls: %d, off by %.1f mph on average", #calls, ab), x + 14, yy)
+    yy = yy + 20
+    G.setFont(Fonts.small)
+    G.setColor(0.85, 0.85, 0.8)
+    if math.abs(bias) < 0.7 then
+      G.print("No clear bias. Your reads are balanced.", x + 14, yy)
+    else
+      G.print(string.format("You tend to call the wind %s by about %.1f mph.", bias < 0 and "too light" or "too strong",
+        math.abs(bias)), x + 14, yy)
+    end
+    yy = yy + 16
+  else
+    G.print("No wind calls yet: enter your read in the calculator (Y).", x + 14, yy)
+    yy = yy + 20
+  end
+  G.setFont(Fonts.small)
+  G.setColor(0.85, 0.85, 0.8)
+  if worst and worst_v > 0.15 then
+    G.print("Biggest effect on your shots: " .. CAUSE_NAMES[worst]:lower() .. ".", x + 14, yy)
+  end
+  G.setColor(0.55, 0.6, 0.65)
+  G.print("A / B: back", x + 14, y + h - 22)
+end
+
+function R:draw_drill_overlay()
+  local d = self.drill
+  if not d or d.state ~= "done" then return end
+  panel(130, 100, 380, 260, 0.95)
+  G.setFont(Fonts.title)
+  G.setColor(1, 0.85, 0.4)
+  G.print("Wind Drill complete", 146, 112)
+  G.setFont(Fonts.medium)
+  G.setColor(0.92, 0.92, 0.88)
+  G.print(string.format("Hits %d of %d", d.hits, d.total), 146, 158)
+  if d.mean_err then
+    G.print(string.format("Wind calls off by %.1f mph on average", d.mean_err), 146, 182)
+    local b = 0
+    for _, v in ipairs(d.strength) do b = b + v end
+    b = b / #d.strength
+    G.setFont(Fonts.small)
+    G.setColor(0.8, 0.82, 0.8)
+    if math.abs(b) < 0.7 then G.print("No clear bias.", 146, 206)
+    else G.print(string.format("You called the wind %s by about %.1f mph.", b < 0 and "too light" or "too strong", math.abs(b)), 146, 206) end
+  else
+    G.print("No wind calls recorded (use the calculator, Y).", 146, 182)
+  end
+  G.setFont(Fonts.medium)
+  G.setColor(1, 0.78, 0.25)
+  G.print(string.format("Career points earned: %d", d.points or 0), 146, 244)
+  G.setFont(Fonts.small)
+  G.setColor(0.65, 0.7, 0.75)
+  G.print("Under 1.5 mph average error earns a bonus.", 146, 268)
+  G.setColor(1, 1, 1)
+  G.setFont(Fonts.medium)
+  G.print("A  Back to title", 146, 316)
+end
+
+function R:draw()
+  local yaw, pitch = self:aim_view()
+  G.setFont(Fonts.small)
+  local called = self:called_target()
+  local mag = self.mag
+  local cm = self.cam
+  local no_reticle = false
+  if cm.b > 0 and cm.target then
+    -- Ease from the player's view onto the plate.
+    local tg = cm.target
+    local hd = math.sqrt(tg.x ^ 2 + tg.z ^ 2)
+    local yt, pt = atan2(tg.z, tg.x), atan2(tg.y, hd)
+    local theta = math.max(tg.w, tg.h) / tg.dist
+    local mt = U.clamp(185 / (1000 * theta / 0.7), 6, 60)
+    local e = cm.b * cm.b * (3 - 2 * cm.b)
+    yaw, pitch = yaw + (yt - yaw) * e, pitch + (pt - pitch) * e
+    mag = math.exp(math.log(mag) + (math.log(mt) - math.log(mag)) * e)
+    no_reticle = e > 0.35
+  end
+  Scope.draw(self.world, {
+    yaw = yaw, pitch = pitch, mag = mag, time = self.time, reticle = self.preset.reticle,
+    flights = self.flights, dust = self.dust, settings = self.settings,
+    focus = self.lase and self.lase.d or (called and called.dist), called = called,
+    popups = self.popups, slowing = self.slowing, no_reticle = no_reticle,
+  })
+  self:draw_hud()
+  self:draw_level()
+  if self.overlay == "kestrel" then self:draw_kestrel()
+  elseif self.overlay == "dope" then self:draw_dope()
+  elseif self.overlay == "list" then self:draw_list()
+  elseif self.overlay == "debrief" then self:draw_debrief()
+  elseif self.overlay == "calc" then self:draw_calc() end
+  if self.versus and self.vmode == "duel" then
+    if (self.hit_flash or 0) > 0 then
+      G.setColor(0.9, 0.1, 0.05, 0.5 * math.min(1, self.hit_flash / 0.4))
+      G.rectangle("fill", 0, 0, 640, 480)
+    end
+    if self.cover_t > 0 then
+      G.setFont(Fonts.big)
+      G.setColor(1, 0.85, 0.3, 0.9)
+      G.printf("IN COVER", 0, 60, 640, "center")
+    end
+  end
+  self:draw_match_overlay()
+  self:draw_drill_overlay()
+  if self.pause then self:draw_pause() end
+end
+
+return R

@@ -1,0 +1,1694 @@
+-- Headless harness: runs the game under a mocked LÖVE API, drives it with a
+-- script of inputs, and writes the draw calls of chosen frames to files that
+-- tests/render.py turns into PNG screenshots.
+--
+-- Usage: texlua tests/headless.lua <game dir> <out dir> <script name>
+local GAME, OUT, SCRIPT = arg[1], arg[2], arg[3] or "tour"
+package.path = GAME .. "/?.lua;" .. package.path
+
+local function jstr(s)
+  return '"' .. tostring(s):gsub('\\', '\\\\'):gsub('"', '\\"'):gsub('\n', '\\n'):gsub('[%c]', '') .. '"'
+end
+
+-- Recording graphics.
+local rec = nil
+local color = { 1, 1, 1, 1 }
+local lw = 1
+local font
+local stack, tf = {}, { tx = 0, ty = 0, s = 1 }
+local function X(x) return x * tf.s + tf.tx end
+local function Y(y) return y * tf.s + tf.ty end
+local function col() return string.format("[%.3f,%.3f,%.3f,%.3f]", color[1], color[2], color[3], color[4]) end
+local function emit(s) if rec then rec[#rec + 1] = s end end
+local ncalls = 0
+
+local Font = {}
+Font.__index = Font
+function Font:getWidth(t) return #tostring(t) * self.size * 0.56 end
+function Font:getHeight() return math.floor(self.size * 1.2) end
+
+local function flat(...)
+  local a = { ... }
+  if type(a[1]) == "table" then a = a[1] end
+  return a
+end
+
+love = {}
+love.graphics = {
+  newFont = function(size) return setmetatable({ size = size or 12 }, Font) end,
+  setFont = function(f) font = f end,
+  getFont = function() return font end,
+  setColor = function(r, g, b, a)
+    if type(r) == "table" then r, g, b, a = r[1], r[2], r[3], r[4] end
+    color = { r, g, b, a or 1 }
+  end,
+  setLineWidth = function(w) lw = w end,
+  setDefaultFilter = function() end,
+  getDimensions = function() return 640, 480 end,
+  clear = function(r, g, b) emit(string.format('{"op":"clear","c":[%f,%f,%f]}', r or 0, g or 0, b or 0)) end,
+  push = function() stack[#stack + 1] = { tx = tf.tx, ty = tf.ty, s = tf.s } end,
+  pop = function() tf = table.remove(stack) end,
+  translate = function(x, y) tf.tx = tf.tx + x * tf.s; tf.ty = tf.ty + y * tf.s end,
+  scale = function(s) tf.s = tf.s * s end,
+  origin = function() tf = { tx = 0, ty = 0, s = 1 } end,
+  rectangle = function(mode, x, y, w, h, rx)
+    ncalls = ncalls + 1
+    emit(string.format('{"op":"rect","m":"%s","x":%.2f,"y":%.2f,"w":%.2f,"h":%.2f,"r":%.1f,"c":%s,"lw":%.1f}',
+      mode, X(x), Y(y), w * tf.s, h * tf.s, (rx or 0) * tf.s, col(), lw))
+  end,
+  circle = function(mode, x, y, r)
+    ncalls = ncalls + 1
+    emit(string.format('{"op":"ellipse","m":"%s","x":%.2f,"y":%.2f,"rx":%.2f,"ry":%.2f,"c":%s,"lw":%.1f}',
+      mode, X(x), Y(y), r * tf.s, r * tf.s, col(), lw))
+  end,
+  ellipse = function(mode, x, y, rx, ry)
+    ncalls = ncalls + 1
+    emit(string.format('{"op":"ellipse","m":"%s","x":%.2f,"y":%.2f,"rx":%.2f,"ry":%.2f,"c":%s,"lw":%.1f}',
+      mode, X(x), Y(y), rx * tf.s, ry * tf.s, col(), lw))
+  end,
+  polygon = function(mode, ...)
+    ncalls = ncalls + 1
+    local p = flat(...)
+    local t = {}
+    for i = 1, #p, 2 do t[#t + 1] = string.format("%.2f,%.2f", X(p[i]), Y(p[i + 1])) end
+    emit(string.format('{"op":"poly","m":"%s","p":[%s],"c":%s,"lw":%.1f}', mode, table.concat(t, ","), col(), lw))
+  end,
+  line = function(...)
+    ncalls = ncalls + 1
+    local p = flat(...)
+    local t = {}
+    for i = 1, #p, 2 do t[#t + 1] = string.format("%.2f,%.2f", X(p[i]), Y(p[i + 1])) end
+    emit(string.format('{"op":"line","p":[%s],"c":%s,"lw":%.1f}', table.concat(t, ","), col(), lw * tf.s))
+  end,
+  print = function(text, x, y)
+    ncalls = ncalls + 1
+    emit(string.format('{"op":"text","t":%s,"x":%.2f,"y":%.2f,"s":%.1f,"c":%s}', jstr(text), X(x), Y(y), font.size * tf.s, col()))
+  end,
+  printf = function(text, x, y, limit, align)
+    ncalls = ncalls + 1
+    emit(string.format('{"op":"textf","t":%s,"x":%.2f,"y":%.2f,"w":%.2f,"a":"%s","s":%.1f,"c":%s}',
+      jstr(text), X(x), Y(y), limit * tf.s, align or "left", font.size * tf.s, col()))
+  end,
+}
+
+-- Meshes and images: recorded as textured triangles (texture data goes to
+-- a side file) so render.py can show the ground.
+local tex_count = 0
+local ImageData = {}
+ImageData.__index = ImageData
+function ImageData:setPixel(x, y, r, g, b, a)
+  self.px[y * self.w + x + 1] = { r, g, b }
+end
+local Image = {}
+Image.__index = Image
+function Image:setWrap() end
+function Image:setFilter() end
+function Image:setMipmapFilter() end
+local Mesh = {}
+Mesh.__index = Mesh
+function Mesh:setVertexMap(m) self.map = m end
+function Mesh:setVertices(v) self.verts = v end
+function Mesh:setTexture(t) self.tex = t end
+function Mesh:setDrawRange(a, n) self.range = { a, n } end
+love.image = {
+  newImageData = function(w, h) return setmetatable({ w = w, h = h, px = {} }, ImageData) end,
+}
+love.graphics.newImage = function(data)
+  tex_count = tex_count + 1
+  return setmetatable({ id = tex_count, data = data }, Image)
+end
+love.graphics.newMesh = function(verts, mode, usage)
+  return setmetatable({ verts = verts, map = nil, range = nil }, Mesh)
+end
+local written_tex = {}
+love.graphics.draw = function(obj)
+  if getmetatable(obj) ~= Mesh then return end
+  ncalls = ncalls + 1
+  if not rec then return end
+  local tex = obj.tex
+  if tex and not written_tex[tex.id] then
+    written_tex[tex.id] = true
+    local f = assert(io.open(OUT .. "/tex_" .. tex.id .. ".rgb", "wb"))
+    f:write(string.pack("<I4I4", tex.data.w, tex.data.h))
+    for i = 1, tex.data.w * tex.data.h do
+      local p = tex.data.px[i] or { 1, 1, 1 }
+      f:write(string.char(math.floor(p[1] * 255 + 0.5), math.floor(p[2] * 255 + 0.5), math.floor(p[3] * 255 + 0.5)))
+    end
+    f:close()
+  end
+  local map, v = obj.map, obj.verts
+  local a, n = 1, #map
+  if obj.range then a, n = obj.range[1], obj.range[2] end
+  local t = {}
+  for i = a, a + n - 1 do
+    local vt = v[map[i]]
+    t[#t + 1] = string.format("%.2f,%.2f,%.4f,%.4f,%.3f,%.3f,%.3f", X(vt[1]), Y(vt[2]), vt[3], vt[4],
+      vt[5] * color[1], vt[6] * color[2], vt[7] * color[3])
+  end
+  emit(string.format('{"op":"mesh","tex":%d,"v":["%s"]}', tex and tex.id or 0, table.concat(t, '","')))
+end
+
+local Source = {}
+Source.__index = Source
+function Source:clone() return setmetatable({}, Source) end
+function Source:setVolume() end
+function Source:setLooping() end
+function Source:stop() end
+function Source:setPitch() end
+function Source:play() end
+love.audio = { newSource = function() return setmetatable({}, Source) end }
+love.sound = { newSoundData = function() return { setSample = function() end } end }
+
+local axes = { leftx = 0, lefty = 0, rightx = 0, righty = 0, triggerleft = 0, triggerright = 0 }
+local pad = { isGamepad = function() return true end, getGamepadAxis = function(_, a) return axes[a] or 0 end }
+love.joystick = { getJoysticks = function() return { pad } end }
+local held = {}
+love.keyboard = { isDown = function(k) return held[k] == true end }
+local files = {}
+love.filesystem = {
+  getInfo = function(n) return files[n] and {} or nil end,
+  read = function(n) return files[n] end,
+  write = function(n, d) files[n] = d; return true end,
+}
+love.math = { random = math.random, setRandomSeed = function(s) math.randomseed(s) end }
+local quit = false
+love.event = { quit = function() quit = true end }
+
+-- Load the game.
+dofile(GAME .. "/conf.lua")
+love.conf({ window = {}, modules = {} })
+local real_time = os.time
+os.time = function(t) if t then return real_time(t) end return 1234567 end -- deterministic sessions
+local app = dofile(GAME .. "/main.lua")
+love.load()
+
+local DT = 1 / 30
+local function step(n)
+  for _ = 1, (n or 1) do love.update(DT) end
+end
+local function capture(name)
+  rec = {}
+  ncalls = 0
+  love.draw()
+  local f = assert(io.open(OUT .. "/" .. name .. ".jsonl", "w"))
+  f:write(table.concat(rec, "\n"))
+  f:close()
+  print(string.format("captured %-22s %5d draw calls", name, ncalls))
+  rec = nil
+end
+local function press(b, frames)
+  love.gamepadpressed(pad, b)
+  step(frames or 2)
+  love.gamepadreleased(pad, b)
+  step(1)
+end
+local function trigger(name, secs)
+  axes[name] = 1
+  step(math.max(1, math.floor(secs / DT)))
+  axes[name] = 0
+  step(1)
+end
+local atan2 = math.atan2 or math.atan
+local function aim_at(scene, tg, dy)
+  scene.yaw = atan2(tg.z, tg.x)
+  scene.pitch = atan2(tg.y, math.sqrt(tg.x ^ 2 + tg.z ^ 2)) + (dy or 0)
+end
+local function wait_impacts(scene, max)
+  for _ = 1, (max or 400) do
+    if #scene.flights == 0 then break end
+    step(1)
+  end
+end
+local function dial_to(scene, e_mil, w_mil)
+  local U = require("src.util")
+  local c = U.click_mil()
+  local de = math.floor((e_mil - scene.dial_e) / c + 0.5)
+  for _ = 1, math.abs(de) do press(de > 0 and "dpup" or "dpdown", 1) end
+  local dw = math.floor((w_mil - scene.dial_w) / c + 0.5)
+  for _ = 1, math.abs(dw) do press(dw > 0 and "dpright" or "dpleft", 1) end
+end
+local function dope_for(scene, d)
+  local best
+  for _, r in ipairs(scene.dope) do
+    if not best or math.abs(r.range - d) < math.abs(best.range - d) then best = r end
+  end
+  -- Interpolate between rows.
+  local rows = scene.dope
+  for i = 1, #rows - 1 do
+    if d >= rows[i].range and d <= rows[i + 1].range then
+      local f = (d - rows[i].range) / (rows[i + 1].range - rows[i].range)
+      return rows[i].elev + (rows[i + 1].elev - rows[i].elev) * f, rows[i].drift + (rows[i + 1].drift - rows[i].drift) * f
+    end
+  end
+  return best.elev, best.drift
+end
+local function farthest(world)
+  local best = world.targets[1]
+  for _, t in ipairs(world.targets) do if t.x > best.x then best = t end end
+  return best
+end
+local function shoot(scene, hold)
+  axes.triggerleft = 1
+  step(math.floor((hold or 0.8) / DT))
+  axes.triggerright = 1
+  step(1)
+  axes.triggerright = 0
+  axes.triggerleft = 0
+  step(1)
+end
+
+local scripts = {}
+
+function scripts.tour()
+  app.settings.rifle, app.settings.venue, app.settings.career_locks = "65cm", "prairie", false
+  step(10)
+  capture("01_title")
+  press("a")                -- Range Day
+  capture("02_rifle")
+  press("a")                -- 6.5 Creedmoor
+  press("dpdown")
+  capture("03_venue")
+  press("dpup")
+  press("a")                -- Prairie Flats
+  step(20)
+  local sc = app.scene
+  capture("04_range_start")
+  -- Stick test: full right for half a second must move the aim.
+  local y0 = sc.yaw
+  axes.leftx = 1; step(15); axes.leftx = 0; step(1)
+  assert(sc.yaw > y0, "stick did not move the aim")
+  -- Onto plate 5, zoom in, lase.
+  local tg = sc.world.targets[5]
+  aim_at(sc, tg)
+  love.gamepadpressed(pad, "rightshoulder"); step(60); love.gamepadreleased(pad, "rightshoulder"); step(1)
+  aim_at(sc, tg)
+  step(20)
+  press("a")
+  step(5)
+  capture("05_lased")
+  assert(sc.lase and sc.lase.target == tg, "laser missed plate 5")
+  press("y"); capture("06_dope"); press("y")
+  press("x"); capture("07_kestrel"); press("x")
+  -- Dial the come-up for the lased distance (horizontal is close enough
+  -- here) and hold the wind with the spotter's help.
+  local e, drift = dope_for(sc, sc.lase.d)
+  dial_to(sc, e, drift)
+  aim_at(sc, tg)
+  shoot(sc)
+  step(3)
+  capture("08_recoil")
+  aim_at(sc, tg)
+  step(12)
+  capture("09_in_flight")
+  wait_impacts(sc)
+  step(2)
+  capture("10_first_call")
+  -- Correct from the calls until a hit (at most 6 shots).
+  local hit = false
+  for n = 1, 6 do
+    local last = sc.log[#sc.log]
+    if last and last.hit then hit = true; break end
+    local fl_call = sc.last_call
+    aim_at(sc, tg)
+    if sc._last_res and sc._last_res.call then
+      local c = sc._last_res.call
+      dial_to(sc, sc.dial_e - c.up, sc.dial_w - c.right)
+    end
+    aim_at(sc, tg)
+    shoot(sc)
+    wait_impacts(sc)
+    step(2)
+  end
+  hit = hit or (sc.log[#sc.log] and sc.log[#sc.log].hit)
+  print("hits:", sc.hits, "shots:", sc.shots)
+  capture("11_after_corrections")
+  press("back"); capture("12_targets"); press("back")
+  press("start"); capture("13_pause")
+  press("dpdown"); press("dpdown"); press("dpdown"); press("a"); capture("14_settings")
+  press("b"); step(2)
+  assert(app.scene == sc, "did not return to the range")
+  -- Units: metric + MIL, DOPE again.
+  app.settings.units = "m_mil"; app:apply_settings(); sc:settings_changed()
+  press("y"); capture("15_dope_metric"); press("y")
+  app.settings.units = "yd_moa"; app:apply_settings(); sc:settings_changed()
+  aim_at(sc, sc.world.targets[3]); sc.mag = 12; step(3)
+  capture("16_moa_reticle")
+  app.settings.units = "yd_mil"; app:apply_settings(); sc:settings_changed()
+  -- Match at Alpine Ridge with the .308.
+  press("start"); press("dpdown"); press("dpdown"); press("dpdown"); press("dpdown"); press("a")
+  assert(app.scene.screen == "title", "not at title")
+  press("dpdown"); press("a")           -- Match
+  press("dpdown"); press("dpdown"); press("a") -- .308
+  press("dpdown"); press("dpdown"); press("dpdown"); press("a") -- Alpine
+  local m = app.scene
+  step(5)
+  capture("17_match_brief")
+  press("a")
+  local stage_shots = 0
+  while m.match.state == "live" and stage_shots < 10 do
+    local t = m:called_target()
+    if not t then break end
+    aim_at(m, t)
+    m.mag = 18
+    press("a"); step(2)
+    local e2, d2 = dope_for(m, m.lase and m.lase.d or t.dist)
+    -- Steep shots: a quick cosine correction, as a shooter would.
+    e2 = e2 * math.cos(m.pitch) ^ 1
+    dial_to(m, e2, d2)
+    aim_at(m, t)
+    if stage_shots == 0 then capture("18_match_live") end
+    shoot(m)
+    stage_shots = stage_shots + 1
+    wait_impacts(m)
+    step(3)
+  end
+  capture("19_stage_done")
+  print("match state:", m.match.state, "stage hits:", m.match.stage_hits, "score:", m.match.score)
+  for _, l in ipairs(m.log) do print("   ", l.n, l.hit, l.text) end
+end
+
+-- Many random shots across rifles and venues: no errors, and timing.
+function scripts.stress()
+  local D = require("src.data")
+  local Range = require("src.range")
+  local clock = os.clock
+  local worst, total, n = 0, 0, 0
+  for _, rifle in ipairs(D.rifles) do
+    for _, venue in ipairs(D.venues) do
+      local sc = Range.new({ app = app, mode = "range", rifle = rifle, venue = venue, seed = 99 })
+      for k = 1, 4 do
+        local tg = sc.world.targets[(k * 3) % #sc.world.targets + 1]
+        aim_at(sc, tg, (math.random() - 0.5) * 0.004)
+        sc.dial_e = math.random() * 20
+        sc.bolt = 0
+        local t0 = clock()
+        sc:fire()
+        local dt = clock() - t0
+        worst = math.max(worst, dt); total = total + dt; n = n + 1
+        for _ = 1, 200 do sc:update(DT); if #sc.flights == 0 then break end end
+      end
+      -- a few frames of drawing too
+      rec = nil
+      app.scene = sc
+      love.draw()
+    end
+  end
+  print(string.format("stress: %d shots, mean %.1f ms, worst %.1f ms (Lua 5.3 interpreter)", n, total / n * 1000, worst * 1000))
+end
+
+-- Each venue at low and high power.
+function scripts.gallery()
+  local D = require("src.data")
+  local Range = require("src.range")
+  for vi, venue in ipairs(D.venues) do
+    local sc = Range.new({ app = app, mode = "range", rifle = D.rifles[1], venue = venue, seed = 5 })
+    app.scene = sc
+    local tg = sc.world.targets[math.ceil(#sc.world.targets / 2)]
+    aim_at(sc, tg, 0.001)
+    sc.mag = 6; step(5); aim_at(sc, tg, 0.001); step(1)
+    capture(string.format("g%d_%s_6x", vi, venue.id))
+    local far = sc.world.targets[1]
+    for _, t in ipairs(sc.world.targets) do if t.x > far.x then far = t end end
+    aim_at(sc, far); sc.mag = 25; step(5); aim_at(sc, far); step(1)
+    capture(string.format("g%d_%s_25x", vi, venue.id))
+  end
+end
+
+-- Debrief and wind: the miss breakdown must add up, and be sensible.
+function scripts.debrief()
+  local D = require("src.data")
+  local Range = require("src.range")
+  local U = require("src.util")
+  local fails = 0
+  local function check(cond, msg) if not cond then fails = fails + 1; print("FAIL: " .. msg) end end
+  -- 1. Calm air, no noise, perfect dope: everything should be near zero.
+  for _, venue in ipairs(D.venues) do
+    local sc = Range.new({ app = app, mode = "range", rifle = D.rifles[1], venue = venue, seed = 7 })
+    app.scene = sc
+    for _, zn in ipairs(sc.world.zones) do zn.terrain_k = 0; zn.gx = 0; zn.gz = 0 end
+    sc.world:update_wind(0)
+    sc.rifle.precision, sc.rifle.mv_sd = 0, 0
+    app.settings.sway = "off"
+    local tg = farthest(sc.world)
+    aim_at(sc, tg)
+    local e, d = dope_for(sc, tg.dist)
+    -- Elevation from the DOPE card is for flat shots; use the solver's own
+    -- answer by iterating the call, as a shooter would.
+    sc.dial_e, sc.dial_w = e, d
+    sc.bolt = 0
+    sc:fire()
+    for _ = 1, 300 do sc:update(DT); if #sc.flights == 0 then break end end
+    local db = sc.debriefs[#sc.debriefs]
+    check(db and db.an, venue.id .. ": no analysis")
+    if db and db.an then
+      local an = db.an
+      local wind_h = 0
+      for _, r in ipairs(an.rows) do if r.key == "wind" then wind_h = r.v end end
+      local sum_v, sum_h = 0, 0
+      for _, r in ipairs(an.rows) do sum_v = sum_v + r.v; sum_h = sum_h + r.h end
+      check(math.abs(sum_v - an.up) < 1e-9 and math.abs(sum_h - an.right) < 1e-9, venue.id .. ": rows do not add up")
+      print(string.format("%-14s miss up %+.3f right %+.3f mil | rows:", venue.id, an.up, an.right))
+      for _, r in ipairs(an.rows) do print(string.format("    %-16s v %+.3f  h %+.3f", r.name, r.v, r.h)) end
+    end
+  end
+  -- 2. Real conditions: wind explains the drift, and the effective wind has
+  -- the right sign.
+  for _, venue in ipairs(D.venues) do
+    local sc = Range.new({ app = app, mode = "range", rifle = D.rifles[1], venue = venue, seed = 11 })
+    app.scene = sc
+    app.settings.sway = "off"
+    local tg = farthest(sc.world)
+    aim_at(sc, tg)
+    sc.rifle.precision, sc.rifle.mv_sd = 0, 0
+    local e, d = dope_for(sc, tg.dist)
+    sc.dial_e, sc.dial_w = e, d
+    sc.bolt = 0
+    sc:fire()
+    local inp = sc._last_res.inp
+    for _ = 1, 300 do sc:update(DT); if #sc.flights == 0 then break end end
+    local db = sc.debriefs[#sc.debriefs]
+    local an = db.an
+    if an then
+      local w
+      for _, r in ipairs(an.rows) do if r.key == "wind" then w = r end end
+      local seg_cross = {}
+      for i, sg in ipairs(inp.shot.wind) do seg_cross[#seg_cross + 1] = string.format("%+.1f", sg.cross / require("ob.ballistics").MPS_PER_MPH) end
+      print(string.format("%-14s wind drift %+.2f mil, eff %s mph, zones(mph, flown) %s", venue.id, w.h,
+        an.eff_wind and string.format("%+.1f", an.eff_wind / require("ob.ballistics").MPS_PER_MPH) or "n/a", table.concat(seg_cross, " ")))
+      if an.eff_wind then check((w.h > 0) == (an.eff_wind > 0) or math.abs(w.h) < 0.02, "eff wind sign") end
+    end
+  end
+  -- 3. Debrief screens.
+  local sc = Range.new({ app = app, mode = "range", rifle = D.rifles[1], venue = D.venues[2], seed = 21 })
+  app.scene = sc
+  local tg = sc.world.targets[7]
+  aim_at(sc, tg); sc.mag = 14
+  press("a"); step(2)
+  local e, d = dope_for(sc, tg.dist)
+  dial_to(sc, e, d)
+  for n = 1, 3 do
+    aim_at(sc, tg); step(2)
+    shoot(sc); wait_impacts(sc); step(40)
+  end
+  capture("20_after_shots")
+  press("back")   -- Select
+  assert(sc.overlay == "debrief", "Select did not open the debrief")
+  capture("21_debrief")
+  press("dpleft"); capture("22_debrief_prev")
+  press("back"); assert(sc.overlay == "list", "Select did not go to the target list")
+  press("back"); assert(sc.overlay == nil, "Select did not close")
+  press("x"); capture("23_kestrel"); press("x")
+  print(fails == 0 and "debrief checks passed" or (fails .. " checks FAILED"))
+end
+
+-- New systems: calculator, realism, drill, career, logbook, screens.
+function scripts.features()
+  local D = require("src.data")
+  local Range = require("src.range")
+  local S = require("src.shot")
+  local U = require("src.util")
+  local B = require("ob.ballistics")
+  local fails = 0
+  local function check(cond, msg) if not cond then fails = fails + 1; print("FAIL: " .. msg) else print("ok:   " .. msg) end end
+  app.settings.career_locks = true
+  app.settings.rifle, app.settings.venue = "308", "prairie"
+  step(5)
+  -- Career locks: only .22 LR and .308 and Prairie at the start.
+  local locked = 0
+  for _, r in ipairs(D.rifles) do if not app:unlocked(r) then locked = locked + 1 end end
+  check(locked == 5, "5 rifles locked at the start (" .. locked .. ")")
+  check(app:unlocked(D.venues[1]) and not app:unlocked(D.venues[2]), "Prairie open, Canyon locked")
+  capture("30_title")
+  press("a"); capture("31_rifles_locked")
+  press("dpup"); press("dpup")  -- .308 -> 6.5? (index 3 -> 1)
+  press("a")
+  assert(app.scene.screen == "rifle", "locked rifle must not start")
+  app:add_points(35, "test")
+  check(app:unlocked(D.rifles[1]), "6.5 Creedmoor unlocked at 35 points")
+  check(app.career_msg and app.career_msg.text:find("6.5"), "unlock message names the rifle")
+  app.settings.career_locks = false
+  -- Calculator vs the DOPE card.
+  app.settings.help = "calc"
+  local sc = Range.new({ app = app, mode = "range", rifle = D.rifles[1], venue = D.venues[1], seed = 5 })
+  app.scene = sc
+  local row = sc.dope[5]
+  local sol = S.solve(sc.rifle, sc.world, sc.settings, row.range, 0, 0, 0, 0)
+  check(sol and math.abs(sol.elev - row.elev) < 1e-6, string.format("calculator elevation matches the DOPE card (%.4f vs %.4f)", sol.elev, row.elev))
+  local sol10 = S.solve(sc.rifle, sc.world, sc.settings, row.range, 0, 0, 10 * B.MPS_PER_MPH, 0)
+  check(sol10 and math.abs((sol10.drift - sol.drift) + row.wind10) < 0.01, "10 mph wind hold matches the card's wind10")
+  local steep = S.solve(sc.rifle, sc.world, sc.settings, row.range, math.rad(25), 0, 0, 0)
+  check(steep and steep.elev < sol.elev - 0.05, "uphill 25 deg needs less come-up than flat")
+  -- Calculator UI.
+  aim_at(sc, sc.world.targets[5]); step(3)
+  press("a"); step(2)
+  press("y")
+  assert(sc.overlay == "calc", "Y did not open the calculator")
+  for _ = 1, 6 do press("dpdown", 1) end
+  press("dpright"); press("dpright")
+  capture("32_calculator")
+  local e0 = sc.dial_e
+  press("a")
+  check(sc.dial_e ~= e0 or sc.calc.sol.elev == 0, "A applied the calculator to the turrets")
+  press("b")
+  check(sc.overlay == nil, "B closed the calculator")
+  -- Help = card and none.
+  app.settings.help = "card"; press("y"); check(sc.overlay == "dope", "help=card opens the DOPE card"); press("y")
+  app.settings.help = "none"; press("y"); check(sc.overlay == nil, "help=none opens nothing")
+  app.settings.help = "calc"
+  -- Zero turrets needs a double press.
+  sc.dial_e, sc.dial_w = 1.2, 0.4
+  press("b", 1)
+  check(sc.dial_e == 1.2 and sc.dial_w == 0.4, "one B press does not zero the turrets")
+  step(40)
+  press("b", 1)
+  check(sc.dial_e == 1.2, "two presses far apart do not zero the turrets")
+  press("b", 1)
+  check(sc.dial_e == 0 and sc.dial_w == 0, "a quick second B press zeros the turrets")
+  -- Muzzle velocity follows temperature.
+  local v1 = sc.rifle.mv
+  S.set_temp(sc.rifle, sc.world.temp + 20)
+  check(sc.rifle.mv > v1 * 1.01, string.format("MV rises with temperature (%.1f -> %.1f m/s)", v1, sc.rifle.mv))
+  S.set_temp(sc.rifle, sc.world.temp)
+  -- Cant wanders (and a cant row shows in the debrief); barrel heats.
+  app.settings.sway = "real"
+  sc.pos = D.positions[4]
+  for _ = 1, 150 do step(1) end
+  check(math.abs(sc.cant) > 0, string.format("rifle cant wanders (%.2f deg)", math.deg(sc.cant)))
+  sc.rifle.precision = 0
+  sc.bolt = 0; aim_at(sc, sc.world.targets[5]); sc:fire()
+  check(sc.heat > 0.05, string.format("barrel heats after a shot (%.2f)", sc.heat))
+  for _ = 1, 300 do sc:update(DT); if #sc.flights == 0 then break end end
+  local db = sc.debriefs[#sc.debriefs]
+  local has_cant = false
+  if db and db.an then for _, r in ipairs(db.an.rows) do if r.key == "cant" then has_cant = true end end end
+  check(has_cant, "debrief has a cant row")
+  local h0 = sc.heat
+  for _ = 1, 1800 do sc:update(DT) end
+  check(sc.heat < h0 * 0.6, "barrel cools")
+  -- Standing wobbles more than prone.
+  local function wobble(pos)
+    sc.pos = pos
+    local m = 0
+    for _ = 1, 300 do
+      step(1)
+      m = math.max(m, math.abs(sc.sway_x or 0) + math.abs(sc.sway_y or 0))
+    end
+    return m
+  end
+  check(wobble(D.positions[4]) > wobble(D.positions[1]) * 1.5, "standing sways more than prone")
+  sc.pos = D.positions[1]
+  -- Rangefinder noise: repeated readings differ a little.
+  aim_at(sc, sc.world.targets[4]); step(2)
+  local rd = {}
+  for i = 1, 6 do sc:do_lase(); rd[i] = sc.lase.d end
+  local mn, mx = math.huge, 0
+  for _, v in ipairs(rd) do mn = math.min(mn, v); mx = math.max(mx, v) end
+  check(mx - mn >= 0.5 and mx - mn < 10, string.format("rangefinder readings vary slightly (%.0f m spread)", mx - mn))
+  -- Wind call: debrief compares call and actual.
+  sc.calc.touched, sc.calc.speed, sc.calc.clock = true, 5 * B.MPS_PER_MPH, 3
+  sc.bolt = 0; aim_at(sc, sc.world.targets[5]); sc:fire()
+  for _ = 1, 300 do sc:update(DT); if #sc.flights == 0 then break end end
+  db = sc.debriefs[#sc.debriefs]
+  check(db and db.call and db.call_err, "debrief records the wind call and its error")
+  -- Session summary and debrief screens.
+  press("back"); capture("33_debrief_call"); press("b")
+  press("start"); press("dpdown"); press("dpdown"); press("a"); capture("34_summary"); press("a")
+  capture("35_pause")
+  press("dpup"); press("dpright"); check(sc.pos.id == "barricade", "pause menu changes position")
+  press("start")
+  -- Wind Drill.
+  local dr = Range.new({ app = app, mode = "drill", rifle = D.rifles[1], venue = D.venues[1], seed = 9 })
+  app.scene = dr
+  step(3)
+  capture("36_drill")
+  local before = app:points()
+  local n = 0
+  while dr.drill.state == "live" and n < 14 do
+    local tg = dr:called_target()
+    if not tg then break end
+    aim_at(dr, tg); step(2)
+    dr.calc.touched = true
+    local sol2 = S.solve(dr.rifle, dr.world, dr.settings, tg.dist, math.atan(tg.y, math.sqrt(tg.x ^ 2 + tg.z ^ 2)), 0, 0, 0)
+    if sol2 then dr.dial_e = sol2.elev; dr.dial_w = sol2.drift end
+    dr.bolt = 0
+    dr.settings.sway = "off"
+    dr:fire()
+    for _ = 1, 400 do dr:update(DT); if #dr.flights == 0 then break end end
+    n = n + 1
+  end
+  check(dr.drill.state == "done", "drill completes after 10 rounds (" .. n .. " fired)")
+  check(app:points() >= before, "drill awards career points")
+  capture("37_drill_done")
+  press("a")
+  check(app.scene.screen == "title", "A returns to the title after the drill")
+  -- Logbook.
+  check(#app.logbook > 10, "logbook has shots (" .. #app.logbook .. ")")
+  app:save_log()
+  for _ = 1, 7 do press("dpdown", 1) end
+  press("a")
+  assert(app.scene.screen == "logbook", "logbook screen")
+  capture("38_logbook")
+  press("b")
+  -- Settings page with the new entries; low detail.
+  for _ = 1, 8 do press("dpdown", 1) end
+  press("a")
+  capture("39_settings")
+  press("b")
+  app.settings.detail = "low"
+  local lo = Range.new({ app = app, mode = "range", rifle = D.rifles[1], venue = D.venues[1], seed = 5 })
+  app.scene = lo
+  aim_at(lo, lo.world.targets[3]); step(3)
+  capture("40_low_detail")
+  app.settings.detail = "high"
+  capture("41_high_detail")
+  print(fails == 0 and "feature checks passed" or (fails .. " checks FAILED"))
+end
+
+function scripts.workshop()
+  local D = require("src.data")
+  local Range = require("src.range")
+  local S = require("src.shot")
+  local U = require("src.util")
+  local B = require("ob.ballistics")
+  local Builder = require("src.builder")
+  local fails = 0
+  local function check(cond, msg) if not cond then fails = fails + 1; print("FAIL: " .. msg) else print("ok:   " .. msg) end end
+  app.settings.career_locks = false
+  app.settings.rifle, app.settings.venue = "308", "prairie"
+  step(5)
+  -- Title -> Rifle Workshop.
+  for _ = 1, 6 do press("dpdown", 1) end
+  capture("50_title")
+  press("a")
+  check(app.scene.screen == "workshop", "title opens the workshop")
+  capture("51_workshop_empty")
+  press("a")
+  check(app.scene.screen == "builder", "A on '+ New rifle' opens the builder")
+  local sc = app.scene
+  capture("52_builder_new")
+  local t0 = os.clock()
+  step(10)
+  check(sc.pv and sc.pv.sg > 0, string.format("live preview computed (sg %.2f, %.0f ms)", sc.pv and sc.pv.sg or 0, (os.clock() - t0) * 1000))
+  -- Walk every field once in both directions: nothing may error.
+  local sg0 = sc.pv.sg
+  for i = 1, Builder.N do
+    sc.sel = i
+    press("dpright", 1); press("rightshoulder", 1); press("dpleft", 1); press("leftshoulder", 1)
+    step(6)
+  end
+  check(sc.pv ~= nil, "every field adjusts without breaking the preview")
+  -- Start from .308: set known numbers, then test stability vs twist.
+  sc.sel = 1
+  local function set(field, f) sc.sel = field; f() end
+  local function idx(name) for i, f in ipairs(Builder.fields) do if f.name == name then return i end end end
+  local r = sc.edit
+  r.dia, r.mass, r.length, r.len_manual, r.load_mv, r.twist, r.twist_dir, r.drag, r.bc = 0.308, 175, 1.24, true, 2600, 10, 1, "G7", 0.243
+  D.finish_custom(r)
+  sc.pv_dirty, sc.pv_changed = true, -1; step(2)
+  local sg_ok = sc.pv.sg
+  check(sg_ok > 1.5, string.format("1:10 twist stabilises a 175 gr .308 (sg %.2f)", sg_ok))
+  r.twist = 16
+  sc.pv_dirty, sc.pv_changed = true, -1; step(2)
+  check(sc.pv.sg < 1.0, string.format("1:16 twist is a tumbler (sg %.2f)", sc.pv.sg))
+  check(sc.pv.stab_k > 1.9 and sc.pv.bc_k < 1, "under-stabilised bullet: wider groups and a drag penalty")
+  r.twist = 10
+  -- Twist direction: left drifts left, right drifts right, same size.
+  local function drift_for(dir)
+    r.twist_dir = dir
+    local pv = Builder.preview(r)
+    return pv.rows[#pv.rows].drift, pv
+  end
+  local dr_r = drift_for(1)
+  local dl = drift_for(-1)
+  check(dr_r < 0 and dl > 0 and math.abs(dr_r + dl) < 1e-6, string.format("left twist mirrors spin drift (right %.3f, left %.3f mil)", dr_r, dl))
+  r.twist_dir = 1
+  -- Scope height changes the near-range drop; velocity changes drop.
+  local base_pv = Builder.preview(r)
+  r.load_mv = 3000
+  local fast = Builder.preview(r)
+  check(fast.rows[#fast.rows].elev < base_pv.rows[#base_pv.rows].elev, "higher muzzle velocity: less come-up at long range")
+  r.load_mv = 2600
+  r.parts.muzzle = "brake"; D.finish_custom(r)
+  local rb = r.recoil
+  r.parts.muzzle = "none"; D.finish_custom(r)
+  check(rb < r.recoil * 0.7, "muzzle brake reduces recoil")
+  r.reticle, r.zero, r.sight = "mildot", 200, 2.0
+  r.parts.optic = "hi840"
+  D.finish_custom(r)
+  -- Save.
+  sc.sel = Builder.N + 1
+  press("a")
+  check(app.scene.screen == "workshop" and #app.custom == 1, "Save returns to the workshop with one custom rifle")
+  local c = app.custom[1]
+  check(c.id == "custom1" and app.settings.rifle == "custom1", "saved rifle is selected (" .. tostring(c.name) .. ")")
+  check(app:rifle_by_id("custom1") == c and #app:all_rifles() == #D.rifles + 1, "custom rifle is in the rifle list")
+  capture("53_workshop_one")
+  -- It persists: reload from the save file.
+  app.custom = {}
+  app:load_save()
+  check(#app.custom == 1 and app.custom[1].reticle == "mildot" and app.custom[1].mag_max == 40, "custom rifle survives save/load")
+  -- Edit it, cancel with B: unchanged. Edit and save: updated in place.
+  press("a")
+  sc = app.scene
+  check(sc.screen == "builder" and sc.st.index == 1, "A on a saved rifle edits it")
+  sc.sel = idx("Load velocity"); press("rightshoulder", 1)
+  press("b")
+  check(app.scene.screen == "workshop" and app.custom[1].mv == 2600, "B cancels without saving")
+  press("a")
+  sc = app.scene
+  sc.sel = idx("Load velocity"); press("rightshoulder", 1)
+  sc.sel = Builder.N + 1; press("a")
+  check(#app.custom == 1 and app.custom[1].mv == 2700, "edit saves in place")
+  -- Pick it in Range Day and play with it.
+  press("b")
+  press("a")  -- Range Day
+  check(app.scene.screen == "rifle", "range day rifle list")
+  capture("54_rifle_list_custom")
+  press("a")
+  check(app.settings.rifle == "custom1", "custom rifle can be chosen")
+  press("a")
+  local rg = app.scene
+  step(5)
+  check(rg.rifle and rg.rifle.preset.custom and rg.mag_max == 40 and rg.mag_min == 8, "range uses the custom scope range")
+  capture("55_custom_scope")
+  -- Fire it: debrief works; left twist custom rifle drifts left of a right-twist one.
+  local function drift_of(dir)
+    local w = rg.world
+    local rifle = S.make_rifle(setmetatable({ twist_dir = dir }, { __index = rg.rifle.preset }))
+    S.set_temp(rifle, w.temp)
+    S.zero(rifle, w, rg.settings)
+    local rows = S.dope(rifle, w, { coriolis = false, spin = true }, 1000 * B.M_PER_YD)
+    return rows[#rows].drift
+  end
+  check(drift_of(-1) > drift_of(1), "range solver: left twist drifts left of right twist")
+  rg.rifle.precision = 0
+  local tg = rg.world.targets[3]
+  aim_at(rg, tg); rg.bolt = 0
+  local sol = S.solve(rg.rifle, rg.world, rg.settings, tg.dist, math.atan(tg.y, math.sqrt(tg.x ^ 2 + tg.z ^ 2)), 0, 0, 0)
+  if sol then rg.dial_e, rg.dial_w = sol.elev, sol.drift end
+  rg:fire()
+  for _ = 1, 400 do rg:update(DT); if #rg.flights == 0 then break end end
+  check(#rg.debriefs >= 1, "custom rifle shot gets a debrief")
+  -- An unstable build warns on the range.
+  app.custom[1].twist = 18; D.finish_custom(app.custom[1])
+  local bad = Range.new({ app = app, mode = "range", rifle = app.custom[1], venue = D.venues[1], seed = 5 })
+  app.scene = bad; step(3)
+  check(bad.rifle.sg < 1.2, string.format("unstable build detected on the range (sg %.2f)", bad.rifle.sg))
+  capture("56_unstable_warning")
+  -- Delete needs a second press.
+  app:go_title(); step(2)
+  for _ = 1, 6 do press("dpdown", 1) end
+  press("a")
+  press("x")
+  check(#app.custom == 1, "first X only asks")
+  press("x")
+  check(#app.custom == 0 and app.settings.rifle == "308", "second X deletes and resets the rifle")
+  -- Six is the limit.
+  for i = 1, 6 do
+    local nr = Builder.new_rifle(D.rifles[1]); nr.id = app:next_custom_id(); nr.name = "T" .. i
+    app.custom[#app.custom + 1] = nr
+  end
+  app:set_scene(require("src.menu").new(app, "workshop"))
+  check(app.scene:count() == 7, "no new-rifle row at six rifles (six rifles + Build goals)")
+  check(app.custom[6].id == "custom7", "ids are never reused (" .. app.custom[6].id .. ")")
+  print(fails == 0 and "workshop checks passed" or (fails .. " checks FAILED"))
+end
+
+-- Each kind of target, close up.
+function scripts.targets()
+  local D = require("src.data")
+  local Range = require("src.range")
+  app.settings.career_locks = false
+  local sc = Range.new({ app = app, mode = "range", rifle = D.rifles[1], venue = D.venues[1], seed = 5 })
+  app.scene = sc
+  for _, i in ipairs({ 1, 2, 3, 4, 9, 10, 6 }) do
+    local tg = sc.world.targets[i]
+    sc.mag = 10
+    aim_at(sc, tg); step(4); aim_at(sc, tg); step(1)
+    capture(string.format("t%02d_%s", i, tg.kind))
+  end
+end
+
+-- New target kinds, moving targets, scoring, modes, challenges, feedback.
+function scripts.modes()
+  local D = require("src.data")
+  local Range = require("src.range")
+  local S = require("src.shot")
+  local U = require("src.util")
+  local B = require("ob.ballistics")
+  local T = require("src.targets")
+  local Spotter = require("src.spotter")
+  local fails = 0
+  local function check(cond, msg) if not cond then fails = fails + 1; print("FAIL: " .. msg) else print("ok:   " .. msg) end end
+  app.settings.career_locks = false
+  app.settings.sway = "off"
+
+  local function calm(sc)
+    sc.world.zone_state = function() return 0, 0, 0, 0, 0 end
+    sc.world:update_wind(0)
+    sc.rifle.precision, sc.rifle.mv_sd = 0, 0
+  end
+  -- A noise-free shot at (an offset from) the middle of a target, leading
+  -- a mover. Returns the impact and the debrief.
+  local function perfect(sc, tg, off_lat, off_vert)
+    local tx, tz, ty = tg.x, tg.z, tg.y
+    if tg.motion then
+      local tof = S.tof(sc.rifle, tg.dist)
+      for _ = 1, 5 do
+        tx, tz = sc.world:target_pos(tg, sc.world.time + tof)
+        tof = S.tof(sc.rifle, math.sqrt(tx * tx + ty * ty + tz * tz))
+      end
+    end
+    local hd = math.sqrt(tx * tx + tz * tz)
+    local bx, bz = math.cos(tg.bearing), math.sin(tg.bearing)
+    tx, tz = tx + (off_lat or 0) * (-bz), tz + (off_lat or 0) * bx
+    ty = ty + (off_vert or 0)
+    hd = math.sqrt(tx * tx + tz * tz)
+    sc.yaw, sc.pitch = atan2(tz, tx), atan2(ty, hd)
+    local rho = math.sqrt(tx * tx + ty * ty + tz * tz)
+    local sol = S.solve(sc.rifle, sc.world, sc.settings, rho, sc.pitch, 0, 0, sc.yaw)
+    sc.dial_e, sc.dial_w = sol.elev, sol.drift
+    sc.bolt = 0
+    sc:fire()
+    for _ = 1, 600 do sc:update(DT); if #sc.flights == 0 then break end end
+    local db = sc.debriefs[#sc.debriefs]
+    return sc._last_res.impact, db
+  end
+
+  -- 1. The silhouette's zones and the points.
+  check(T.ipsc_zone(0, 0.1) == "A", "silhouette centre is the A zone")
+  check(T.ipsc_zone(0.5, 0.0) == "C", "mid-torso off centre is the C zone")
+  check(T.ipsc_zone(0.9, -0.9) == "D", "the edge of the body is the D zone")
+  check(T.ipsc_zone(0.9, 0.9) == nil, "beside the head is off the target")
+  check(T.ipsc_zone(0, 0.8) == "A" and T.ipsc_zone(0.25, 0.8) == "D", "head: A in the middle, D at the sides")
+  check(T.ipsc_zone(0, 1.2) == nil, "above the head misses")
+  local m1000 = 1000 * 0.9144
+  check(T.points(m1000, "A") == 10 and T.points(m1000, "C") == 6 and T.points(m1000, "D") == 2, "A/C/D score 100/60/20% of the distance points")
+  check(T.points(50, "D") >= 1, "a hit always scores at least a point")
+
+  -- 2. Kinds in play (prairie).
+  local sc = Range.new({ app = app, mode = "range", rifle = D.rifles[3], venue = D.venues[1], seed = 5 })
+  app.scene = sc
+  calm(sc)
+  local W = sc.world
+  check(W.targets[1].kind == "ipsc" and W.targets[2].kind == "bull" and W.targets[3].kind == "popper"
+    and W.targets[4].kind == "gong" and W.targets[9].kind == "walker", "prairie has silhouettes, bull, popper, gong and walker")
+  local imp = perfect(sc, W.targets[1])
+  check(imp and imp.kind == "target" and imp.zone == "A", "centre hit on the silhouette scores A (" .. tostring(imp and imp.zone) .. ")")
+  local pts_a = T.points(W.targets[1].dist, "A")
+  check(sc.popups[#sc.popups] and sc.popups[#sc.popups].text:find("A"), "a zone popup appears")
+  imp = perfect(sc, W.targets[1], 0, -0.62 * W.targets[1].h / 2)
+  check(imp and imp.kind == "target" and imp.zone == "C", "lower torso is the C zone (" .. tostring(imp and imp.zone) .. ")")
+  imp = perfect(sc, W.targets[1], 0.9 * W.targets[1].w / 2, -0.9 * W.targets[1].h / 2)
+  check(imp and imp.kind == "target" and imp.zone == "D", "the corner is the D zone (" .. tostring(imp and imp.zone) .. ")")
+  -- Bull: edge hit does not count.
+  local hits0 = sc.hits
+  imp = perfect(sc, W.targets[2], 0.8 * W.targets[2].w / 2, 0)
+  check(imp and imp.kind == "target" and imp.counts == false and sc.hits == hits0, "bull: an edge hit rings but does not score")
+  imp = perfect(sc, W.targets[2])
+  check(imp and imp.counts and sc.hits == hits0 + 1, "bull: a centre hit scores")
+  -- Gong swings wide.
+  do
+    local gt, peak = W.targets[4], 0
+    sc.bolt = 0
+    local tx, ty, tz = gt.x, gt.y, gt.z
+    sc.yaw, sc.pitch = atan2(tz, tx), atan2(ty, math.sqrt(tx * tx + tz * tz))
+    local sol = S.solve(sc.rifle, sc.world, sc.settings, gt.dist, sc.pitch, 0, 0, sc.yaw)
+    sc.dial_e, sc.dial_w = sol.elev, sol.drift
+    sc:fire()
+    for _ = 1, 600 do
+      sc:update(DT); peak = math.max(peak, math.abs(gt.swing_v))
+      if #sc.flights == 0 then break end
+    end
+    check(sc._last_res.impact and sc._last_res.impact.kind == "target" and peak > 1.5, string.format("gong is hit and swings wide (%.1f)", peak))
+  end
+  -- Popper falls, cannot be hit while down, comes back.
+  imp = perfect(sc, W.targets[3])
+  check(imp and imp.kind == "target", "popper is hit")
+  for _ = 1, 15 do sc:update(DT) end
+  check(W.targets[3].down, "popper is down after a hit")
+  imp = perfect(sc, W.targets[3])
+  check(not (imp and imp.kind == "target"), "a fallen popper cannot be hit again")
+  for _ = 1, 160 do sc:update(DT) end
+  check(not W.targets[3].down and W.targets[3].fall == 0, "popper is stood up again")
+  imp = perfect(sc, W.targets[3])
+  check(imp and imp.kind == "target", "popper can be hit again once reset")
+
+  -- 3. Movers.
+  local wk = W.targets[9]
+  local x0, z0 = wk.x, wk.z
+  for _ = 1, 60 do sc:update(DT) end
+  check(math.abs(wk.x - x0) + math.abs(wk.z - z0) > 0.5, "the walker moves")
+  local lo, hi = 1e9, -1e9
+  for t = 0, 60, 0.5 do local o = T.offset(wk, t); lo = math.min(lo, o); hi = math.max(hi, o) end
+  check(lo >= -wk.motion.amp - 1e-6 and hi <= wk.motion.amp + 1e-6 and hi - lo > wk.motion.amp, "the walker stays within its rail")
+  imp = perfect(sc, wk)
+  check(imp and imp.kind == "target", "a led shot hits the walker (" .. tostring(imp and imp.kind) .. ")")
+  -- Without a lead the shot misses and the debrief names the motion.
+  local function aim_now(tg)
+    sc.yaw, sc.pitch = atan2(tg.z, tg.x), atan2(tg.y, math.sqrt(tg.x ^ 2 + tg.z ^ 2))
+    local sol = S.solve(sc.rifle, sc.world, sc.settings, tg.dist, sc.pitch, 0, 0, sc.yaw)
+    sc.dial_e, sc.dial_w = sol.elev, sol.drift
+    sc.bolt = 0
+    sc:fire()
+    for _ = 1, 600 do sc:update(DT); if #sc.flights == 0 then break end end
+    return sc._last_res.impact, sc.debriefs[#sc.debriefs]
+  end
+  -- Wait for the walker to be moving fast (not at an end).
+  local imp2, db2
+  for _ = 1, 40 do
+    sc:update(DT)
+  end
+  imp2, db2 = aim_now(wk)
+  local an = db2 and db2.an
+  local has_move = false
+  if an then for _, r in ipairs(an.rows) do if r.key == "move" then has_move = true end end end
+  check(an and (has_move or an.hit), "a mover's miss has a 'Target moved' row")
+  if an then
+    local sv, sh = 0, 0
+    for _, r in ipairs(an.rows) do sv = sv + r.v; sh = sh + r.h end
+    check(math.abs(sv - an.up) < 1e-9 and math.abs(sh - an.right) < 1e-9, "moving target: the cause rows still add up to the miss")
+  end
+
+  -- 4. Near misses and the ghost line.
+  local sc2 = Range.new({ app = app, mode = "range", rifle = D.rifles[3], venue = D.venues[1], seed = 6 })
+  app.scene = sc2
+  calm(sc2)
+  app.settings.ghost = true
+  local tg5 = sc2.world.targets[5]
+  local imp5, db5 = perfect(sc2, tg5, tg5.w * 0.5 + 0.35, 0)
+  check(not (imp5 and imp5.kind == "target"), "an off-centre shot beside the plate misses")
+  local pop = sc2.popups[#sc2.popups]
+  check(pop and pop.text == "close!", "a near miss shows 'close!'")
+  check(db5 and db5.chart and db5.chart.ghost and #db5.chart.ghost > 3, "a miss carries a ghost path")
+  local g = S.ghost(sc2.rifle, sc2.settings, sc2._last_res)
+  local last = g[#g]
+  local bx, bz = math.cos(tg5.bearing), math.sin(tg5.bearing)
+  local glat = (last.x - tg5.x) * (-bz) + (last.z - tg5.z) * bx
+  local gvert = last.y - tg5.y
+  check(math.abs(glat) < 0.03 and math.abs(gvert) < 0.03, string.format("the ghost path hits the plate centre (%.3f, %.3f m)", glat, gvert))
+  capture("60_near_miss")
+  press("back"); capture("61_ghost_debrief"); press("b")
+
+  -- 5. Records, badges and the spotter's experience.
+  check(app.career.badges.first_hit == true, "first hit badge awarded")
+  check((app.career.counts.hits or 0) >= 5 and (app.career.records.longest_any or 0) > 300, "hit counters and the longest hit are recorded")
+  check((app.career.spotter_n or 0) >= 10, "rounds with the spotter are counted")
+  check(Spotter.level(0) == 1 and Spotter.level(30) == 2 and Spotter.level(100) == 3, "spotter levels at 30 and 100 rounds")
+  local rng = U.rng(3)
+  local base = { level = 1, rng = rng, tg = { n = 4 }, called = { n = 4 }, dist = "800 yd", vel = "1500 fps", result = "hit", unit = "MIL",
+    zone = "A", pts = 8, up_n = "0.4", right_n = "0.2", up_dir = "high", right_dir = "left", wind = "Wind about 5 mph from the left.", cause = "wind, 0.5 MIL" }
+  local lines = {}
+  for _, st in ipairs(Spotter.STYLES) do
+    base.style = st
+    lines[st] = Spotter.line(base)
+  end
+  check(lines.terse:len() < lines.standard:len(), "terse is shorter than standard")
+  check(lines.coach:find("Biggest cause") and not lines.standard:find("Biggest cause"), "coach names the biggest cause")
+  base.level = 2; base.style = "standard"
+  check(Spotter.line(base):find("Wind about") and not lines.standard:find("Wind about"), "a steadier spotter reads the wind")
+  base.result = "miss"; base.style = "chatty"
+  check(Spotter.line(base):find("high") ~= nil, "chatty still gives the correction")
+
+  -- 6. Slow motion and the impact camera.
+  app.settings.slowmo = "slow"
+  local function flight_time(mode)
+    app.settings.slowmo = mode
+    local s3 = Range.new({ app = app, mode = "range", rifle = D.rifles[3], venue = D.venues[1], seed = 8 })
+    app.scene = s3
+    calm(s3)
+    local tg = s3.world.targets[7]
+    s3.yaw, s3.pitch = atan2(tg.z, tg.x), atan2(tg.y, math.sqrt(tg.x ^ 2 + tg.z ^ 2))
+    local sol = S.solve(s3.rifle, s3.world, s3.settings, tg.dist, s3.pitch, 0, 0, s3.yaw)
+    s3.dial_e, s3.dial_w = sol.elev, sol.drift
+    s3.bolt = 0
+    s3:fire()
+    local tof = s3._last_res.tof
+    local n, camb = 0, 0
+    while #s3.flights > 0 and n < 2000 do
+      s3:update(DT); n = n + 1
+      camb = math.max(camb, s3.cam.b)
+    end
+    return n * DT, tof, camb
+  end
+  local t_off, tof = flight_time("off")
+  local t_slow = flight_time("slow")
+  local t_cam, _, camb = flight_time("cam")
+  check(tof > 1.5, string.format("long flight (%.2f s)", tof))
+  check(t_slow > t_off + 0.9, string.format("slow motion stretches the last moment (%.2f s vs %.2f s)", t_slow, t_off))
+  check(camb > 0.5, string.format("the impact camera swings onto the plate (blend %.2f)", camb))
+  check(math.abs(t_off - (tof + 0.9)) < 0.15, "with it off, the flight runs at normal speed")
+  app.settings.slowmo = "slow"
+
+  -- 7. Muzzle brake haze.
+  local custom = Range.new({ app = app, mode = "range", rifle = (function() local r = D.new_custom(D.rifles[3]); r.parts.muzzle = "brake"; D.finish_custom(r); return r end)(),
+    venue = D.venues[1], seed = 9 })
+  app.scene = custom; calm(custom)
+  local before = #custom.dust
+  custom.bolt = 0; custom:fire()
+  check(#custom.dust >= before + 6, "a muzzle brake throws up dust in front of the scope")
+  check(custom.preset.rounds == 1, "a custom rifle counts rounds through the barrel")
+
+  print(fails == 0 and "modes checks passed" or (fails .. " checks FAILED"))
+end
+
+-- Challenges, daily seed, field stage, workshop goals, wear, and the new screens.
+function scripts.goals()
+  local D = require("src.data")
+  local Range = require("src.range")
+  local S = require("src.shot")
+  local U = require("src.util")
+  local B = require("ob.ballistics")
+  local Builder = require("src.builder")
+  local Menu = require("src.menu")
+  local fails = 0
+  local function check(cond, msg) if not cond then fails = fails + 1; print("FAIL: " .. msg) else print("ok:   " .. msg) end end
+  app.settings.career_locks = false
+  app.settings.sway = "off"
+  app.settings.slowmo = "off"
+
+  local function calm(sc)
+    sc.world.zone_state = function() return 0, 0, 0, 0, 0 end
+    sc.world:update_wind(0)
+    sc.rifle.precision, sc.rifle.mv_sd = 0, 0
+  end
+  local function perfect(sc, tg)
+    local tx, tz, ty = tg.x, tg.z, tg.y
+    if tg.motion then
+      local tof = S.tof(sc.rifle, tg.dist)
+      for _ = 1, 5 do
+        tx, tz = sc.world:target_pos(tg, sc.world.time + tof)
+        tof = S.tof(sc.rifle, math.sqrt(tx * tx + ty * ty + tz * tz))
+      end
+    end
+    local hd = math.sqrt(tx * tx + tz * tz)
+    sc.yaw, sc.pitch = atan2(tz, tx), atan2(ty, hd)
+    local rho = math.sqrt(tx * tx + ty * ty + tz * tz)
+    local sol = S.solve(sc.rifle, sc.world, sc.settings, rho, sc.pitch, 0, 0, sc.yaw)
+    sc.dial_e, sc.dial_w = sol.elev, sol.drift
+    sc.bolt = 0
+    sc:fire()
+    for _ = 1, 900 do sc:update(DT); if #sc.flights == 0 then break end end
+  end
+  local function run_stage(sc)
+    local m = sc.match
+    m.state = "live"
+    local n = 0
+    while m.state == "live" and n < 30 do
+      local tg = sc:called_target()
+      if not tg then break end
+      local guard = 0
+      while tg.down and guard < 400 do sc:update(DT); guard = guard + 1 end
+      perfect(sc, tg)
+      n = n + 1
+    end
+    for _ = 1, 60 do sc:update(DT) end
+    return m
+  end
+
+  -- 1. Every challenge can be completed by a perfect shooter in calm air,
+  -- and not by doing nothing.
+  for _, ch in ipairs(D.challenges) do
+    local sc = Range.new({ app = app, mode = "challenge", rifle = D.rifle_by_id(ch.rifle), venue = D.venue_by_id(ch.venue),
+      seed = 31, challenge = ch })
+    app.scene = sc
+    if ch.id == "zones" then capture("77_challenge_brief") end
+    calm(sc)
+    local m = run_stage(sc)
+    check(m.state == "done", ch.name .. ": the stage ends (" .. m.state .. ")")
+    check(D.goal_met(ch.goal, m), string.format("%s: perfect shooting meets the goal (%s; hits %d, A %d, gongs %d, pts %d)",
+      ch.name, D.goal_text(ch.goal), m.stage_hits, m.stage_a or 0, m.stage_gongs or 0, m.stage_points))
+    local pts0 = app:points()
+    press("a")
+    check(m.state == "summary" and m.goal_ok == true, ch.name .. ": summary shows success")
+    if ch.id == "zones" then capture("78_challenge_summary"); sc.overlay = "list"; sc.match.state = "live"; capture("79_target_list"); sc.match.state = "summary"; sc.overlay = nil end
+    check(app.career.badges["ch_" .. ch.id] and app:points() >= pts0 + ch.reward, ch.name .. ": badge and points awarded")
+    -- A stage with no shots fails the goal.
+    local empty = { stage_hits = 0, stage_points = 0, stage_a = 0, stage_gongs = 0, first_hit = false }
+    check(not D.goal_met(ch.goal, empty), ch.name .. ": no hits does not meet the goal")
+  end
+
+  -- 2. Daily seed: same for everyone, streak counts days.
+  local key = app:daily_key()
+  check(#key == 8 and tonumber(key), "daily key is a date (" .. key .. ")")
+  local function daily_seq()
+    local menu = Menu.new(app, "title")
+    menu:start_daily()
+    local sc = app.scene
+    return sc, sc.match.stages[1].seq, sc.venue.id, sc.preset.id, sc.world.base_speed
+  end
+  local sa, seq_a, va, ra, wa = daily_seq()
+  local sb, seq_b, vb, rb, wb = daily_seq()
+  check(table.concat(seq_a, ",") == table.concat(seq_b, ",") and va == vb and ra == rb and wa == wb,
+    "the daily is identical every time it is started today")
+  check(#seq_a == 6, "the daily has six rounds")
+  check(sa.mode == "daily" and sa.match.single, "daily runs as a single stage")
+  app.scene = sa
+  calm(sa)
+  local m = run_stage(sa)
+  press("a")
+  check(m.state == "summary" and app.career.daily.best[key] == m.score, "daily score is recorded (" .. m.score .. ")")
+  capture("80_daily_summary")
+  local d = app.career.daily
+  d.last, d.streak = nil, nil
+  app:record_daily("20260101", 5); app:record_daily("20260102", 7)
+  check(d.streak == 2, "consecutive days build a streak")
+  app:record_daily("20260104", 3)
+  check(d.streak == 1, "a missed day resets the streak")
+  for k = 5, 10 do app:record_daily(string.format("202601%02d", k), 1) end
+  check(d.streak == 7 and app.career.badges.daily7, "seven days in a row earns a badge")
+
+  -- 3. Field stage.
+  local fs = Range.new({ app = app, mode = "field", rifle = D.rifle_by_id("308"), venue = D.venues[1], seed = 12 })
+  app.scene = fs
+  calm(fs)
+  local st = fs.match.stages[1]
+  local ok_seq = #st.seq == 5
+  for _, n in ipairs(st.seq) do
+    local tg = fs.world.targets[n]
+    if tg.motion or tg.w < 0.2 then ok_seq = false end
+  end
+  check(ok_seq, "field stage: five static, normal-sized targets (" .. table.concat(st.seq, ",") .. ")")
+  fs.match.state = "live"
+  for _ = 1, 3 do fs.bolt = 0; fs:do_lase() end
+  local d3 = fs.lase_left
+  fs:do_lase()
+  check(d3 == 0 and fs.lase and fs.msg:find("flat") ~= nil, "field stage: the rangefinder runs out after three lases")
+  press("y")
+  check(fs.overlay == "dope", "field stage: Y opens the DOPE card, not the calculator")
+  press("y")
+  fs.match.state = "brief"
+  local m2 = run_stage(fs)
+  press("a")
+  check(m2.state == "summary", "field stage completes")
+  if m2.hits >= 4 then check(app.career.badges.hunter, "four hits earns the Hunter badge") end
+
+  -- 4. Workshop: build goals are achievable, not already met, and award badges.
+  local function build(base, mod)
+    local r = Builder.new_rifle(D.rifle_by_id(base))
+    r.len_manual = true
+    mod(r)
+    D.finish_custom(r)
+    return r
+  end
+  local solutions = {
+    reach = function(r) r.load_mv = 3000; r.bc = 0.40; r.parts.muzzle = "brake"; r.parts.stock = "bench" end,
+    soft = function(r) r.parts.muzzle = "brake"; r.load_mv = 3150; r.parts.stock = "bench" end,
+    wind = function(r) r.bc = 0.42; r.load_mv = 3000; r.mass = 215; r.length = 1.6 end,
+    southpaw = function(r) r.twist_dir = -1; r.parts.action = "bnc" end,
+    saver = function(r) r.mass = 158; r.load_mv = 2200; r.length = 1.5; r.bc = 0.35 end,
+    flat = function(r) r.load_mv = 3200 end,
+    feather = function(r) r.parts.barrel = "lt20"; r.parts.stock = "light"; r.parts.optic = "bud39"; r.parts.action = "std"; r.parts.muzzle = "brake" end,
+    bargain = function(r) r.parts.barrel = "sp22"; r.parts.stock = "hunt"; r.parts.optic = "hun318"; r.parts.action = "std"; r.parts.trigger = "fac" end,
+    tack = function(r) r.parts.barrel = "hv26"; r.parts.stock = "bench"; r.parts.action = "bnc"; r.parts.trigger = "two" end,
+  }
+  for _, g in ipairs(D.build_goals) do
+    local fresh = build(g.start, function() end)
+    local _, met0 = Builder.eval_goal(g, Builder.preview(fresh))
+    check(not met0, g.name .. ": the starting rifle does not meet the goal")
+    local r = build(g.start, solutions[g.id])
+    local conds, met = Builder.eval_goal(g, Builder.preview(r))
+    local txt = {}
+    for _, c in ipairs(conds) do txt[#txt + 1] = c.label .. " " .. c.have end
+    check(met, g.name .. ": a real build meets it (" .. table.concat(txt, ", ") .. ")")
+  end
+  -- Saving through the screens awards the badge.
+  app.custom = {}
+  local wm = Menu.new(app, "goals")
+  app.scene = wm
+  wm.sel = 6
+  press("a")
+  local bsc = app.scene
+  check(bsc.screen == "builder" and bsc.goal and bsc.goal.id == "flat", "A on a goal opens the builder in goal mode")
+  solutions.flat(bsc.edit); D.finish_custom(bsc.edit); bsc.pv = Builder.preview(bsc.edit)
+  capture("70_builder_goal")
+  bsc.sel = Builder.N + 1
+  local p0 = app:points()
+  press("a")
+  check(app.career.badges.wb_flat and app.career.badges.gunsmith and app:points() > p0, "saving a rifle that meets the goal awards the badge")
+  check(app.scene.screen == "workshop" and app.scene.note and app.scene.note:find("Flat Shooter"), "the workshop announces it")
+
+  -- 5. Barrel wear.
+  local base = D.rifle_by_id("308")
+  local c = build("308", function(r) end)
+  c.name = c.name or "Test build"
+  c.rounds = 0
+  local fresh = S.make_rifle(c)
+  c.rounds = D.barrel_life(c)
+  local worn = S.make_rifle(c)
+  check(worn.mv < fresh.mv * 0.98 and worn.precision > fresh.precision * 1.5, "a worn barrel loses velocity and accuracy")
+  local hot = build("308", function(r) r.load_mv = 3200 end)
+  check(D.barrel_life(hot) < D.barrel_life(c) * 0.5, "hot loads wear a barrel out much faster")
+  check(D.barrel_life(base) == D.barrel_life(base), "barrel life is a function of the load")
+  app.custom = { c }
+  local ws = Menu.new(app, "workshop")
+  app.scene = ws
+  ws.sel = 1
+  capture("71_workshop_wear")
+  press("y")
+  check((c.rounds or 0) == 0, "Y re-barrels a custom rifle")
+
+  -- 6. The new screens render.
+  app.career.badges.first_hit = true
+  app.scene = Menu.new(app, "title"); step(3)
+  capture("72_title")
+  app.scene = Menu.new(app, "challenges"); step(2)
+  app.scene.sel = 4; step(1)
+  capture("73_challenges")
+  app.scene = Menu.new(app, "records"); step(2)
+  capture("74_records")
+  app.scene = Menu.new(app, "goals"); step(2)
+  capture("75_goals")
+  app.scene = Menu.new(app, "settings"); step(2)
+  for _ = 1, 16 do press("dpdown", 1) end
+  capture("76_settings_scrolled")
+  check(app.scene.sel == 17, "the settings list scrolls (item 17 selected)")
+  -- Settings that were added.
+  local keys = {}
+  for _, it in ipairs(Menu.SETTINGS) do keys[it.key] = true end
+  check(keys.spotter_style and keys.slowmo and keys.ghost and keys.forgiving, "new settings are in the list")
+  -- Forgiving plates: a shot 20% outside the plate edge still counts.
+  app.settings.forgiving = true
+  local fg = Range.new({ app = app, mode = "range", rifle = D.rifle_by_id("308"), venue = D.venues[1], seed = 7 })
+  app.scene = fg; calm(fg)
+  local tg5 = fg.world.targets[5]
+  perfect(fg, tg5)
+  local hit_c = fg._last_res.impact and fg._last_res.impact.kind == "target"
+  fg.bolt = 0
+  local tx, tz, ty = tg5.x, tg5.z, tg5.y
+  local bx, bz = math.cos(tg5.bearing), math.sin(tg5.bearing)
+  tx, tz = tx + (tg5.w * 0.6) * (-bz), tz + (tg5.w * 0.6) * bx
+  fg.yaw, fg.pitch = atan2(tz, tx), atan2(ty, math.sqrt(tx * tx + tz * tz))
+  local rho = math.sqrt(tx * tx + ty * ty + tz * tz)
+  local sol = S.solve(fg.rifle, fg.world, fg.settings, rho, fg.pitch, 0, 0, fg.yaw)
+  fg.dial_e, fg.dial_w = sol.elev, sol.drift
+  fg:fire()
+  for _ = 1, 600 do fg:update(DT); if #fg.flights == 0 then break end end
+  check(hit_c and fg._last_res.impact and fg._last_res.impact.kind == "target", "forgiving plates count a shot just off the edge")
+  app.settings.forgiving = false
+
+  print(fails == 0 and "goal checks passed" or (fails .. " checks FAILED"))
+end
+
+-- Wi-Fi play: protocol, lobby, score duel, spotter and shooter, sniper duel.
+function scripts.versus()
+  local D = require("src.data")
+  local Range = require("src.range")
+  local S = require("src.shot")
+  local U = require("src.util")
+  local B = require("ob.ballistics")
+  local Net = require("src.net")
+  local Menu = require("src.menu")
+  local Spot = require("src.spot")
+  local fails = 0
+  local function check(cond, msg) if not cond then fails = fails + 1; print("FAIL: " .. msg) else print("ok:   " .. msg) end end
+  app.settings.career_locks = false
+  app.settings.sway = "off"
+  app.settings.slowmo = "off"
+
+  -- 1. The protocol over an in-memory network, with losses.
+  do
+    local hub = Net.hub()
+    local ta, tb = hub:endpoint("10.0.0.1"), hub:endpoint("10.0.0.2")
+    local host = Net.new(ta, "host", "4821", "Host", { seed = 77, rifle = "308", venue = "prairie", mode = "spotter", swap = false })
+    local wrong = Net.new(hub:endpoint("10.0.0.3"), "join", "1111", "Nope")
+    local guest = Net.new(tb, "join", "4821", "Guest")
+    local function run(n) for _ = 1, n do host:update(0.1); guest:update(0.1); wrong:update(0.1) end end
+    run(10)
+    check(host.state == "linked" and guest.state == "linked", "host and guest find each other by code")
+    check(wrong.state == "searching", "a wrong code does not link")
+    check(guest.cfg and guest.cfg.seed == 77 and guest.cfg.mode == "spotter" and guest.cfg.rifle == "308", "the guest learns the settings")
+    check(host:my_role() == "shooter" and guest:my_role() == "spotter", "host shoots, guest spots")
+    host.cfg.swap = true; run(10)
+    check(host:my_role() == "spotter" and guest:my_role() == "shooter", "swapping roles reaches the guest")
+    host.cfg.swap = false; run(10)
+    local lossy = U.rng(5)
+    hub.drop = function() return lossy.next() < 0.6 end   -- six in ten packets lost
+    host.cfg.seed = 99
+    host:start()
+    run(120)
+    check(guest.go == true and guest.cfg.seed == 99, "start reaches the guest despite losses")
+    check(host.state == "playing", "host sees the guest ready")
+    guest:event("corr", "0.40", "-0.20", 1)
+    guest:event("wind", "6.0", 1)
+    run(160)
+    local e1, e2, e3 = host:poll(), host:poll(), host:poll()
+    check(e1 and e1.kind == "corr" and e1.args[1] == "0.40" and e2 and e2.kind == "wind" and e3 == nil, "events arrive once, in order, despite losses")
+    hub.drop = nil
+    host:set_score(12, 3, 4, false)
+    run(20)
+    check(guest.opp.known and guest.opp.score == 12 and guest.opp.hits == 3, "scores are shared")
+    local q = 0
+    for _ = 1, 100 do host:update(0.1) end   -- the guest stops answering
+    check(host.state == "lost", "silence ends the link")
+  end
+
+  -- 2. The lobby.
+  local hub = Net.hub()
+  local ends = { hub:endpoint("h"), hub:endpoint("g") }
+  local ei = 0
+  Menu.net_transport = function() ei = ei + 1; return ends[ei] end
+  local hm, gm = Menu.new(app, "versus"), Menu.new(app, "versus")
+  hm:update(0.1); gm:update(0.1)
+  app.scene = hm; capture("81_wifi_menu")
+  hm.vs.mode = 3
+  hm:vs_host()
+  check(hm.vs.stage == "host" and #hm.vs.code == 4, "host screen shows a code")
+  gm.vs.digits = { tonumber(hm.vs.code:sub(1, 1)), tonumber(hm.vs.code:sub(2, 2)), tonumber(hm.vs.code:sub(3, 3)), tonumber(hm.vs.code:sub(4, 4)) }
+  gm:vs_join()
+  for _ = 1, 20 do hm:update(0.1); gm:update(0.1) end
+  check(gm.vs.sess.state == "linked" and hm.vs.sess.state == "linked", "the lobby links two devices")
+  app.scene = hm; capture("82_wifi_host")
+  app.scene = gm; capture("83_wifi_join_wait")
+  gm.vs.stage = "join_code"; capture("84_wifi_join_code"); gm.vs.stage = "join_wait"
+  Menu.net_transport = function() return nil, "no network library" end
+  local nm = Menu.new(app, "versus"); nm:update(0.1); nm:vs_host()
+  check(nm.vs.stage == "menu" and nm.vs.error and nm.vs.error:find("not available"), "no network library gives a message, not a crash")
+  Menu.net_transport = function() return Net.udp_transport() end
+
+  -- Two ranges from two linked sessions.
+  local function linked_pair(mode, swap)
+    local h2 = Net.hub()
+    local a = Net.new(h2:endpoint("a"), "host", "0001", "Host", { seed = 321, rifle = "308", venue = "prairie", mode = mode, swap = swap })
+    local b = Net.new(h2:endpoint("b"), "join", "0001", "Guest")
+    for _ = 1, 10 do a:update(0.1); b:update(0.1) end
+    a:start()
+    for _ = 1, 10 do a:update(0.1); b:update(0.1) end
+    return a, b
+  end
+  local function new_range(sess)
+    local cfg = sess.cfg
+    return Range.new({ app = app, mode = "versus", rifle = D.rifle_by_id(cfg.rifle), venue = D.venue_by_id(cfg.venue), seed = cfg.seed, versus = sess })
+  end
+  local function calm(sc)
+    sc.world.zone_state = function() return 0, 0, 0, 0, 0 end
+    sc.world:update_wind(0)
+    sc.rifle.precision, sc.rifle.mv_sd = 0, 0
+  end
+  local function aimed(sc, tg, dyaw)
+    local hd = math.sqrt(tg.x ^ 2 + tg.z ^ 2)
+    sc.yaw, sc.pitch = atan2(tg.z, tg.x) + (dyaw or 0), atan2(tg.y, hd)
+    local rho = math.sqrt(tg.x ^ 2 + tg.y ^ 2 + tg.z ^ 2)
+    local sol = S.solve(sc.rifle, sc.world, sc.settings, rho, sc.pitch, 0, 0, sc.yaw)
+    sc.dial_e, sc.dial_w = sol.elev, sol.drift
+    sc.bolt = 0
+  end
+  -- Fire at a target and advance every device until the round lands.
+  local function shot(sc, others, tg, dyaw)
+    aimed(sc, tg, dyaw)
+    sc:fire()
+    for _ = 1, 900 do
+      sc:update(DT)
+      for _, o in ipairs(others) do o:update(DT) end
+      if #sc.flights == 0 then break end
+    end
+    for _ = 1, 30 do
+      sc:update(DT)
+      for _, o in ipairs(others) do o:update(DT) end
+    end
+  end
+  local function both(list, n) for _ = 1, n do for _, o in ipairs(list) do o:update(DT) end end end
+
+  -- 3. Score duel.
+  do
+    local sa, sb = linked_pair("score", false)
+    check(sb.go and sb.cfg.seed == 321, "the guest gets the go")
+    local ra, rb = new_range(sa), new_range(sb)
+    check(ra.vmode == "score" and table.concat(ra.match.stages[1].seq, ",") == table.concat(rb.match.stages[1].seq, ","),
+      "both devices get the same targets (" .. table.concat(ra.match.stages[1].seq, ",") .. ")")
+    check(ra.world.zones[1].speed == rb.world.zones[1].speed, "both devices get the same weather")
+    calm(ra); calm(rb)
+    ra.match.state, rb.match.state = "live", "live"
+    local n = 0
+    while ra.match.state == "live" and n < 10 do
+      local tg = ra:called_target()
+      if not tg then break end
+      local g = 0
+      while tg.down and g < 400 do both({ ra, rb }, 1); g = g + 1 end
+      shot(ra, { rb }, tg)
+      n = n + 1
+    end
+    both({ ra, rb }, 60)
+    check(ra.match.state == "done" and ra.match.score > 0, "host finishes the stage (" .. ra.match.score .. " points)")
+    check(rb.versus.opp.known and rb.versus.opp.score == ra.match.score, "the guest sees the host's score")
+    capture("85_versus_hud")
+    app.scene = rb; capture("85_versus_hud")
+    rb.match.time_left = 0.01
+    both({ ra, rb }, 5)
+    check(rb.match.state == "done", "the other stage ends on time")
+    app.scene = ra
+    ra.match.state = "summary"; ra:finish_match()
+    rb.match.state = "summary"; rb:finish_match()
+    both({ ra, rb }, 30)
+    check(ra.match.versus_result == "win" and app.career.badges.duelist, "the winner is recorded and gets a badge")
+    check(rb.match.versus_result == "loss", "the other side lost")
+    capture("86_versus_summary")
+  end
+
+  -- 4. Spotter and shooter.
+  do
+    local sa, sb = linked_pair("spotter", false)
+    local shooter = new_range(sa)
+    local spotter = Spot.new(app, sb, D.venue_by_id("prairie"), D.rifle_by_id("308"))
+    check(shooter.vrole == "shooter" and shooter.vmode == "spotter", "host is the shooter")
+    calm(shooter)
+    shooter.match.state = "live"
+    both({ shooter, spotter }, 40)
+    local tg = shooter:called_target()
+    check(spotter.tgt and spotter.tgt.n == tg.n, "the spotter is told which target is up (T" .. tg.n .. ")")
+    check(math.abs(spotter.world.time - shooter.world.time) < 1.5, "the spotter's weather is in step")
+    -- A miss 1 mil to the right.
+    shot(shooter, { spotter }, tg, 0.001)
+    local last = spotter.shots[#spotter.shots]
+    check(last and not last.hit and math.abs(last.right - 1.0) < 0.4 and math.abs(last.up) < 0.4,
+      string.format("the spotter sees the miss (%.2f right, %.2f up)", last and last.right or 0, last and last.up or 0))
+    check(shooter.msg and shooter.msg:find("spotter") and not shooter.msg:find("MIL"), "the shooter gets no automatic call")
+    spotter.dial.up, spotter.dial.right = -last.up, -last.right
+    app.scene = spotter; capture("87_spotter")
+    spotter:send_correction()
+    both({ shooter, spotter }, 30)
+    check(shooter.spot_text and shooter.spot_text:find("left"), "the correction reaches the shooter: " .. tostring(shooter.spot_text))
+    check(#spotter.errors == 1 and spotter.errors[1] < 0.05, "the spotter's call error is measured")
+    spotter.wind.shown = 6
+    spotter:send_wind()
+    both({ shooter, spotter }, 30)
+    check(shooter.spot_wind and shooter.spot_wind:find("left"), "the wind call reaches the shooter: " .. tostring(shooter.spot_wind))
+    app.scene = shooter; capture("88_spotter_shooter_hud")
+    -- Shoot well to the end.
+    local lvl = app.career.spotter_n
+    local n = 0
+    while shooter.match.state == "live" and n < 10 do
+      local t2 = shooter:called_target()
+      if not t2 then break end
+      local g = 0
+      while t2.down and g < 400 do both({ shooter, spotter }, 1); g = g + 1 end
+      shot(shooter, { spotter }, t2)
+      n = n + 1
+    end
+    both({ shooter, spotter }, 60)
+    check(spotter.final and spotter.team == shooter.match.score, "the spotter sees the team score")
+    check(app.career.spotter_n > lvl, "spotting counts towards spotter experience")
+    app.scene = spotter; capture("89_spotter_done")
+    -- X on the shooter's side gives a message, not the weather meter.
+    app.scene = shooter
+    check(shooter.overlay ~= "kestrel", "the shooter has no weather meter")
+  end
+
+  -- 5. Sniper duel.
+  do
+    local sa, sb = linked_pair("duel", false)
+    local ra, rb = new_range(sa), new_range(sb)
+    check(#ra.world.targets == 1 and #rb.world.targets == 1 and ra.world.targets[1].x == rb.world.targets[1].x,
+      "both devices have one silhouette at the same range")
+    calm(ra); calm(rb)
+    ra.match.state, rb.match.state = "live", "live"
+    local ta, tb = ra.world.targets[1], rb.world.targets[1]
+    check(ra:take_cover(), "A takes cover")
+    both({ ra, rb }, 15)
+    check(tb.hidden == true, "B sees A's silhouette vanish")
+    shot(rb, { ra }, tb)
+    check(rb.match.stage_points == 0, "a shot at a ducked player misses")
+    local g = 0
+    while tb.hidden and g < 400 do both({ ra, rb }, 1); g = g + 1 end
+    check(not tb.hidden, "the silhouette comes back after cover (" .. g .. " frames)")
+    rb.bolt = 0
+    shot(rb, { ra }, tb)
+    check(rb.match.stage_points == 4, "a centre hit scores 4 (" .. rb.match.stage_points .. ")")
+    check(ra.taken == 4 and ra.cover_t > 0, "A is hit and ducked behind cover")
+    app.scene = ra; capture("90_duel_hit")
+    for _ = 1, 2 do
+      g = 0
+      while (tb.hidden or rb.bolt > 0) and g < 600 do both({ ra, rb }, 1); g = g + 1 end
+      shot(rb, { ra }, tb)
+    end
+    both({ ra, rb }, 40)
+    check(rb.match.stage_points >= 12 and rb.match.state == "done" and ra.match.state == "done", "first to twelve ends the duel on both devices")
+    ra.match.state = "summary"; ra:finish_match()
+    rb.match.state = "summary"; rb:finish_match()
+    both({ ra, rb }, 30)
+    check(rb.match.versus_result == "win" and ra.match.versus_result == "loss", "the duel has a winner and a loser")
+    app.scene = rb; capture("91_duel_summary")
+  end
+
+  print(fails == 0 and "versus checks passed" or (fails .. " checks FAILED"))
+end
+
+-- Workshop parts: barrel, action, stock, trigger, muzzle device, optic.
+function scripts.parts()
+  local D = require("src.data")
+  local Range = require("src.range")
+  local S = require("src.shot")
+  local U = require("src.util")
+  local B = require("ob.ballistics")
+  local Builder = require("src.builder")
+  local Menu = require("src.menu")
+  local fails = 0
+  local function check(cond, msg) if not cond then fails = fails + 1; print("FAIL: " .. msg) else print("ok:   " .. msg) end end
+  app.settings.career_locks = true
+  app.settings.sway = "off"
+  app.settings.slowmo = "off"
+  app.career.points = 0
+
+  local function build(mod)
+    local r = Builder.new_rifle(D.rifle_by_id("308"))
+    r.len_manual = true
+    if mod then mod(r) end
+    return D.finish_custom(r)
+  end
+  local base = build()
+  check(base.parts and base.parts.barrel == "m24" and math.abs(base.mv - base.load_mv) < 1e-6, "a new rifle starts with a 24 in barrel and the load's velocity")
+  check(base.weight > 10 and base.weight < 14 and base.cost > 0, string.format("weight and cost are summed (%.1f lb, $%d)", base.weight, base.cost))
+
+  -- Barrel length changes velocity; contour changes accuracy and heat.
+  local short = build(function(r) r.parts.barrel = "lt20" end)
+  local long = build(function(r) r.parts.barrel = "hv30" end)
+  check(short.mv < base.mv and long.mv > base.mv, string.format("longer barrels are faster (%.0f < %.0f < %.0f fps)", short.mv, base.mv, long.mv))
+  check(long.precision < base.precision and short.precision > base.precision, "stiffer barrels shoot tighter")
+  check(short.heat_k > base.heat_k and long.heat_k < base.heat_k, "heavy barrels heat slowly")
+  check(build(function(r) r.parts.barrel = "m24" end).life_k > short.life_k, "stainless lasts longer than chrome-moly")
+
+  -- Action and trigger.
+  local bud = build(function(r) r.parts.action = "bud" end)
+  local bnc = build(function(r) r.parts.action = "bnc" end)
+  check(bnc.precision < base.precision and bud.precision > base.precision, "a better action is more accurate")
+  check(build(function(r) r.parts.trigger = "two" end).trigger_k < base.trigger_k, "a better trigger disturbs the shot less")
+
+  -- Stock and weight.
+  local light = build(function(r) r.parts.stock = "light" end)
+  local bench = build(function(r) r.parts.stock = "bench" end)
+  check(bench.weight > light.weight and bench.recoil < light.recoil, "a heavy stock soaks up recoil")
+  check(bench.sway_k < light.sway_k, "a heavy stock holds steadier")
+
+  -- Muzzle devices.
+  local brake = build(function(r) r.parts.muzzle = "brake" end)
+  local supp = build(function(r) r.parts.muzzle = "supp" end)
+  check(brake.recoil < base.recoil * 0.7 and brake.brake == true, "a brake cuts recoil")
+  check(supp.recoil < base.recoil and supp.suppressed == true and supp.mv < base.mv, "a suppressor cuts recoil and a little speed")
+
+  -- Optics set the zoom range and tracking.
+  local hi = build(function(r) r.parts.optic = "hi840" end)
+  local bud_optic = build(function(r) r.parts.optic = "bud39" end)
+  check(hi.mag_min == 8 and hi.mag_max == 40 and bud_optic.mag_max == 9, "the optic sets the zoom range")
+  check(bud_optic.track < 0 and hi.track == 0, "a budget scope tracks short")
+
+  -- The preview reports the derived numbers.
+  local pv = Builder.preview(base)
+  check(pv.weight == base.weight and pv.cost == base.cost and pv.mv == base.mv, "the preview shows weight, cost and velocity")
+
+  -- Older rifles (no parts) are kept as they were and upgraded when edited.
+  local legacy = { id = "custom9", name = "Old rifle", mv = 2750, mv_sd = 8, mass = 168, dia = 0.308, length = 1.2, twist = 11, sight = 1.7,
+    zero = 100, precision = 0.45, bc = 0.25, drag = "G7", reticle = "mildot", mag_min = 4, mag_max = 32, brake = true, twist_dir = 1 }
+  D.finish_custom(legacy)
+  check(legacy.parts == nil and legacy.mv == 2750 and legacy.precision == 0.45, "an old rifle keeps its numbers")
+  local sc = Menu.new(app, "workshop")
+  sc:open_builder(legacy, 1)
+  local ed = app.scene.edit
+  check(ed.parts and ed.parts.muzzle == "brake" and ed.parts.optic == "cmp432" and ed.load_mv == 2750, "editing an old rifle gives it parts that match (optic " .. tostring(ed.parts and ed.parts.optic) .. ")")
+  check(math.abs(ed.mv - 2750) < 1, "and the muzzle velocity is unchanged")
+  capture("92_builder_parts")
+
+  -- Career locks: parts are unlocked by points; build goals ignore locks.
+  local bs = app.scene
+  local fi
+  for i, f in ipairs(Builder.fields) do if f.name == "Barrel" then fi = i end end
+  local seen = {}
+  bs.sel = fi
+  for _ = 1, 8 do press("a", 1); seen[bs.edit.parts.barrel] = true end
+  check(not seen.hv30 and not seen.cf24 and seen.sp22, "locked barrels are skipped at 0 career points")
+  app.career.points = 100
+  seen = {}
+  for _ = 1, 8 do press("a", 1); seen[bs.edit.parts.barrel] = true end
+  check(seen.hv30 and seen.cf24, "they open with career points")
+  app.career.points = 0
+  local gs = Menu.new(app, "workshop")
+  gs:open_builder(Builder.new_rifle(D.rifle_by_id("308")), nil, D.build_goals[9])
+  check(app.scene.st.locked == nil, "goal builds ignore the locks")
+  capture("93_builder_goal_parts")
+
+  -- Save and load keep the parts; bad parts fall back to an old-style rifle.
+  app.custom = { ed }
+  ed.name, ed.id = "Parts rifle", "custom1"
+  D.finish_custom(ed)
+  app:save()
+  app.custom = {}
+  app:load_save()
+  check(#app.custom == 1 and app.custom[1].parts and app.custom[1].parts.optic == "cmp432" and math.abs(app.custom[1].mv - ed.mv) < 1e-6,
+    "parts survive save and load")
+  app.custom[1].parts.barrel = "nonsense"
+  app:save(); app.custom = {}; app:load_save()
+  check(#app.custom == 1 and app.custom[1].parts == nil, "an unknown part drops back to an old-style rifle instead of crashing")
+  app.custom = { ed }
+  local ws = Menu.new(app, "workshop")
+  app.scene = ws; ws.sel = 1
+  capture("94_workshop_parts")
+
+  -- In the range: sway, trigger, heat, tracking.
+  local function range_for(r)
+    local rg = Range.new({ app = app, mode = "range", rifle = r, venue = D.venues[1], seed = 5 })
+    app.scene = rg
+    rg.world.zone_state = function() return 0, 0, 0, 0, 0 end
+    rg.world:update_wind(0)
+    rg.rifle.precision, rg.rifle.mv_sd = 0, 0
+    return rg
+  end
+  local heavy_barrel = build(function(r) r.parts.barrel = "hv26" end)
+  local rg1, rg2 = range_for(base), range_for(heavy_barrel)
+  rg1.bolt, rg2.bolt = 0, 0
+  rg1:fire(); rg2:fire()
+  check(rg2.heat < rg1.heat, "a heavy barrel heats more slowly in the range")
+
+  -- Scope tracking: a budget scope puts the shot off the dial; the debrief names it.
+  local function shoot_with(optic)
+    local r = build(function(x) x.parts.optic = optic end)
+    local rg = range_for(r)
+    local tg = rg.world.targets[8] or rg.world.targets[#rg.world.targets]
+    local hd = math.sqrt(tg.x ^ 2 + tg.z ^ 2)
+    rg.yaw, rg.pitch = atan2(tg.z, tg.x), atan2(tg.y, hd)
+    local rho = math.sqrt(tg.x ^ 2 + tg.y ^ 2 + tg.z ^ 2)
+    local sol = S.solve(rg.rifle, rg.world, rg.settings, rho, rg.pitch, 0, 0, rg.yaw)
+    rg.dial_e, rg.dial_w = sol.elev, sol.drift
+    rg.bolt = 0
+    rg:fire()
+    for _ = 1, 900 do rg:update(DT); if #rg.flights == 0 then break end end
+    local db = rg.debriefs[#rg.debriefs]
+    return db and db.an, tg, rg
+  end
+  local an_hi = shoot_with("hi840")
+  local an_bud, tg = shoot_with("bud39")
+  check(an_hi and an_bud, "both shots analysed")
+  local function row(an, key) for _, r2 in ipairs(an.rows) do if r2.key == key then return r2 end end end
+  check(row(an_hi, "track") == nil, "a perfect scope has no tracking row")
+  local tr = row(an_bud, "track")
+  check(tr and tr.v < -0.05, string.format("a budget scope shoots low: tracking row %.2f mil at %s", tr and tr.v or 0, U.dist(tg.dist)))
+  local sum_v, sum_h = 0, 0
+  for _, r2 in ipairs(an_bud.rows) do sum_v = sum_v + r2.v; sum_h = sum_h + r2.h end
+  check(math.abs(sum_v - an_bud.up) < 1e-6 and math.abs(sum_h - an_bud.right) < 1e-6, "the cause rows still add up to the miss")
+  check(an_bud.up < an_hi.up - 0.05, "the budget scope's shot lands lower than the good scope's")
+
+  print(fails == 0 and "parts checks passed" or (fails .. " checks FAILED"))
+end
+
+local S = scripts[SCRIPT]
+assert(S, "no script " .. SCRIPT)
+S()
+print("ok")

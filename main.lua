@@ -1,0 +1,348 @@
+-- Open Range: a long range shooting sim for LÖVE 11 (made for the
+-- Anbernic RG35XX Pro on muOS, 640x480), with trajectories from a Lua port
+-- of the OpenBallistics solver.
+local B = require("ob.ballistics")
+local U = require("src.util")
+local D = require("src.data")
+local I = require("src.input")
+local A = require("src.audio")
+local Fonts = require("src.fonts")
+local Menu = require("src.menu")
+local Range = require("src.range")
+
+local SAVE = "openrange.sav"
+
+local app = {
+  settings = {
+    units = "yd_mil", spotter = true, sway = "real", coriolis = true, spin = true,
+    trace = true, labels = true, swap_ab = false, volume = 0.8,
+    rifle = "308", venue = "prairie",
+    help = "calc", career_locks = true, detail = "high",
+    spotter_style = "standard", slowmo = "slow", ghost = true, forgiving = false,
+  },
+  scores = {},
+  career = { points = 0, records = {}, badges = {}, counts = {}, daily = {} },
+  logbook = {},
+  custom = {},
+}
+
+local LOGFILE = "openrange.log"
+local LOG_MAX = 300
+
+function app:save()
+  if not love.filesystem then return end
+  love.filesystem.write(SAVE, U.serialize({ settings = self.settings, scores = self.scores, career = self.career, custom = self.custom }))
+end
+
+function app:save_log()
+  if not love.filesystem or not self.log_dirty then return end
+  love.filesystem.write(LOGFILE, U.serialize(self.logbook))
+  self.log_dirty = false
+end
+
+function app:load_save()
+  if not (love.filesystem and love.filesystem.getInfo and love.filesystem.getInfo(SAVE)) then return end
+  local data = U.deserialize(love.filesystem.read(SAVE) or "")
+  if type(data) == "table" then
+    for k, v in pairs(data.settings or {}) do
+      if self.settings[k] ~= nil and type(v) == type(self.settings[k]) then self.settings[k] = v end
+    end
+    if type(data.scores) == "table" then self.scores = data.scores end
+    if type(data.career) == "table" and type(data.career.points) == "number" then self.career = data.career end
+    for _, k in ipairs({ "records", "badges", "counts", "daily" }) do
+      if type(self.career[k]) ~= "table" then self.career[k] = {} end
+    end
+    if type(data.custom) == "table" then
+      self.custom = {}
+      for _, r in ipairs(data.custom) do
+        -- Only keep complete, sane entries.
+        local ok = type(r) == "table" and type(r.name) == "string" and type(r.id) == "string"
+        for _, k in ipairs({ "mv", "mv_sd", "mass", "dia", "length", "twist", "sight", "zero", "precision", "bc" }) do
+          ok = ok and type(r[k]) == "number"
+        end
+        ok = ok and (r.drag == "G1" or r.drag == "G7")
+        if ok and r.parts ~= nil then
+          -- Parts must be a complete set of known parts; otherwise treat it as an older rifle.
+          local good = type(r.parts) == "table" and type(r.load_mv) == "number"
+          if good then
+            for _, kind in ipairs(D.part_kinds) do
+              if type(r.parts[kind]) ~= "string" or D.part(kind, r.parts[kind]).id ~= r.parts[kind] then good = false end
+            end
+          end
+          if not good then r.parts, r.load_mv = nil, nil end
+        end
+        if ok and #self.custom < 6 then self.custom[#self.custom + 1] = D.finish_custom(r) end
+      end
+    end
+  end
+  if love.filesystem.getInfo(LOGFILE) then
+    local lb = U.deserialize(love.filesystem.read(LOGFILE) or "")
+    if type(lb) == "table" then self.logbook = lb end
+  end
+end
+
+function app:apply_settings()
+  U.settings = self.settings
+  I.swap_ab = self.settings.swap_ab
+  A.volume = self.settings.volume
+end
+
+function app:set_scene(s)
+  self.scene = s
+  I.reset()
+end
+
+function app:all_rifles()
+  local t = {}
+  for _, r in ipairs(D.rifles) do t[#t + 1] = r end
+  for _, r in ipairs(self.custom) do t[#t + 1] = r end
+  return t
+end
+
+function app:rifle_by_id(id)
+  for i, r in ipairs(self.custom) do if r.id == id then return r, #D.rifles + i end end
+  return D.rifle_by_id(id)
+end
+
+-- A fresh id for a custom rifle (never reused, so the logbook stays honest).
+function app:next_custom_id()
+  local n = (self.career.custom_n or 0) + 1
+  local function used(id)
+    for _, r in ipairs(self.custom) do if r.id == id then return true end end
+    return false
+  end
+  while used("custom" .. n) do n = n + 1 end
+  self.career.custom_n = n
+  return "custom" .. n
+end
+
+function app:go_title()
+  A.clear()
+  self:save_log()
+  self:save()
+  self.paused_range = nil
+  self:set_scene(Menu.new(self, "title"))
+end
+
+function app:open_settings(from_range)
+  self.settings_return = from_range or self.scene
+  self:set_scene(Menu.new(self, "settings"))
+end
+
+function app:close_settings()
+  self:save()
+  local back = self.settings_return
+  self.settings_return = nil
+  if back and back.settings_changed then back:settings_changed() end
+  if back and getmetatable(back) == Range then
+    self:set_scene(back)
+  else
+    self:go_title()
+  end
+end
+
+function app:start_range(mode, rifle, venue, extra)
+  local opts = { app = self, mode = mode, rifle = rifle, venue = venue, seed = os.time() }
+  for k, v in pairs(extra or {}) do opts[k] = v end
+  self:set_scene(Range.new(opts))
+end
+
+local function score_key(venue, rifle) return venue .. ":" .. rifle end
+
+function app:record_match(venue, rifle, score)
+  local k = score_key(venue, rifle)
+  if not self.scores[k] or score > self.scores[k] then self.scores[k] = score end
+  self:add_points(score, "Match")
+  self:save()
+end
+
+---------------------------------------------------------------------------
+-- Career: points unlock rifles and venues.
+---------------------------------------------------------------------------
+
+function app:points() return self.career.points or 0 end
+
+function app:unlocked(item)
+  if not self.settings.career_locks then return true end
+  return self:points() >= (item.unlock or 0)
+end
+
+function app:add_points(n, why)
+  if n <= 0 then return end
+  local before = self:points()
+  self.career.points = before + n
+  local new = {}
+  for _, r in ipairs(D.rifles) do
+    if (r.unlock or 0) > before and (r.unlock or 0) <= self.career.points then new[#new + 1] = r.name end
+  end
+  for _, v in ipairs(D.venues) do
+    if (v.unlock or 0) > before and (v.unlock or 0) <= self.career.points then new[#new + 1] = v.name end
+  end
+  local rank0, rank1 = D.rank_for(before), D.rank_for(self.career.points)
+  local msg = string.format("+%d career points (%s)", n, why or "")
+  if rank1 ~= rank0 then msg = msg .. ". New rank: " .. rank1 end
+  if #new > 0 then msg = msg .. ". Unlocked: " .. table.concat(new, ", ") end
+  self.career_msg = { text = msg, t = 8 }
+  self:save()
+end
+
+-- One line in the logbook for each shot (called by the range).
+function app:log_shot(range, fl, db)
+  local an = db and db.an
+  local res = fl.res
+  local imp = res.impact
+  local e = {
+    t = os.time(), rifle = range.preset.id, venue = range.venue.id, mode = range.mode,
+    pos = range.pos.id, shot = fl.n,
+    hit = imp and imp.kind == "target" or false,
+  }
+  if an then
+    e.rng = math.floor(an.rho / B.M_PER_YD + 0.5)
+    e.up, e.right = math.floor(an.up * 100 + 0.5) / 100, math.floor(an.right * 100 + 0.5) / 100
+    if an.eff_wind then e.eff = math.floor(an.eff_wind / B.MPS_PER_MPH * 10 + 0.5) / 10 end
+    if db.call then e.call = math.floor(db.call / B.MPS_PER_MPH * 10 + 0.5) / 10 end
+    e.hit = an.hit or false
+  end
+  local lb = self.logbook
+  lb[#lb + 1] = e
+  while #lb > LOG_MAX do table.remove(lb, 1) end
+  self.log_dirty = true
+end
+
+-- Records, badges and the spotter's experience (called by the range).
+function app:note_spotter_shot()
+  self.career.spotter_n = (self.career.spotter_n or 0) + 1
+end
+
+-- Award a badge once; returns its name if it is new. Pays career points.
+function app:award(id, pts)
+  if self.career.badges[id] then return nil end
+  self.career.badges[id] = true
+  local b = D.badge_by_id(id)
+  self:add_points(pts or (b and b.points) or 5, "Badge: " .. (b and b.name or id))
+  return b and b.name or id
+end
+
+local function bump(t, k, n) t[k] = (t[k] or 0) + (n or 1); return t[k] end
+
+-- A scoring hit: records, streak, counters, milestone badges. Returns a
+-- short text if it is worth announcing.
+function app:note_hit(range, tg, zone)
+  local c, rec = self.career, self.career.records
+  local note
+  local yd = math.floor(tg.dist / B.M_PER_YD + 0.5)
+  rec.longest = rec.longest or {}
+  local id = range.preset.id or "custom"
+  if yd > (rec.longest[id] or 0) then
+    if (rec.longest[id] or 0) > 0 and yd >= 200 then note = string.format("New longest hit with this rifle: %d yd", yd) end
+    rec.longest[id] = yd
+  end
+  if yd > (rec.longest_any or 0) then rec.longest_any = yd end
+  rec.streak = (rec.streak or 0) + 1
+  if rec.streak > (rec.streak_best or 0) then rec.streak_best = rec.streak end
+  local n = bump(c.counts, "hits")
+  if zone == "A" then bump(c.counts, "a_zone") end
+  if tg.kind == "gong" then bump(c.counts, "gongs") end
+  if tg.kind == "popper" then bump(c.counts, "poppers") end
+  if tg.kind == "walker" then bump(c.counts, "walkers") end
+  local won = {}
+  local function try(cond, id2) if cond then local nm = self:award(id2); if nm then won[#won + 1] = nm end end end
+  try(n >= 1, "first_hit")
+  try(n >= 100, "century")
+  try(yd >= 1760, "mile")
+  try(yd >= 2000, "far")
+  try(rec.streak >= 10, "streak10")
+  try((c.counts.gongs or 0) >= 10, "gongs10")
+  try((c.counts.poppers or 0) >= 10, "poppers10")
+  try((c.counts.walkers or 0) >= 1, "walker1")
+  try((c.counts.a_zone or 0) >= 25, "zone25")
+  if #won > 0 then note = (note and (note .. ". ") or "") .. "Badge: " .. table.concat(won, ", ") end
+  return note
+end
+
+function app:note_miss()
+  self.career.records.streak = 0
+end
+
+function app:note_drill(mean_mph)
+  local rec = self.career.records
+  if mean_mph and (not rec.call_err or mean_mph < rec.call_err) then rec.call_err = mean_mph end
+  if mean_mph and mean_mph < 1.0 then self:award("windreader") end
+end
+
+-- The daily seed: a number for today, the same for everyone.
+function app:daily_key()
+  return os.date("%Y%m%d", os.time())
+end
+
+function app:record_daily(key, score)
+  local d = self.career.daily
+  d.best = d.best or {}
+  if not d.best[key] or score > d.best[key] then d.best[key] = score end
+  if d.last ~= key then
+    -- A streak counts consecutive days with a finished daily.
+    local y, m, dd = key:match("(%d%d%d%d)(%d%d)(%d%d)")
+    local yesterday = os.date("%Y%m%d", os.time({ year = tonumber(y), month = tonumber(m), day = tonumber(dd) - 1, hour = 12 }))
+    d.streak = (d.last == yesterday) and ((d.streak or 0) + 1) or 1
+    d.last = key
+  end
+  -- Keep two weeks.
+  local keys = {}
+  for k in pairs(d.best) do keys[#keys + 1] = k end
+  table.sort(keys)
+  while #keys > 14 do d.best[table.remove(keys, 1)] = nil end
+  if (d.streak or 0) >= 7 then self:award("daily7") end
+  self:save()
+end
+
+function app:best_score(venue, rifle)
+  return self.scores[score_key(venue, rifle)]
+end
+
+---------------------------------------------------------------------------
+
+function love.load()
+  if love.graphics.setDefaultFilter then love.graphics.setDefaultFilter("linear", "linear") end
+  if love.math and love.math.setRandomSeed then love.math.setRandomSeed(os.time()) end
+  Fonts.load()
+  app:load_save()
+  app:apply_settings()
+  A.load()
+  app:go_title()
+end
+
+function love.quit()
+  app:save_log()
+  app:save()
+end
+
+function love.update(dt)
+  dt = math.min(dt, 1 / 20)
+  if app.career_msg then
+    app.career_msg.t = app.career_msg.t - dt
+    if app.career_msg.t <= 0 then app.career_msg = nil end
+  end
+  I.update(dt)
+  app.scene:update(dt)
+  I.end_frame()
+end
+
+function love.draw()
+  local G = love.graphics
+  local w, h = G.getDimensions()
+  local s = math.min(w / 640, h / 480)
+  G.clear(0, 0, 0)
+  G.push()
+  G.translate(math.floor((w - 640 * s) / 2), math.floor((h - 480 * s) / 2))
+  G.scale(s, s)
+  app.scene:draw()
+  G.pop()
+end
+
+function love.gamepadpressed(j, b) I.gamepadpressed(j, b) end
+function love.gamepadreleased(j, b) I.gamepadreleased(j, b) end
+function love.keypressed(k) I.keypressed(k) end
+function love.keyreleased(k) I.keyreleased(k) end
+
+-- For the headless test harness.
+return app

@@ -1,0 +1,168 @@
+-- src/audio.lua: procedurally made sounds (no asset files), with delayed
+-- playback so an impact is heard after the sound has travelled back.
+local A = {}
+
+local RATE = 22050
+local sources = {}
+local queue = {}
+A.volume = 0.8
+
+local function make(seconds, fn)
+  local n = math.floor(seconds * RATE)
+  local sd = love.sound.newSoundData(n, RATE, 16, 1)
+  local state = {}
+  for i = 0, n - 1 do
+    local v = fn(i / RATE, state)
+    if v > 1 then v = 1 elseif v < -1 then v = -1 end
+    sd:setSample(i, v)
+  end
+  return love.audio.newSource(sd, "static")
+end
+
+function A.load()
+  if not (love.sound and love.audio) then return end
+  local rnd = love.math and love.math.random or math.random
+  -- Rifle report: a sharp crack, a body of low-passed noise and a thump
+  -- that sweeps down, with a ragged tail.
+  sources.shot = make(1.1, function(t, s)
+    s.n = rnd() * 2 - 1
+    s.lp = (s.lp or 0) + (s.n - (s.lp or 0)) * (t < 0.012 and 0.95 or 0.22)
+    s.lp2 = (s.lp2 or 0) + (s.lp - (s.lp2 or 0)) * 0.07
+    s.lp3 = (s.lp3 or 0) + (s.lp2 - (s.lp3 or 0)) * 0.25
+    local crack = math.exp(-t * 90) * s.n
+    local body = math.exp(-t * 9) * s.lp2 * 3.4
+    local ph = 2 * math.pi * (38 * t + 40 * (1 - math.exp(-t * 14)) / 14 * 3)
+    local thump = math.exp(-t * 11) * math.sin(ph) * 0.8
+    local tail = math.exp(-t * 3.2) * s.lp3 * 0.9 * (0.6 + 0.4 * math.sin(t * 31))
+    return 0.8 * crack + body + thump + tail
+  end)
+  -- The same report heard off a canyon wall: duller and softer.
+  sources.echo = make(1.4, function(t, s)
+    s.n = rnd() * 2 - 1
+    s.lp = (s.lp or 0) + (s.n - (s.lp or 0)) * 0.06
+    s.lp2 = (s.lp2 or 0) + (s.lp - (s.lp2 or 0)) * 0.15
+    return math.exp(-t * 3.4) * s.lp2 * 5.5 * (1 - math.exp(-t * 60))
+  end)
+  sources.rimfire = make(0.25, function(t, s)
+    s.lp = (s.lp or 0) + ((rnd() * 2 - 1) - (s.lp or 0)) * 0.5
+    return math.exp(-t * 35) * s.lp * 0.8
+  end)
+  -- Steel: inharmonic partials with long decay.
+  sources.ding = make(1.2, function(t)
+    local e = math.exp(-t * 4.5)
+    return e * (0.5 * math.sin(2 * math.pi * 1190 * t) + 0.3 * math.sin(2 * math.pi * 2770 * t)
+      + 0.2 * math.sin(2 * math.pi * 4410 * t) * math.exp(-t * 6))
+  end)
+  -- A gong: a bell-like cluster of inharmonic partials with a slow shimmer.
+  sources.gong = make(2.8, function(t)
+    local e = math.exp(-t * 1.5)
+    local shimmer = 0.75 + 0.25 * math.sin(2 * math.pi * 3.1 * t)
+    local v = 0.45 * math.sin(2 * math.pi * 410 * t) + 0.3 * math.sin(2 * math.pi * 627 * t)
+      + 0.22 * math.sin(2 * math.pi * 889 * t) * math.exp(-t * 1.2)
+      + 0.15 * math.sin(2 * math.pi * 1243 * t) * math.exp(-t * 2.4)
+    local strike = math.exp(-t * 120) * math.sin(2 * math.pi * 2300 * t) * 0.5
+    return e * v * shimmer + strike
+  end)
+  -- A bullet passing close: a quick falling zip.
+  sources.whiz = make(0.35, function(t, s)
+    local f = 650 + 2400 * math.exp(-t * 7)
+    s.ph = (s.ph or 0) + 2 * math.pi * f / RATE
+    local e = math.exp(-t * 9) * (1 - math.exp(-t * 400))
+    s.lp = (s.lp or 0) + ((rnd() * 2 - 1) - (s.lp or 0)) * 0.3
+    return e * (0.45 * math.sin(s.ph) + 0.25 * s.lp)
+  end)
+  -- A muzzle brake: a sharper, wider blast layered on the report.
+  sources.blast = make(0.5, function(t, s)
+    s.lp = (s.lp or 0) + ((rnd() * 2 - 1) - (s.lp or 0)) * 0.6
+    return math.exp(-t * 22) * s.lp * 1.1 * (1 - math.exp(-t * 500))
+  end)
+  -- Dirt: a soft thump.
+  sources.thud = make(0.3, function(t, s)
+    s.lp = (s.lp or 0) + ((rnd() * 2 - 1) - (s.lp or 0)) * 0.05
+    return math.exp(-t * 18) * s.lp * 2.5
+  end)
+  sources.click = make(0.03, function(t)
+    return math.exp(-t * 400) * math.sin(2 * math.pi * 2400 * t) * 0.6
+  end)
+  sources.bolt = make(0.35, function(t)
+    local a = math.exp(-((t - 0.02) * 120) ^ 2) + math.exp(-((t - 0.22) * 120) ^ 2)
+    return a * (rnd() * 2 - 1) * 0.7
+  end)
+  -- Wind: filtered noise that loops (the end is faded into the start).
+  do
+    local n = math.floor(3.2 * RATE)
+    local buf = {}
+    local lp, lp2 = 0, 0
+    for i = 1, n do
+      lp = lp + ((rnd() * 2 - 1) - lp) * 0.035
+      lp2 = lp2 + (lp - lp2) * 0.12
+      local t = i / RATE
+      buf[i] = lp2 * (3.2 + 0.9 * math.sin(t * 2.1) + 0.6 * math.sin(t * 5.3 + 1))
+    end
+    local fade = math.floor(0.4 * RATE)
+    for i = 1, fade do
+      local k = i / fade
+      buf[i] = buf[i] * k + buf[n - fade + i] * (1 - k)
+    end
+    local m = n - fade
+    local sd = love.sound.newSoundData(m, RATE, 16, 1)
+    for i = 1, m do
+      local v = buf[i]
+      if v > 1 then v = 1 elseif v < -1 then v = -1 end
+      sd:setSample(i - 1, v)
+    end
+    sources.wind = love.audio.newSource(sd, "static")
+  end
+  sources.beep = make(0.12, function(t)
+    return math.sin(2 * math.pi * 1800 * t) * 0.35 * (t < 0.1 and 1 or 0)
+  end)
+end
+
+function A.play(name, volume, pitch)
+  local src = sources[name]
+  if not src then return end
+  local s = src:clone()
+  s:setVolume((volume or 1) * A.volume)
+  if pitch then s:setPitch(pitch) end
+  s:play()
+end
+
+function A.later(delay, name, volume, pitch)
+  queue[#queue + 1] = { t = delay, name = name, volume = volume, pitch = pitch }
+end
+
+function A.update(dt)
+  for i = #queue, 1, -1 do
+    local q = queue[i]
+    q.t = q.t - dt
+    if q.t <= 0 then
+      A.play(q.name, q.volume, q.pitch)
+      table.remove(queue, i)
+    end
+  end
+end
+
+-- The wind in the grass: level 0..1 (0 stops it).
+local ambient
+function A.set_ambient(level)
+  local src = sources.wind
+  if not src then return end
+  if level <= 0.001 then
+    if ambient then ambient:stop() ; ambient = nil end
+    return
+  end
+  if not ambient then
+    ambient = src:clone()
+    if ambient.setLooping then ambient:setLooping(true) end
+    ambient:play()
+  end
+  ambient:setVolume(level * A.volume * 0.5)
+  if ambient.setPitch then ambient:setPitch(0.85 + 0.3 * level) end
+end
+
+function A.clear()
+  queue = {}
+  A.set_ambient(0)
+end
+
+return A

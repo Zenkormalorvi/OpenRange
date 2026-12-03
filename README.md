@@ -1,0 +1,309 @@
+# Open Range
+
+A long range shooting sim for the Anbernic RG35XX Pro (muOS, 640×480), written
+in LÖVE 11. You lie behind a rifle with a 5–25× first-focal-plane scope, lase
+steel plates, dial elevation and windage, read flags and mirage, and ring steel
+out past a mile. Every shot is flown by a Lua port of the
+[OpenBallistics](https://github.com/Zenkormalorvi/openballisticsgame) point-mass
+solver. Current version: see `src/version.lua` (shown at the bottom right of the
+title screen). See `HANDOFF.md` for how the project is organised and `CHANGELOG.md`
+for what changed.
+
+## Install on muOS
+
+1. Build the package (or use the prebuilt `dist/openrange.zip`, which is the
+   PortMaster package):
+   `sh tools/build.sh` → `dist/openrange.zip` and `dist/openrange.love`.
+2. Unzip it. Copy `Open Range.sh` to `ROMS/Ports/` and the `openrange/` folder
+   to `ports/` on the SD card. (On muOS the port folders live in
+   `/mnt/mmc/ports/` and the scripts in `/mnt/mmc/ROMS/Ports/`.)
+3. The game needs PortMaster's `love_11.5` runtime. The launcher fetches it
+   once if Wi-Fi is on. Otherwise install it from PortMaster → Options →
+   Runtime Manager.
+4. If your other LÖVE games use a different launcher that already works on
+   your device, you can copy that script and point it at
+   `ports/openrange/openrange.love` instead.
+
+On a desktop: `love .` from this folder, or `love dist/openrange.love` (keyboard, or any gamepad).
+
+## Controls
+
+| Device | Keyboard | Action |
+| --- | --- | --- |
+| Left stick | W A S D | Aim |
+| Right stick | I J K L | Fine aim |
+| D-pad ↑ ↓ | Arrows ↑ ↓ | Elevation turret, one click per press |
+| D-pad ← → | Arrows ← → | Windage turret |
+| R2 | Space | Fire |
+| L2 (hold) | Shift | Hold your breath |
+| L1 / R1 | Q / E | Zoom out / in |
+| A | Enter or R | Rangefinder (lase what's under the crosshair) |
+| B | Backspace or Z | Turrets back to zero (press twice) |
+| X | F | Weather meter (Kestrel-style) |
+| Y | G | Ballistic calculator (or the DOPE card, or nothing: Settings → Ballistic help) |
+| Select | Tab | Shot debrief, then target list, then close |
+| Start | Esc or P | Pause |
+
+If A and B feel reversed on your device, turn on **Settings → Swap A/B**.
+
+## How a shot works
+
+1. Pick a plate, put the crosshair on it and press **A**: the rangefinder
+   gives the line-of-sight distance and angle.
+2. Open the **ballistic calculator** (Y). It starts from what you lased and
+   solves for any range, angle and wind you enter, in the air as it is now
+   (temperature changes the muzzle velocity too). A applies the answer to the
+   turrets. Settings → Ballistic help swaps it for the older **DOPE card**
+   (come-ups and a 10 mph hold printed at the start, rows in orange are close
+   to transonic) or for nothing at all. The wind you enter is also your wind
+   call: the debrief compares it with what the wind did.
+3. Dial the come-up with the D-pad. Check the flags downrange, the mirage at
+   high power, and the weather meter (it only knows the wind where you lie).
+4. Hold a wind correction with the reticle, or dial it.
+5. Hold your breath (L2), let the wobble settle, press R2.
+6. Watch for the splash or listen for the steel. The impact sound arrives
+   late: it has to travel back to you. With spotter calls on, the miss is
+   called in your angle unit.
+7. Press **Select** for the debrief: the bullet's path from the side and from
+   above, the miss split into hold, wind, spin drift, Coriolis, rifle and
+   load, and your dialed solution, and (on Range Day) the wind in each zone
+   at the break against what the bullet actually met. D-pad left/right pages
+   through earlier shots. In a match the wind detail is held back until the
+   stage ends.
+
+Steep shots are real: the rangefinder gives the slant distance. Use the
+cosine of the angle, or just watch your first round.
+
+## Modes
+
+- **Range Day**: free practice at any venue, unlimited rounds.
+- **Match**: five timed stages per venue, one round per called target.
+  Hits score 1 point per 100 yd of distance (scaled by zone, below). Best
+  scores are saved per rifle and venue.
+- **Wind Drill**: ten rounds at far plates, with a wind call before each.
+- **Field Stage**: five targets at unknown ranges. The DOPE card is yours, the
+  calculator is not, and the rangefinder has three lases. Mil-range off the
+  target sizes. Four hits earn the Hunter badge.
+- **Challenges**: ten named stages with a goal (first-round hit, A-zone
+  hits, gong rings, a moving target, a small plate at 500 yd, and so on).
+  Meeting the goal earns a badge and career points.
+- **Daily**: one six-round stage, the same venue, rifle and weather for
+  everyone on a given date. Your best and your streak of days are saved.
+
+## Wi-Fi play
+
+Title screen → Wi-Fi Play. Two handhelds on the same Wi-Fi network (a phone
+hotspot works). One hosts and shows a four-digit code; the other types the
+code to join. The host picks the rifle, venue and mode (career locks do not
+apply). Game data goes over UDP port 47810, so a firewall must allow it.
+
+- **Score duel**: both shoot the same six targets in the same weather, and
+  you see each other's score live. The higher score wins (Duelist badge).
+- **Spotter and shooter**: the shooter has only the DOPE card, no calculator
+  and no weather meter. The spotter's screen shows a mil grid with where
+  each round landed, the called target and range, and a wind reading. The
+  spotter dials a correction (D-pad, L1/R1 change the step) and sends it
+  with A; X sends a wind call. The shooter sees the calls on screen. Team
+  score is the shooter's. Spotting counts towards the spotter's experience,
+  which sharpens the wind reading. Four hits earn the Good Team badge.
+- **Sniper duel**: each of you is the other's target, one silhouette at a
+  range both rifles reach. A hit scores 4, C 2, D 1, first to 12 (or the
+  most points in three minutes). X puts you behind cover for two seconds,
+  then there is a cooldown. A hit forces you into cover for three seconds.
+
+If the LÖVE build has no `socket` library the screen says so instead of
+crashing.
+
+## Targets
+
+Each venue mixes target kinds:
+
+- **Plates** (some very small), which ring on a hit.
+- **Gongs** ring with a pitch that follows the size, and swing.
+- **Bull plates** count only the centre; an edge hit rings but does not count.
+- **Poppers** fall over on a hit and stand up again a few seconds later.
+- **Silhouettes** (IPSC style) with scoring zones: **A** (centre, full
+  points), **C** (60%) and **D** (20%), at least one point for any hit.
+- **Walkers** move along a rail at a constant speed. Lead them: the debrief
+  has a "Target moved" row so the miss still adds up.
+
+Settings → Forgiving plates makes targets 30% larger.
+
+## Feel and feedback
+
+- **Impact view** (Settings): the last half second of a long flight slows
+  down, or the camera follows the bullet to the target. Any stick movement
+  cancels it.
+- Bullet crack, near-miss splash and "close!" calls, dust from a muzzle brake,
+  score popups at the target.
+- **Ghost line** (Settings): the debrief shows the path your bullet would have
+  needed to hit the centre (dashed green).
+- **Spotter** (Settings: standard, terse, chatty, coach). The spotter gets
+  better with the number of shots: after 30 he reads the wind within about
+  1 mph, after 100 within 0.4 mph and notes gusts. He keeps quiet about the
+  wind in matches and drills.
+- **Records and badges** (title screen → Challenges → Records and badges): longest hit per
+  rifle, best streak, wind-call accuracy, and fifteen badges.
+
+## Realism you have to manage
+
+- **Cant.** The rifle tilts a little and wanders; the bubble level under the
+  scope shows it. Tilt moves the shot sideways, more at long range. Holding
+  your breath calms it.
+- **Barrel heat.** Each shot warms the barrel (bar on the left): hot barrels
+  spread the groups and the velocities. It cools in about a minute and a half.
+- **Ammo temperature.** Muzzle velocity follows the temperature, and the day
+  warms or cools while you shoot. The calculator uses today's numbers; the
+  printed card does not.
+- **Rangefinder.** Readings carry a metre or so of error and a little angle
+  error, and sway can put the beam on the ground behind a small plate.
+- **Positions.** Prone, barricade, kneeling, standing: they change wobble,
+  tilt and recoil. Pick one in the pause menu; match stages set their own.
+
+## Career, drill and logbook
+
+- **Career points** come from matches (your score) and Wind Drills. They
+  unlock rifles and venues and raise your rank. Settings → Career locks turns
+  the locks off.
+- **Wind Drill:** ten rounds at far plates. Call the wind in the calculator
+  before each shot. You are scored on hits and on how close your calls were;
+  the debrief and session summary show whether you tend to call the wind too
+  light or too strong.
+- **Logbook** (title screen): every shot is saved (the last 300) with range,
+  miss, effective wind and your call, plus hit rates by range and rifle.
+- **Session summary** (pause menu): what moved your bullets on average.
+
+## Rifle Workshop
+
+Title screen → Rifle Workshop builds your own rifle (up to six, saved with
+your settings). Start from any preset, then set:
+
+- caliber, bullet weight and length, drag model (G1/G7) and ballistic
+  coefficient;
+- the load: velocity from a 24 in barrel and its spread (SD);
+- twist rate and twist direction. Left-hand twist pushes spin drift left;
+- scope height and zero distance, and the reticle;
+- **parts**, each with a price and the career points that unlock it:
+  - **Barrel** (20-30 in; length sets velocity, stiffness sets accuracy and
+    heat, stainless lasts longer; carbon is light and expensive);
+  - **Action** (budget to benchmrest: the basic accuracy, 0.85 to 0.15 MOA);
+  - **Stock or chassis** (weight, recoil, how steady the rifle holds, bedding);
+  - **Trigger** (how much the shot is disturbed);
+  - **Muzzle device** (brake: -40% recoil, loud and dusty; suppressor: quiet,
+    -25% recoil, a little slower);
+  - **Optic** (zoom range and how true the turrets are. A budget scope tracks
+    3% short, so a long shot lands low; the debrief shows "Scope tracking" as
+    a cause).
+
+Accuracy follows from action, barrel, stock and trigger together. Weight is
+summed from the parts, and a heavier rifle kicks less. Rifles saved before
+parts existed keep their numbers and get a matching set of parts when you
+edit them (the accuracy snaps to the nearest action).
+
+The right-hand panel updates as you change things: Miller stability with a
+verdict, muzzle energy, recoil, how far the bullet stays supersonic, and a
+drop and spin-drift table in standard air. A twist too slow for the bullet
+leaves it under-stabilised: groups open up, and below 1.0 it tumbles and
+loses drag as well, so the range warns you. Custom rifles show up in the
+rifle list for every mode. L1/R1 take big steps; X deletes in the workshop.
+
+Building is a small game of its own:
+
+- **Barrel life** follows the load. Hot, small-bore loads wear out in a few
+  hundred rounds, mild ones last thousands. A worn barrel loses up to 3%
+  velocity and gets less accurate; Y in the workshop re-barrels.
+- **Build goals** (workshop list): nine briefs such as "Long Reach" or "Soft
+  Touch", "Featherweight" or "Bargain Hunter" with requirements on recoil, weight,
+  cost, accuracy, wind drift, drop and so on. Goal builds ignore the unlock levels.
+  The builder shows a live checklist; saving a rifle that meets it earns a
+  badge and career points.
+
+## Rifles and venues
+
+Seven presets from .22 LR to .50 BMG (G1 or G7 ballistic coefficients,
+typical published figures for those loads) and four venues: Prairie Flats
+(600 m), Red Canyon (1,450 m, steep angles, switching wind), Mojave Range
+(heat, mirage, plates to 2,500 yd) and Alpine Ridge (2,750 m, steep downhill).
+Each session draws its own weather and its own sun: the light colour,
+shadows and relief shading follow its height and direction. Venues with
+canyon walls (Red Canyon, Alpine Ridge) echo the shot. The sound of the wind
+rises and falls with the gusts. The ground is a smooth-shaded mesh with a
+procedural texture per venue (grass, rock, sand, scree), generated when the
+venue loads. Settings → Scenery detail → Low draws about
+half as much if the handheld struggles.
+ temperature, station pressure, humidity
+and a wind that wanders, gusts, and differs between four zones downrange.
+Terrain matters too: a zone on a crest runs faster, one in a hollow is slower
+and swirls, and wind across a slope is pushed up or down it (a vertical wind
+component the solver feels). Gusts keep changing while the bullet is in
+flight, so a lull at the break may not be a lull when it crosses the zone.
+The weather meter shows the wind at the shooter with its 20 s average, gust
+and lull.
+
+## The physics
+
+`ob/ballistics.lua` ports the parts of the library's point-mass solver that
+the game needs (the `crates/openballistics` crate in the OpenBallistics repository),
+following the Rust code closely:
+
+- G1 (1924 Ordnance table) and G7 (BRL) drag with the library's
+  shape-preserving cubic interpolation; the tables in `ob/tables.lua` are
+  generated from the Rust source.
+- Site atmosphere from station pressure, temperature and humidity
+  (CIPM-2007 moist air, standard lapse with height).
+- McCoy's point-mass equations in the earth frame with gravity, drag, wind
+  piecewise constant in range, and Coriolis from latitude and heading.
+- Inclined line of sight, cant, sight height and bore angles.
+- RK4 with step-doubling error control; requested ranges and wind boundaries
+  are landed on exactly.
+
+`tests/compare.lua` runs four reference shots through the port.
+`tests/reference_rust.txt` holds the same shots computed by the Rust library
+(generated by `tests/refgen/main.rs`, which needs the OpenBallistics Rust crate to build). The two agree to 3.5 × 10⁻¹⁰.
+In the game the solver runs at a relative tolerance of 1e-8, and the air is
+read from a 4 m table of the exact model (3 × 10⁻⁸ relative error).
+
+Added on top, and not from the library:
+
+- Spin drift: Litz's empirical formula with Miller's stability factor. The
+  library computes spin drift from full aerodynamic data, which these presets
+  don't have.
+- Wind that varies with time as well as range: each zone's wind is sampled
+  for the moment the bullet crosses it (using the time of flight from the
+  DOPE card), then handed to the solver as range segments.
+- The debrief: the miss at the plate is split by running the same shot again
+  with one cause removed (no wind, no Coriolis, no dispersion); whatever is
+  left is the dialed solution. The library's height-varying wind is not
+  ported, so there is no wind-shear model.
+- Rifle and shooter dispersion: muzzle velocity spread, rifle precision,
+  wobble and breathing.
+
+## Development
+
+```sh
+texlua tests/compare.lua . > /tmp/lua.txt && python3 tests/check.py /tmp/lua.txt   # solver vs Rust
+texlua tests/visibility.lua                                                         # plates in view
+texlua tests/headless.lua . /tmp/shots tour && python3 tests/render.py /tmp/shots   # scripted play + screenshots
+texlua tests/headless.lua . /tmp/shots stress                                       # every rifle at every venue
+texlua tests/headless.lua . /tmp/shots debrief                                      # miss breakdown adds up, wind sign
+texlua tests/headless.lua . /tmp/shots features                                     # calculator, realism, drill, career, logbook
+texlua tests/headless.lua . /tmp/shots workshop                                     # rifle builder, custom rifles, save/load
+texlua tests/headless.lua . /tmp/shots targets                                      # close-ups of every target kind
+texlua tests/headless.lua . /tmp/shots modes                                        # zones, movers, poppers, gongs, slow motion, ghost line
+texlua tests/headless.lua . /tmp/shots goals                                        # challenges, daily, field stage, build goals, wear
+texlua tests/headless.lua . /tmp/shots parts                                        # workshop parts, tracking error, locks, old rifles
+texlua tests/headless.lua . /tmp/shots versus                                       # Wi-Fi protocol (with packet loss), lobby, three modes
+```
+
+`texlua` is the plain Lua interpreter that ships with TeX Live. Any
+Lua 5.1–5.4 or LuaJIT works. The headless harness mocks LÖVE, drives the game
+with scripted button presses, and writes its draw calls. `render.py` (Pillow)
+turns those into PNG screenshots.
+
+Layout: `main.lua`, `conf.lua`, `ob/` (solver and tables), `src/` (game),
+`port/` (muOS launcher), `tools/build.sh`, `tests/`.
+
+## Licence
+
+Open Range includes a Lua port of the OpenBallistics solver, which is
+licensed under the Mozilla Public License 2.0; see `LICENSE`.

@@ -1,0 +1,91 @@
+# Open Range: handoff
+
+A long range shooting sim for the Anbernic RG35XX Pro (muOS, 640x480), written
+in LÖVE 11. Ballistics come from a Lua port of the OpenBallistics point-mass
+solver. Version: `src/version.lua` (currently 0.6.0).
+
+## State
+
+Everything here runs and passes the headless tests. **Nothing has been run on
+real LÖVE or on the RG35XX Pro**: the tests use a mocked LÖVE under a plain Lua
+5.3 interpreter. So these are unverified until someone plays it on the device:
+frame rate (mesh terrain, movers, impact camera), texture generation time at
+start-up, text wrapping in the menus (the mock renderer does not wrap
+`printf`), controller mapping through PortMaster, and the Wi-Fi code
+(LuaSocket UDP; tested only through an in-memory transport).
+
+## Layout
+
+- `main.lua`, `conf.lua`: app, settings, career/save, scene switching.
+- `ob/`: the solver port (`ballistics.lua`) and drag tables (`tables.lua`).
+- `src/`: `data.lua` (rifles, venues, matches, challenges, badges, parts, build
+  goals), `world.lua` (venue, targets, wind zones, terrain), `shot.lua` (firing,
+  hit test, miss analysis), `range.lua` (the range scene: modes, HUD, debrief),
+  `scope.lua` (scene drawing), `menu.lua` (title, settings, workshop, builder,
+  challenges, Wi-Fi lobby), `builder.lua` (rifle builder fields and preview),
+  `targets.lua` (target kinds, zones, scoring), `spotter.lua` (spotter styles),
+  `net.lua` (Wi-Fi session), `spot.lua` (spotter's screen), `audio.lua`,
+  `input.lua`, `fonts.lua`, `util.lua`, `version.lua`.
+- `tests/`: headless harness and checks (see below).
+- `port/`: PortMaster `port.json` and launcher `Open Range.sh`.
+- `tools/build.sh`: builds `dist/openrange.love` and `dist/openrange.zip`.
+- `dist/`: the latest builds, committed for convenience.
+
+## Build, run, test
+
+- Desktop: `love .` (or `love dist/openrange.love`). Build: `sh tools/build.sh`.
+- Install on muOS: unzip `dist/openrange.zip`; `Open Range.sh` goes in
+  `ROMS/Ports/`, the `openrange/` folder in `ports/`. It needs PortMaster's
+  `love_11.5` runtime.
+- Tests (need `texlua` or any Lua 5.3; create the output folder first):
+  - `texlua tests/compare.lua . > /tmp/lua_out.txt; python3 tests/check.py /tmp/lua_out.txt tests/reference_rust.txt`
+    (solver against the Rust reference; expect about 3.5e-10)
+  - `texlua tests/visibility.lua .`
+  - `mkdir -p /tmp/r_X; texlua tests/headless.lua . /tmp/r_X X` for X in
+    `tour stress debrief features workshop gallery targets modes goals versus parts`.
+    Each prints `... checks passed` (tour, gallery, targets and stress just run and
+    capture). Draw calls go to JSONL; `python3 tests/render.py /tmp/r_X` turns them
+    into PNGs (needs Pillow).
+- The harness selects with `"back"` for Select and `rightshoulder` / `leftshoulder`
+  for zoom. `os.time` is mocked.
+
+## Things worth knowing
+
+- LÖVE runs LuaJIT (Lua 5.1 semantics): use `unpack = table.unpack or unpack`,
+  no `//`, `math.atan2` may be absent (the harness defines `atan2`).
+- World frame: x downrange, y up, z right. Miss analysis (`S.analyze`) splits a
+  miss into cause rows (hold, wind, spin, Coriolis, cant, target move, scope
+  tracking, rifle and load, dialled residual) that sum exactly to the miss; keep
+  that invariant when adding a cause.
+- Targets: `src/targets.lua` has kinds plate, gong, bull, popper, ipsc, walker.
+  Scoring: round(distance in yards / 100) x zone share (A 100%, C 60%, D 20%,
+  at least 1). Movers are hit-tested at bullet arrival time.
+- Custom rifles: saved in the save file with a `parts` table (barrel, action,
+  stock, trigger, muzzle, optic) and `load_mv`. `D.finish_custom` derives mv,
+  precision, recoil, weight and cost. Rifles saved before parts existed have no
+  `parts`, keep their numbers, and get parts via `D.upgrade_custom` when edited.
+  Loading drops unknown parts back to an old-style rifle rather than crashing.
+- Wi-Fi play (`src/net.lua`): UDP port 47810, discovery by broadcast and a
+  four-digit code, ordered reliable events with acks, shared scores and weather
+  clock. Modes: score duel, spotter and shooter (`src/spot.lua` is the
+  spotter's screen), sniper duel (one silhouette, cover button). The transport is
+  a table (`send`, `recv`, `close`) so tests use `Net.hub()`.
+- Career locks (`settings.career_locks`): rifles, venues and parts unlock with
+  career points; build-goal builds ignore the part locks.
+- Layout rule of thumb: 640x480, `Fonts.small` rows about 16-20 px. The right panel
+  of the builder is dense; check it with the `parts` and `goals` screenshots.
+
+## Ideas not built yet
+
+Mirage and mid-stage wind changes (a "no meter" challenge); sound delay for
+distant impacts; handloading (powder charge, velocity spread, a ladder test) with
+a bench mode that shoots a group on paper and compares builds; a parts budget
+(prices exist, nothing is spent); a season with named rivals; PRS-style stages
+from awkward positions; duel upgrades (lateral movement, rounds with swapped
+positions); sharing rifles as short codes.
+
+## Origin
+
+Built with Claude in a long session. The solver is a port of the OpenBallistics
+Rust crate (https://github.com/Zenkormalorvi/openballisticsgame); `tests/refgen/main.rs`
+is the generator for the reference numbers and needs that crate to build.
