@@ -2,7 +2,7 @@
 
 A long range shooting sim for the Anbernic RG35XX Pro (muOS, 640x480), written
 in LÖVE 11. Ballistics come from a Lua port of the OpenBallistics point-mass
-solver. Version: `src/version.lua` (currently 0.9.0).
+solver. Version: `src/version.lua` (currently 0.12.0).
 
 ## State
 
@@ -13,7 +13,10 @@ frame rate (mesh terrain, movers, impact camera), texture generation time at
 start-up, exact text widths (`render.py` wraps `printf` and measures with
 DejaVu, which is close to but not the LÖVE font), controller mapping through
 PortMaster, and the Wi-Fi code
-(LuaSocket UDP; tested only through an in-memory transport).
+(LuaSocket UDP; tested only through an in-memory transport). Since 0.7.0 also:
+the cost of drawing the mirage, how loud and well timed the delayed sounds are,
+and the new duel messages between two real handhelds. `NOTES-FOR-OWNER.md` has
+the checklist.
 
 ## Layout
 
@@ -119,9 +122,14 @@ PortMaster, and the Wi-Fi code
 
 ## Ideas not built yet
 
-More bench work (comparing two builds side by side, bullet and primer choices,
-a temperature test); a season with named rivals; more PRS (courses per venue, a
-choice of order, props drawn on screen); a version check for Wi-Fi play; sharing rifles as short codes.
+- Bench: compare two builds side by side, bullet and primer choices, a
+  temperature test.
+- A season with named rivals.
+- More PRS: courses made for each venue, choosing the order of targets,
+  skipping ahead to the next prop, the props drawn in the view.
+- Duel: swapping ends, cover at different heights.
+- Wi-Fi play: send the version in the handshake and refuse a mismatch.
+- Sharing rifles as short codes.
 
 ## Origin
 
