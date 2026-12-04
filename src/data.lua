@@ -184,21 +184,24 @@ D.venues = {
 D.matches = {
   prairie = {
     { name = "Ladder", pos = "prone", time = 120, seq = { 1, 3, 4, 5, 6 }, info = "One round per plate, near to far." },
-    { name = "Wind Call", pos = "prone", time = 90, seq = { 5, 5, 6, 6 }, info = "Two rounds each at 1,000 and 1,200 yd." },
+    { name = "Wind Call", pos = "prone", time = 90, seq = { 5, 5, 6, 6 }, front = true,
+      info = "Two rounds each at 1,000 and 1,200 yd. A front is due." },
     { name = "The Mile", pos = "prone", time = 120, seq = { 7, 8, 8, 8 }, info = "One at 1,500, then three at the mile." },
     { name = "Zone Control", pos = "prone", time = 100, seq = { 1, 1, 6, 6 }, info = "Silhouettes: A zone pays most, D least." },
     { name = "Walk the Line", pos = "prone", time = 90, seq = { 9, 9, 9 }, info = "Lead the walker." },
   },
   canyon = {
     { name = "Up and Down", pos = "barricade", time = 120, seq = { 1, 3, 2, 4 }, info = "Angles change every shot." },
-    { name = "Switch", pos = "prone", time = 90, seq = { 5, 5, 5 }, info = "Three rounds across the switching wind." },
+    { name = "Switch", pos = "prone", time = 90, seq = { 5, 5, 5 }, front = true,
+      info = "Three rounds across a wind that will not hold." },
     { name = "Far Wall", pos = "prone", time = 120, seq = { 6, 7, 7 }, info = "Uphill to the canyon rim." },
     { name = "Crossing", pos = "prone", time = 90, seq = { 8, 8, 8 }, info = "A walker crosses the wash." },
     { name = "Small Stuff", pos = "prone", time = 100, seq = { 9, 9, 2 }, info = "An 8 in plate, then the bull." },
   },
   desert = {
     { name = "Heat Wave", pos = "kneeling", time = 120, seq = { 1, 2, 3, 4 }, info = "Read the mirage." },
-    { name = "Full Value", pos = "prone", time = 120, seq = { 4, 5, 5 }, info = "Strong crosswind, long flight." },
+    { name = "Full Value", pos = "prone", time = 120, seq = { 4, 5, 5 }, front = true,
+      info = "Strong crosswind, long flight. Watch for a gust front." },
     { name = "Two Miles", pos = "prone", time = 150, seq = { 6, 7, 7, 7 }, info = "Hold on. Coriolis matters out here." },
     { name = "Gong Show", pos = "prone", time = 100, seq = { 1, 7, 7 }, info = "Ring them." },
     { name = "Heat Walker", pos = "prone", time = 100, seq = { 8, 8, 8 }, info = "A walker in the mirage." },
@@ -206,7 +209,8 @@ D.matches = {
   alpine = {
     { name = "Valley Floor", pos = "barricade", time = 120, seq = { 1, 2, 3 }, info = "Steep downhill: watch the cosine." },
     { name = "Thin Air", pos = "prone", time = 120, seq = { 4, 5, 5 }, info = "Low density, long reach." },
-    { name = "Glacier Plate", pos = "prone", time = 120, seq = { 6, 6, 6 }, info = "Three rounds at the far plate." },
+    { name = "Glacier Plate", pos = "prone", time = 120, seq = { 6, 6, 6 }, front = true,
+      info = "Three rounds at the far plate. The weather is on the move." },
     { name = "Ridge Walker", pos = "prone", time = 90, seq = { 7, 7, 7 }, info = "Lead the walker on the slope." },
     { name = "Needle", pos = "prone", time = 100, seq = { 8, 8, 5 }, info = "A 10 in plate, then the gong." },
   },
@@ -264,6 +268,9 @@ D.challenges = {
     goal = { hits = 3 }, reward = 10, info = "Three plates, three hits, at altitude." },
   { id = "twomiles", name = "Two Miles", venue = "desert", rifle = "50bmg", pos = "prone", time = 120, seq = { 7, 7 },
     goal = { hits = 1 }, reward = 12, info = "Two rounds at 2,500 yd. One has to ring." },
+  { id = "nometer", name = "No Meter", venue = "prairie", rifle = "308", pos = "prone", time = 150, seq = { 2, 2, 4, 4, 5 },
+    goal = { hits = 3 }, reward = 14, no_meter = true, front = true, heat = 1.4,
+    info = "No weather meter, and the wind will turn. Read the flags and the mirage. Three hits of five." },
 }
 
 function D.challenge_by_id(id)

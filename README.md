@@ -84,9 +84,11 @@ cosine of the angle, or just watch your first round.
 - **Field Stage**: five targets at unknown ranges. The DOPE card is yours, the
   calculator is not, and the rangefinder has three lases. Mil-range off the
   target sizes. Four hits earn the Hunter badge.
-- **Challenges**: ten named stages with a goal (first-round hit, A-zone
+- **Challenges**: eleven named stages with a goal (first-round hit, A-zone
   hits, gong rings, a moving target, a small plate at 500 yd, and so on).
-  Meeting the goal earns a badge and career points.
+  Meeting the goal earns a badge and career points. **No Meter** takes the
+  weather meter away and sends a gust front through: read the flags and the
+  mirage.
 - **Daily**: one six-round stage, the same venue, rifle and weather for
   everyone on a given date. Your best and your streak of days are saved.
 
@@ -103,7 +105,8 @@ apply). Game data goes over UDP port 47810, so a firewall must allow it.
   and no weather meter. The spotter's screen shows a mil grid with where
   each round landed, the called target and range, and a wind reading. The
   spotter dials a correction (D-pad, L1/R1 change the step) and sends it
-  with A; X sends a wind call. The shooter sees the calls on screen. Team
+  with A; X sends a wind call. Only the spotter's glass shows the mirage, so
+  the wind reading is his job. The shooter sees the calls on screen. Team
   score is the shooter's. Spotting counts towards the spotter's experience,
   which sharpens the wind reading. Four hits earn the Good Team badge.
 - **Sniper duel**: each of you is the other's target, one silhouette at a
@@ -147,6 +150,17 @@ Settings → Forgiving plates makes targets 30% larger.
 
 ## Realism you have to manage
 
+- **Mirage.** From about 10x on warm ground, shimmer streams across the
+  scope. Upright and boiling means calm; leaning about 45 degrees is roughly
+  3-4 mph of crosswind; nearly flat is 10 mph or more. It leans the way the
+  wind blows, and it shows the wind at the distance you are focused on (the
+  lased range, or the called target), so lase near and far to compare.
+- **Gust fronts.** The wind can turn mid-stage: a surge, then a new strength
+  and direction that stay. A front sweeps the range zone by zone, from the far
+  end or from the firing line, so the flags and mirage may change before the
+  wind where you lie does. One match stage per venue has one, as do No Meter,
+  about half of field, daily and Wi-Fi rounds, and Range Day every few minutes
+  (there the spotter says so, if spotter calls are on).
 - **Cant.** The rifle tilts a little and wanders; the bubble level under the
   scope shows it. Tilt moves the shot sideways, more at long range. Holding
   your breath calms it.
@@ -331,6 +345,7 @@ texlua tests/headless.lua . /tmp/shots modes                                    
 texlua tests/headless.lua . /tmp/shots goals                                        # challenges, daily, field stage, build goals, wear
 texlua tests/headless.lua . /tmp/shots parts                                        # workshop parts, tracking error, locks, old rifles
 texlua tests/headless.lua . /tmp/shots handload                                     # powder charge, nodes, bench, wear, old saves
+texlua tests/headless.lua . /tmp/shots wind                                         # gust fronts, mirage, spotter view, No Meter
 texlua tests/headless.lua . /tmp/shots versus                                       # Wi-Fi protocol (with packet loss), lobby, three modes
 ```
 

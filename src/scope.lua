@@ -4,6 +4,7 @@
 -- crosshair, times pixels per radian (fine for a field of view of a few
 -- degrees). Field of view ~ 370 mil / magnification, a typical 5-25x.
 local U = require("src.util")
+local Mirage = require("src.mirage")
 local GroundTex = require("src.groundtex")
 local G = love.graphics
 
@@ -509,32 +510,17 @@ local function draw_dust(p)
 end
 
 ---------------------------------------------------------------------------
--- Mirage: faint wavy lines drifting with the crosswind at the distance in
--- focus; they boil straight up when the wind is still.
+-- Mirage over the picture (src/mirage.lua), read at the distance in focus.
 ---------------------------------------------------------------------------
 
-local function draw_mirage(world, time, focus_dist)
-  local v = world.venue
+Scope.mirage = Mirage.new()
+
+local function draw_mirage(world, time, focus_dist, boost)
   if cam.mag < 8 then return end
-  local heat = v.mirage * U.clamp((world.temp - 263) / 35, 0.1, 1.2)
-  local zn = world:zone_at(focus_dist or 800)
-  local cross = -zn.wx * sin(cam.yaw) + zn.wz * cos(cam.yaw)
-  local strength = heat * U.clamp(1.2 - math.abs(cross) / 9, 0.15, 1) * U.clamp((cam.mag - 8) / 10, 0, 1)
-  if strength < 0.05 then return end
-  local drift = cross * 18 * cam.mag / 25
-  G.setColor(1, 1, 1, 0.07 * strength)
-  local lines = 16
-  for i = 1, lines do
-    local y = Scope.cy - Scope.r + (i - 0.5) * (2 * Scope.r / lines)
-    local pts = {}
-    local amp = 1.5 + 2.5 * strength
-    local boil = (math.abs(cross) < 0.6) and sin(time * 4 + i) * 3 or 0
-    for x = Scope.cx - Scope.r, Scope.cx + Scope.r, 16 do
-      pts[#pts + 1] = x
-      pts[#pts + 1] = y + boil + amp * sin((x - time * drift) / 22 + i * 1.7)
-    end
-    G.line(pts)
-  end
+  local cross = Mirage.crosswind(world, cam.yaw, focus_dist or 800)
+  local strength = Mirage.strength(world, cross) * (boost or 1) * U.clamp((cam.mag - 7) / 8, 0, 1)
+  Scope.mirage:draw(time, cross, strength, Scope.cx, Scope.cy, Scope.r, Scope.r, Scope.r,
+    7 + 17 * cam.mag / 25, cam.low and 48 or Mirage.MAX)
 end
 
 ---------------------------------------------------------------------------
@@ -730,7 +716,7 @@ function Scope.draw(world, view)
     end
   end
 
-  draw_mirage(world, view.time, view.focus)
+  if not view.no_mirage then draw_mirage(world, view.time or 0, view.focus, view.heat) end
   if not view.no_reticle then draw_reticle(view.mag, view.reticle) end
   draw_mask()
   if view.slowing then

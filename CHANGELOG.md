@@ -2,6 +2,29 @@
 
 The version number lives in `src/version.lua`.
 
+## 0.8.0
+- Mirage redrawn: streaks of shimmer that stand up and boil in a calm and lean
+  further downwind as the crosswind builds, read at the distance in focus.
+- Gust fronts: the wind surges and then changes for good, sweeping the range
+  zone by zone. Bullets in flight meet it, and debriefs still add up.
+- New challenge, No Meter: no weather meter, a front, three hits of five.
+- Wi-Fi spotter and shooter: only the spotter sees the mirage (on the mil grid,
+  for the called target).
+- Test: `wind`.
+- Choices made while building this:
+  - Fronts: one match stage per venue (Wind Call, Switch, Full Value, Glacier
+    Plate), No Meter, half of field stages and daily stages, half of Wi-Fi
+    rounds, and every 2.5 to 5 minutes on Range Day. In stages they arrive 12
+    to 30 s after the timer starts.
+  - The spotter only announces fronts on Range Day; in stages you have to see
+    them. The briefing says when one is likely.
+  - No Meter keeps the calculator and the DOPE card (they know no wind you do
+    not type in) and silences the spotter's wind talk.
+  - The mirage lean is exaggerated enough to read on a small screen: 45
+    degrees is about 3.6 mph.
+  - In Wi-Fi rounds the front comes at a time on the shared weather clock, 30
+    to 80 s after the round starts, not after the stage timer.
+
 ## 0.7.0
 - Handloading in the Rifle Workshop: cartridge, powder charge and seating depth
   replace the typed velocity and SD. Velocity follows a curve with two nodes

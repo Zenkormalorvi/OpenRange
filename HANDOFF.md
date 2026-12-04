@@ -2,7 +2,7 @@
 
 A long range shooting sim for the Anbernic RG35XX Pro (muOS, 640x480), written
 in LÖVE 11. Ballistics come from a Lua port of the OpenBallistics point-mass
-solver. Version: `src/version.lua` (currently 0.7.0).
+solver. Version: `src/version.lua` (currently 0.8.0).
 
 ## State
 
@@ -27,7 +27,8 @@ PortMaster, and the Wi-Fi code
   `targets.lua` (target kinds, zones, scoring), `spotter.lua` (spotter styles),
   `net.lua` (Wi-Fi session), `spot.lua` (spotter's screen), `handload.lua`
   (cartridges, nodes, pressure, wear factor, saved-load checks), `bench.lua`
-  (the load bench: groups and ladders), `audio.lua`,
+  (the load bench: groups and ladders), `mirage.lua` (heat shimmer for the
+  scope and the spotter screen), `audio.lua`,
   `input.lua`, `fonts.lua`, `util.lua`, `version.lua`.
 - `tests/`: headless harness and checks (see below).
 - `port/`: PortMaster `port.json` and launcher `Open Range.sh`.
@@ -46,7 +47,7 @@ PortMaster, and the Wi-Fi code
   - `texlua tests/visibility.lua .`
   - `mkdir -p /tmp/r_X; texlua tests/headless.lua . /tmp/r_X X` for X in
     `tour stress debrief features workshop gallery targets modes goals versus parts
-    handload`.
+    handload wind`.
     Each prints `... checks passed` (tour, gallery, targets and stress just run and
     capture). Draw calls go to JSONL; `python3 tests/render.py /tmp/r_X` turns them
     into PNGs (needs Pillow).
@@ -77,6 +78,13 @@ PortMaster, and the Wi-Fi code
   workshop must only show `D.book_mv` (smooth), never the nodes or the SD.
   Wear is stored as `worn` (share of barrel life used) and added per round by
   `D.wear_shot`; old saves with only `rounds` are converted by `D.wear`.
+- Wind: `W:zone_state(i, t)` is a pure function of time, which the solver
+  (wind during flight) and the Wi-Fi spotter (own copy of the weather) rely
+  on. Gust fronts are entries in `world.fronts`; add them with `W:add_front`
+  using a generator of your own (never `world.rng`), and only in the future
+  (Range Day books them 8 s ahead). `W:session_front(seed)` gives both Wi-Fi
+  devices the same one. Stages ask for one with `front = true`; the timer
+  starts through `R:go_live`.
 - Wi-Fi play (`src/net.lua`): UDP port 47810, discovery by broadcast and a
   four-digit code, ordered reliable events with acks, shared scores and weather
   clock. Modes: score duel, spotter and shooter (`src/spot.lua` is the
@@ -89,7 +97,7 @@ PortMaster, and the Wi-Fi code
 
 ## Ideas not built yet
 
-Mirage and mid-stage wind changes (a "no meter" challenge); sound delay for
+Sound delay for
 distant impacts; more bench work (comparing two builds side by side, bullet
 and primer choices, a temperature test); a parts budget
 (prices exist, nothing is spent); a season with named rivals; PRS-style stages

@@ -2053,6 +2053,289 @@ function scripts.handload()
   print(fails == 0 and "handload checks passed" or (fails .. " checks FAILED"))
 end
 
+function scripts.wind()
+  local D = require("src.data")
+  local W = require("src.world")
+  local S = require("src.shot")
+  local U = require("src.util")
+  local B = require("ob.ballistics")
+  local Range = require("src.range")
+  local Menu = require("src.menu")
+  local Net = require("src.net")
+  local Spot = require("src.spot")
+  local Scope = require("src.scope")
+  local Mirage = require("src.mirage")
+  local fails = 0
+  local function check(cond, msg) if not cond then fails = fails + 1; print("FAIL: " .. msg) else print("ok:   " .. msg) end end
+  app.settings.career_locks = false
+  app.settings.sway = "off"
+  app.settings.slowmo = "off"
+  local MPH = B.MPS_PER_MPH
+
+  -- 1. The front itself.
+  local venue = D.venue_by_id("prairie")
+  local a, b = W.new(venue, 41), W.new(venue, 41)
+  check(#a.fronts == 0 and a.rng.next() == b.rng.next(), "a venue starts with no front booked")
+  local gen = U.rng(900); for _ = 1, 4 do gen.next() end
+  local f = a:add_front(100, gen)
+  check(a.rng.next() == b.rng.next(), "booking a front does not disturb the venue's own weather")
+  local same = true
+  for i = 1, #a.zones do
+    for _, t in ipairs({ 0, 50, 99.9 }) do
+      local s1, f1 = a:zone_state(i, t)
+      local s2, f2 = b:zone_state(i, t)
+      if s1 ~= s2 or f1 ~= f2 then same = false end
+    end
+  end
+  check(same, "before the front arrives the wind is unchanged")
+  local after = 100 + 3 * f.lag + 12
+  local changed = 0
+  for i = 1, #a.zones do
+    local _, _, x1, _, z1 = a:zone_state(i, after)
+    local _, _, x2, _, z2 = b:zone_state(i, after)
+    if math.sqrt((x1 - x2) ^ 2 + (z1 - z2) ^ 2) > 1.2 * MPH then changed = changed + 1 end
+  end
+  check(changed == #a.zones, "afterwards every zone has a different wind")
+  local first, last = a:front_arrival(f, 1), a:front_arrival(f, #a.zones)
+  check((f.dir > 0 and first < last) or (f.dir < 0 and first > last), "it sweeps the zones one after another")
+  -- Smooth enough that nothing jumps.
+  local step_max, ref_max = 0, 0
+  for i = 1, #a.zones do
+    local px, pz, qx, qz
+    for k = 0, 1200 do
+      local t = 98 + k * 0.025
+      local _, _, x, _, z = a:zone_state(i, t)
+      local _, _, u, _, v = b:zone_state(i, t)
+      if px then
+        step_max = math.max(step_max, math.sqrt((x - px) ^ 2 + (z - pz) ^ 2))
+        ref_max = math.max(ref_max, math.sqrt((u - qx) ^ 2 + (v - qz) ^ 2))
+      end
+      px, pz, qx, qz = x, z, u, v
+    end
+  end
+  check(step_max < 0.5, string.format("the change is a ramp, not a jump (at most %.2f m/s in 25 ms)", step_max))
+  -- Many fronts: strong and weak ones, near-first and far-first.
+  local up, down, near, farf = 0, 0, 0, 0
+  for seed = 1, 60 do
+    local w = W.new(venue, 7)
+    local g = U.rng(seed * 991); for _ = 1, 4 do g.next() end
+    local x = w:add_front(10, g)
+    if x.k > 1 then up = up + 1 else down = down + 1 end
+    if x.dir > 0 then near = near + 1 else farf = farf + 1 end
+  end
+  check(up > 20 and down > 5 and near > 15 and farf > 15, string.format("fronts vary (%d building, %d dropping; %d from near, %d from far)", up, down, near, farf))
+  -- A bullet already launched meets the front on the way.
+  local w = W.new(venue, 41)
+  local g2 = U.rng(900); for _ = 1, 4 do g2.next() end
+  local f2 = w:add_front(1, g2)
+  w:update_wind(0)
+  local function slow(r) return 40 end
+  local now, later = w:wind_segments(0), w:wind_segments(0, w.time, slow)
+  local diff = 0
+  for i = 1, #now do diff = diff + math.abs(now[i].cross - later[i].cross) + math.abs(now[i].down - later[i].down) end
+  check(diff > 2, "the solver is given the wind the bullet will meet, front included")
+
+  -- 2. Stages.
+  local function range(mode, extra)
+    local o = { app = app, mode = mode, rifle = D.rifle_by_id("308"), venue = venue, seed = 12 }
+    for k, v in pairs(extra or {}) do o[k] = v end
+    local r = Range.new(o)
+    app.scene = r
+    return r
+  end
+  local m = range("match")
+  check(#m.world.fronts == 0, "no front while reading the brief")
+  press("a")
+  check(m.match.state == "live" and #m.world.fronts == 0, "the first prairie stage has steady weather")
+  m.match.i = 2; m:start_brief()
+  step(30)
+  local t0 = m.world.time
+  press("a")
+  check(#m.world.fronts == 1 and m.world.fronts[1].t - t0 >= 12 and m.world.fronts[1].t - t0 <= 31,
+    string.format("Wind Call gets a front %.0f s into the stage", m.world.fronts[1] and m.world.fronts[1].t - t0 or -1))
+  local marked = 0
+  for _, stages in pairs(D.matches) do for _, st in ipairs(stages) do if st.front then marked = marked + 1 end end end
+  check(marked == #D.venues, "every venue has one match stage with a front")
+  local d1, d2 = range("daily", { seed = 20261203, daily_key = "20261203" }), range("daily", { seed = 20261203, daily_key = "20261203" })
+  press("a"); d1:go_live()
+  local x, y = d1.world.fronts[#d1.world.fronts], d2.world.fronts[#d2.world.fronts]
+  check((d1.match.stages[1].front == d2.match.stages[1].front) and (not x or not y or (x.k == y.k and x.turn == y.turn)),
+    "everyone gets the same daily weather")
+  local yes, no = 0, 0
+  for seed = 1, 30 do
+    local r = range("field", { seed = seed * 37 })
+    if r.match.stages[1].front then yes = yes + 1 else no = no + 1 end
+  end
+  check(yes > 5 and no > 5, string.format("some field stages have a front (%d of 30)", yes))
+
+  -- Free practice: a front now and then, announced by the spotter.
+  local rd = range("range")
+  check(rd.next_front and rd.next_front >= 150 and rd.next_front <= 261, "free practice books its first front minutes ahead")
+  app.settings.spotter = true
+  rd.next_front = rd.world.time + 0.05
+  step(3)
+  check(#rd.world.fronts == 1 and rd.world.fronts[1].t > rd.world.time + 7 and rd.next_front > rd.world.time + 140,
+    "it is booked a few seconds ahead and the next one later")
+  rd.world.time = rd.world.fronts[1].t - 0.02
+  step(2)
+  check(rd.msg and rd.msg:find("wind is changing"), "the spotter warns when it arrives")
+  step(60)
+  capture("120_range_front")
+
+  -- A front arriving during the flight: the cause rows still add up.
+  local fr = range("range", { venue = D.venue_by_id("desert"), rifle = D.rifle_by_id("338lm") })
+  local tg = farthest(fr.world)
+  local g3 = U.rng(5); for _ = 1, 4 do g3.next() end
+  fr.world:add_front(fr.world.time + 0.3, g3)
+  aim_at(fr, tg)
+  local e, drift = dope_for(fr, tg.dist)
+  fr.dial_e, fr.dial_w, fr.bolt = e, drift, 0
+  fr:fire()
+  for _ = 1, 900 do fr:update(DT); if #fr.flights == 0 then break end end
+  local an = fr.debriefs[#fr.debriefs] and fr.debriefs[#fr.debriefs].an
+  check(an ~= nil, "a shot through a front is analysed")
+  if an then
+    local v, h = 0, 0
+    for _, r2 in ipairs(an.rows) do v, h = v + r2.v, h + r2.h end
+    check(math.abs(v - an.up) < 1e-6 and math.abs(h - an.right) < 1e-6, "the cause rows still add up to the miss")
+  end
+
+  -- 3. Mirage.
+  check(Mirage.lean(0) == 0 and Mirage.lean(2) > 0 and Mirage.lean(-2) == -Mirage.lean(2), "mirage stands up in a calm and leans downwind")
+  check(math.abs(Mirage.lean(Mirage.RISE) - math.pi / 4) < 1e-9 and Mirage.lean(3 * MPH) > math.rad(30) and Mirage.lean(12 * MPH) > math.rad(70),
+    string.format("%.0f deg at 3 mph, %.0f at 7, %.0f at 12", math.deg(Mirage.lean(3 * MPH)), math.deg(Mirage.lean(7 * MPH)), math.deg(Mirage.lean(12 * MPH))))
+  local hot, cool = W.new(D.venue_by_id("desert"), 3), W.new(D.venue_by_id("alpine"), 3)
+  check(Mirage.strength(hot, 1) > Mirage.strength(cool, 1) * 3 and Mirage.strength(hot, 9) < Mirage.strength(hot, 1) * 0.5,
+    "it shows more over hot ground and is torn apart by a hard wind")
+
+  local sc = range("range", { venue = D.venue_by_id("desert") })
+  local function set_wind(sc, cross_mph)
+    local c = cross_mph * MPH
+    sc.world.zone_state = function() return math.abs(c), 0, 0, 0, c end
+    sc.world:update_wind(0)
+  end
+  sc.yaw = 0
+  sc.mag = 20
+  set_wind(sc, 0)
+  step(5); Scope.mirage.drawn = -1; love.draw()
+  check(Scope.mirage.drawn > 15 and math.abs(Scope.mirage.lean_now) < 1e-9, "the scope shows mirage at high power (" .. Scope.mirage.drawn .. " streaks)")
+  capture("121_mirage_calm")
+  set_wind(sc, 4)
+  step(2); love.draw()
+  check(Scope.mirage.lean_now > math.rad(35), "a wind from the left leans it to the right")
+  capture("122_mirage_4mph")
+  set_wind(sc, -12)
+  step(2); love.draw()
+  check(Scope.mirage.lean_now < -math.rad(70), "a strong wind from the right lays it nearly flat to the left")
+  local ox = Scope.mirage.ox
+  step(1); love.draw()
+  local moved = (ox - Scope.mirage.ox) % 100000
+  check(moved > 1 and moved < 2000, "and it flows downwind")
+  capture("123_mirage_flat")
+  sc.mag = 6
+  Scope.mirage.drawn = -1; love.draw()
+  check(Scope.mirage.drawn == -1, "nothing at low power")
+  -- The mirage is read at the distance in focus.
+  sc.mag = 20
+  sc.world.zone_state = function(_, i) local c = (i == 1) and 2 or -2; return 2, 0, 0, 0, c end
+  sc.world:update_wind(0)
+  sc.lase = { d = 60, angle = 0 }; love.draw()
+  local near_lean = Scope.mirage.lean_now
+  sc.lase = { d = sc.world.far, angle = 0 }; love.draw()
+  check(near_lean > 0 and Scope.mirage.lean_now < 0, "focusing farther reads the wind farther out")
+
+  -- 4. Spotter and shooter over Wi-Fi.
+  local function linked(seed, mode)
+    local h = Net.hub()
+    local p = Net.new(h:endpoint("a"), "host", "0001", "Host", { seed = seed, rifle = "308", venue = "prairie", mode = mode, swap = false })
+    local q = Net.new(h:endpoint("b"), "join", "0001", "Guest")
+    for _ = 1, 10 do p:update(0.1); q:update(0.1) end
+    p:start()
+    for _ = 1, 10 do p:update(0.1); q:update(0.1) end
+    return p, q
+  end
+  local function pair(seed, mode)
+    local p, q = linked(seed, mode)
+    local shooter = range("versus", { seed = p.cfg.seed, versus = p })
+    local spotter = Spot.new(app, q, venue, D.rifle_by_id("308"))
+    return shooter, spotter
+  end
+  local with, without, agree = 0, 0, true
+  for seed = 1, 24 do
+    local shooter, spotter = pair(seed * 101, "spotter")
+    local p, q = shooter.world.fronts[1], spotter.world.fronts[1]
+    if p then with = with + 1 else without = without + 1 end
+    if (p == nil) ~= (q == nil) or (p and (p.t ~= q.t or p.k ~= q.k or p.turn ~= q.turn or p.dir ~= q.dir)) then agree = false end
+  end
+  check(agree, "both devices are told the same fronts")
+  check(with > 4 and without > 4, string.format("about half the Wi-Fi rounds have one (%d of 24)", with))
+  local shooter, spotter = pair(321, "spotter")
+  app.scene = shooter
+  shooter:go_live()
+  shooter.mag = 20
+  Scope.mirage.drawn = -1; love.draw()
+  check(Scope.mirage.drawn == -1, "the shooter of a spotter team sees no mirage")
+  capture("124_spotter_shooter_no_mirage")
+  for _ = 1, 40 do shooter:update(DT); spotter:update(DT) end
+  app.scene = spotter
+  spotter.mirage.drawn = -1
+  step(3); love.draw()
+  check(spotter.tgt and spotter.mirage.drawn > 10, "the spotter sees it (" .. spotter.mirage.drawn .. " streaks)")
+  local tg2 = spotter.world.targets[spotter.tgt.n]
+  local cross = Mirage.crosswind(spotter.world, tg2.bearing, spotter.tgt.dist)
+  check(math.abs(spotter.mirage.lean_now - Mirage.lean(cross)) < 1e-9, "leaning with the crosswind at the called target")
+  capture("125_spotter_mirage")
+  local sa = range("versus", { seed = 321, versus = (linked(321, "score")) })
+  sa:go_live(); sa.mag = 20; Scope.mirage.drawn = -1; love.draw()
+  check(Scope.mirage.drawn >= 0, "other Wi-Fi modes keep the mirage")
+
+  -- 5. The No Meter challenge.
+  local ch = D.challenge_by_id("nometer")
+  check(ch and ch.no_meter and ch.front, "there is a No Meter challenge")
+  app.career.badges = {}
+  local cm = Menu.new(app, "challenges")
+  app.scene = cm
+  for i, c in ipairs(D.challenges) do if c.id == "nometer" then cm.sel = i end end
+  step(2)
+  capture("126_nometer_menu")
+  press("a")
+  local nm = app.scene
+  check(nm.challenge == ch and nm.no_meter, "it starts from the challenge list")
+  step(2); capture("127_nometer_brief")
+  press("a")
+  check(nm.match.state == "live" and #nm.world.fronts == 1, "its front is on the way once the timer starts")
+  press("x")
+  check(nm.overlay ~= "kestrel" and nm.msg:find("No weather meter"), "X gives no weather meter")
+  step(2); capture("128_nometer_x")
+  app.settings.help = "calc"
+  press("y")
+  check(nm.overlay == "calc" and nm.calc.speed == 0, "the calculator works but knows nothing of the wind")
+  press("y")
+  nm.match.stage_hits = 3
+  nm:end_stage("complete"); nm.match.state = "summary"; nm:finish_match()
+  check(nm.match.goal_ok and app.career.badges.ch_nometer, "three hits earn its badge")
+  step(2); capture("129_nometer_summary")
+  local other = range("challenge", { challenge = D.challenge_by_id("gongs"), venue = venue })
+  press("a"); press("x")
+  check(other.overlay == "kestrel", "other challenges keep the meter")
+  -- The spotter never gives the wind away on a No Meter stage.
+  app.settings.spotter, app.settings.spotter_style = true, "chatty"
+  local quiet = range("challenge", { challenge = ch })
+  quiet:go_live()
+  quiet.match.state = "done"
+  quiet.match.state = "live"
+  local t3 = quiet:called_target()
+  aim_at(quiet, t3, 0.004)
+  quiet.bolt = 0
+  quiet:fire()
+  quiet.match.state = "done"
+  for _ = 1, 600 do quiet:update(DT); if #quiet.flights == 0 then break end end
+  check(quiet.msg and not quiet.msg:lower():find("wind"), "no wind talk from the spotter: " .. tostring(quiet.msg))
+  app.settings.spotter_style = "standard"
+
+  print(fails == 0 and "wind checks passed" or (fails .. " checks FAILED"))
+end
+
 local S = scripts[SCRIPT]
 assert(S, "no script " .. SCRIPT)
 S()

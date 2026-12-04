@@ -94,6 +94,7 @@ function W.new(venue, seed)
     }
   end
   self.base_speed, self.base_from = base_speed, base_from
+  self.fronts = {}  -- gust fronts, in time order (see add_front)
   self:terrain_wind()
   self.hist = {}
   self.hist_t = 0
@@ -257,6 +258,41 @@ function W:terrain_wind()
   end
 end
 
+-- A gust front arriving at time t: a surge, and then the wind has changed
+-- for good (stronger or weaker, and from another quarter). It sweeps the
+-- zones one after another, from the far end or from the firing line. The
+-- generator is the caller's own, so scheduling never disturbs the venue's.
+function W:add_front(t, rng)
+  local stronger = rng.next() < 0.7
+  local f = {
+    t = t,
+    dir = (rng.next() < 0.5) and 1 or -1,      -- 1: reaches the shooter first
+    lag = rng.range(3, 5.5),                   -- seconds from zone to zone
+    ramp = 3.5,
+    k = stronger and rng.range(1.35, 1.8) or rng.range(0.4, 0.65),
+    add = (stronger and rng.range(1.5, 3.5) or 0) * B.MPS_PER_MPH,
+    turn = rng.range(0.6, 1.4) * ((rng.next() < 0.5) and -1 or 1),
+    surge = rng.range(0.2, 0.45),
+  }
+  self.fronts[#self.fronts + 1] = f
+  if self.zones[1].speed then self:update_wind(0) end
+  return f
+end
+
+-- Weather shared over Wi-Fi: half the sessions have a front, at a time that
+-- follows from the session seed, so both devices see the same one.
+function W:session_front(seed)
+  local r = U.rng((seed or 0) * 7 + 1234)
+  for _ = 1, 4 do r.next() end
+  if r.next() < 0.5 then return self:add_front(r.range(30, 80), r) end
+end
+
+-- When front f reaches zone i.
+function W:front_arrival(f, i)
+  local order = (f.dir > 0) and (i - 1) or (#self.zones - i)
+  return f.t + order * f.lag
+end
+
 -- The wind of zone i at time t (seconds since the session started): the
 -- overall wind wanders slowly; each zone follows with its own offset, gusts
 -- and terrain effect. Returns speed, from, and the wind vector (world
@@ -269,6 +305,18 @@ function W:zone_state(i, t)
   local gust = v.gust * U.fbm(t / 7 + zn.phase, 20 + i)
   local speed = math.max(0, drift_speed * zn.speed_k * zn.terrain_k * (1 + gust))
   local from = drift_from + zn.from_off + 0.25 * v.gust * zn.turb * U.fbm(t / 11 + zn.phase, 40 + i)
+  local fronts = self.fronts
+  for k = 1, #fronts do
+    local f = fronts[k]
+    local x = (t - self:front_arrival(f, i)) / f.ramp
+    if x > 0 then
+      local p = math.min(1, x)
+      p = p * p * (3 - 2 * p)
+      speed = speed * (1 + p * (f.k - 1)) + p * f.add * zn.terrain_k
+      speed = speed * (1 + f.surge * x * math.exp(1 - x))
+      from = from + p * f.turn
+    end
+  end
   local dir = from + math.pi
   local wx, wz = speed * math.cos(dir), speed * math.sin(dir)
   local wy = U.clamp((zn.gx * wx + zn.gz * wz) * 0.8, -1.2, 1.2)

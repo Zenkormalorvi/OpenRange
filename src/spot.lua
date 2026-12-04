@@ -12,6 +12,7 @@ local I = require("src.input")
 local A = require("src.audio")
 local Fonts = require("src.fonts")
 local Spotter = require("src.spotter")
+local Mirage = require("src.mirage")
 
 local G = love.graphics
 
@@ -25,6 +26,8 @@ function Spot.new(app, sess, venue, rifle)
   self.app, self.sess = app, sess
   self.venue, self.rifle = venue, rifle
   self.world = W.new(venue, sess.cfg.seed)
+  self.world:session_front(sess.cfg.seed)
+  self.mirage = Mirage.new()
   self.rng = U.rng(sess.cfg.seed + 5)
   self.tgt = nil               -- { n, dist, w, h, kind }
   self.shots = {}              -- newest last: { n, hit, up, right, tn, dist }
@@ -208,6 +211,14 @@ function Spot:draw_grid(x, y, w, h)
     G.setColor(0.4, 0.45, 0.5, m == 0 and 0.9 or 0.35)
     G.rectangle("fill", x + 4, cy - m * PX_PER_MIL, w - 8, 1)
   end
+  -- The spotting scope's mirage, focused on the called target.
+  if self.tgt then
+    local tg = self.world.targets[self.tgt.n]
+    local cross = Mirage.crosswind(self.world, tg and tg.bearing or 0, self.tgt.dist)
+    local strength = math.max(0.6, Mirage.strength(self.world, cross))
+    self.mirage:draw(self.time, cross, strength, cx, cy, w / 2 - 3, h / 2 - 3, nil, 24, 80)
+    G.setFont(Fonts.tiny)
+  end
   if self.tgt then
     local t = self.tgt
     local pw, ph = t.w / t.dist * 1000 * PX_PER_MIL, t.h / t.dist * 1000 * PX_PER_MIL
@@ -257,7 +268,7 @@ function Spot:draw()
   self:draw_grid(28, 50, 380, 360)
   G.setFont(Fonts.small)
   G.setColor(0.6, 0.66, 0.7)
-  G.print("One line = 1 mil. Dots are where rounds landed on the target.", 28, 414)
+  G.print("1 line = 1 mil. Dots: your shooter's rounds. Mirage: upright is calm, flat is windy.", 28, 414)
 
   panel(420, 50, 192, 360)
   local x = 434

@@ -49,6 +49,12 @@ function R.new(opts)
     self.world.targets = { pick }
   end
   self.rng = U.rng((opts.seed or os.time()) + 99)
+  -- Gust fronts have their own generator, so a stage's front is the same for
+  -- everyone who gets the same seed.
+  self.front_rng = U.rng((opts.seed or os.time()) * 13 + 501)
+  for _ = 1, 4 do self.front_rng.next() end
+  if opts.versus then self.world:session_front(opts.seed or os.time())
+  elseif self.mode == "range" then self.next_front = self.front_rng.range(150, 260) end
   self.cant_rng = U.rng((opts.seed or os.time()) + 7)
 
   local first = self.world.targets[1]
@@ -110,7 +116,8 @@ function R.new(opts)
     if self.mode == "challenge" then
       local ch = opts.challenge
       self.challenge = ch
-      st = { name = ch.name, pos = ch.pos, time = ch.time, seq = ch.seq, info = ch.info }
+      self.no_meter = ch.no_meter
+      st = { name = ch.name, pos = ch.pos, time = ch.time, seq = ch.seq, info = ch.info, front = ch.front, heat = ch.heat }
     elseif self.mode == "versus" then
       self.versus = opts.versus
       self.vmode = self.versus.cfg.mode or "score"
@@ -125,7 +132,7 @@ function R.new(opts)
         self.cover_t, self.cover_cd, self.hit_flash, self.taken = 0, 0, 0, 0
       elseif self.vmode == "spotter" then
         st = { name = "Spotter team", pos = pos, time = 240, seq = self:pick_targets(6, true),
-          info = "Your spotter sees where each round lands and reads the wind. Wait for the call. The DOPE card is yours." }
+          info = "Only your spotter can see the mirage. He reads the wind and your misses: wait for the call." }
       else
         st = { name = "Versus", pos = pos, time = 180, seq = self:pick_targets(6, true),
           info = "Same range, rifle and weather for both of you. Six rounds. Highest score wins." }
@@ -135,12 +142,13 @@ function R.new(opts)
       local n = tonumber(opts.daily_key) or 0
       st = { name = "Daily " .. tostring(opts.daily_key):gsub("^(%d%d%d%d)(%d%d)(%d%d)$", "%1-%2-%3"),
         pos = D.positions[(math.floor(n / 3) % 3) + 1].id, time = 240, seq = self:pick_targets(6, true),
-        info = "Same venue, rifle and weather for everyone today. Six rounds." }
+        info = "Same venue, rifle and weather for everyone today. Six rounds.",
+        front = self.front_rng.next() < 0.5 }
     else
       self.field = true
       self.lase_left = 3
       st = { name = "Field Stage", pos = D.positions[2 + math.floor(self.rng.next() * 2) % 2].id, time = 180,
-        seq = self:pick_targets(5, false),
+        seq = self:pick_targets(5, false), front = self.front_rng.next() < 0.5,
         info = "Ranges unknown. The DOPE card is yours, the calculator is not, and the rangefinder has three lases. Mil-range off the target sizes (Select)." }
     end
     self.match = {
@@ -175,6 +183,16 @@ function R:start_brief()
   m.stage_a, m.stage_gongs, m.first_hit = 0, 0, false
   m.pending = 0
   for _, tg in ipairs(self.world.targets) do tg.marks = {} end
+end
+
+-- The timer starts. A stage with a gust front gets it 12 to 30 s in.
+function R:go_live()
+  local m = self.match
+  m.state = "live"
+  if m.stages[m.i].front then
+    self.world:add_front(self.world.time + self.front_rng.range(12, 30), self.front_rng)
+  end
+  A.play("beep", 0.8)
 end
 
 -- n targets in firing order, reachable with this rifle: no tiny plates, a
@@ -477,7 +495,7 @@ function R:resolve(fl)
   else
     ctx.result = "none"
   end
-  if an and not (self.match and self.match.state == "live") and not self.drill then
+  if an and not (self.match and self.match.state == "live") and not self.drill and not self.no_meter then
     ctx.wind = Spotter.wind_read(self.spotter_level, an.eff_wind, db.gusty, self.rng, U.speed_value, U.speed_unit())
     -- The biggest cause, other than the dialled solution, for the coach.
     local best, bv = nil, 0.15
@@ -749,6 +767,16 @@ function R:update(dt)
   w:update(dt)
   self.heat = self.heat * math.exp(-dt / 90)
   if math.floor(w.time / 20) ~= math.floor((w.time - dt) / 20) then S.set_temp(self.rifle, w.temp) end
+  -- Free practice: now and then a front comes through. It is booked a few
+  -- seconds ahead, so rounds already in the air are not touched.
+  if self.next_front and w.time >= self.next_front then
+    self.front_due = w:add_front(w.time + 8, self.front_rng)
+    self.next_front = w.time + self.front_rng.range(150, 300)
+  end
+  if self.front_due and w.time >= self.front_due.t then
+    self.front_due = nil
+    if self.settings.spotter then self:message("Spotter: the wind is changing. Watch the flags and mirage.", 5) end
+  end
   A.update(dt)
   if self.msg_t > 0 then self.msg_t = self.msg_t - dt end
   do -- wind noise follows the wind at the shooter, gusts included
@@ -762,7 +790,7 @@ function R:update(dt)
   end
   if m then
     if m.state == "brief" then
-      if I.pressed("a") then m.state = "live"; A.play("beep", 0.8); I.consume("a") end
+      if I.pressed("a") then self:go_live(); I.consume("a") end
       if I.pressed("b") then self:leave(); return end
     elseif m.state == "live" then
       m.time_left = m.time_left - dt
@@ -837,7 +865,9 @@ function R:update(dt)
     if self.overlay == name then self.overlay = nil else self.overlay = name end
   end
   if I.pressed("x") then
-    if self.vmode == "duel" then
+    if self.no_meter then
+      self:message("No weather meter on this stage.", 2)
+    elseif self.vmode == "duel" then
       if live and not self:take_cover() then self:message("Cover not ready.", 1.5) end
     elseif self.vmode == "spotter" then
       self:message("Your spotter has the wind.", 2)
@@ -1924,6 +1954,9 @@ function R:draw()
     yaw = yaw, pitch = pitch, mag = mag, time = self.time, reticle = self.preset.reticle,
     flights = self.flights, dust = self.dust, settings = self.settings,
     focus = self.lase and self.lase.d or (called and called.dist), called = called,
+    -- In a spotter team only the spotter's glass shows the mirage.
+    no_mirage = self.vmode == "spotter" and self.vrole == "shooter",
+    heat = self.match and self.match.stages[self.match.i].heat,
     popups = self.popups, slowing = self.slowing, no_reticle = no_reticle,
   })
   self:draw_hud()
