@@ -2,6 +2,21 @@
 
 The version number lives in `src/version.lua`.
 
+## 0.17.0
+- Rifle codes. SELECT on a rifle in the workshop shows it as a short code
+  (about 8 characters for a fresh build, 13 for a tuned one); **Enter a code**
+  builds it on another handheld, typed on a grid with the D-pad. Typing
+  mistakes are caught.
+- Test: `share`.
+- Choices made while building this:
+  - Only handloaded rifles have codes. A rifle that still carries a typed-in
+    load from an old save says what to do.
+  - A code carries the build, not its history: no bench results, no wear.
+  - Careers still count. A rifle from a code opens in the builder, and saving
+    it needs its parts unlocked and paid for, like any other.
+  - The code is shown and typed; it is not sent over Wi-Fi.
+  - A draft code is kept while the game is running, not saved.
+
 ## 0.16.0
 - Season: a new entry on the title screen. Six events against five rivals
   (Maren Voss, Dutch Calloway, Nell Hartigan, Tomas Reyes and Ike Sandoval),

@@ -812,7 +812,7 @@ function scripts.workshop()
     app.custom[#app.custom + 1] = nr
   end
   app:set_scene(require("src.menu").new(app, "workshop"))
-  check(app.scene:count() == 7, "no new-rifle row at six rifles (six rifles + Build goals)")
+  check(app.scene:count() == 8, "no new-rifle row at six rifles (six rifles, Build goals, Enter a code)")
   check(app.custom[6].id == "custom7", "ids are never reused (" .. app.custom[6].id .. ")")
   print(fails == 0 and "workshop checks passed" or (fails .. " checks FAILED"))
 end
@@ -3729,6 +3729,225 @@ function scripts.season()
   check(wins[1] > wins[5] * 1.5, "the veteran is well ahead of the first-season rival")
 
   print(fails == 0 and "season checks passed" or (fails .. " checks FAILED"))
+end
+
+-- Rifle codes: round trips, length, typing mistakes, the two screens, and
+-- what a career has to pay for a rifle from a code.
+function scripts.share()
+  local D = require("src.data")
+  local U = require("src.util")
+  local Load = require("src.handload")
+  local Share = require("src.share")
+  local Builder = require("src.builder")
+  local Shop = require("src.shop")
+  local Menu = require("src.menu")
+  local fails = 0
+  local function check(cond, msg) if not cond then fails = fails + 1; print("FAIL: " .. msg) else print("ok:   " .. msg) end end
+  app.settings.career_locks = false
+  app.custom = {}
+
+  local function same(a, b)
+    for _, k in ipairs({ "mass", "dia", "bc", "twist", "twist_dir", "sight", "zero", "length", "mv", "mv_sd", "precision", "load_k",
+      "recoil", "weight", "mv_temp" }) do
+      local tol = (k == "zero") and 0.0051 or ((k == "length") and 0.00051 or 1e-6)
+      if k == "mv" or k == "recoil" then tol = 1e-6 end
+      if math.abs((a[k] or 0) - (b[k] or 0)) > tol then return false, k .. " " .. tostring(a[k]) .. " / " .. tostring(b[k]) end
+    end
+    if a.drag ~= b.drag then return false, "drag" end
+    if (a.reticle or "tree") ~= b.reticle then return false, "reticle" end
+    for _, kind in ipairs(D.part_kinds) do if a.parts[kind] ~= b.parts[kind] then return false, kind end end
+    if a.hand.case ~= b.hand.case then return false, "case" end
+    if not Load.case(a.hand.case).rimfire and (a.hand.charge ~= b.hand.charge or math.abs(a.hand.seat - b.hand.seat) > 1e-9) then return false, "load" end
+    local na, nb = Load.nodes(a), Load.nodes(b)
+    if na[1] ~= nb[1] or na[2] ~= nb[2] or na.seat ~= nb.seat then return false, "nodes" end
+    return true
+  end
+
+  -- 1. Every preset as a fresh build: short, and the same rifle back.
+  local longest = 0
+  for _, base in ipairs(D.rifles) do
+    local r = Builder.new_rifle(base)
+    local code = Share.encode(r)
+    local back = code and Share.decode(code)
+    local ok, why = false, "no code"
+    if back then ok, why = same(r, back) end
+    longest = math.max(longest, code and #code or 99)
+    check(ok, base.name .. " goes round: " .. tostring(code) .. (ok and "" or ("  " .. tostring(why))))
+  end
+  check(longest <= 14, "a fresh build is a short code (" .. longest .. " characters at most)")
+
+  -- 2. A tuned competition rifle.
+  local r = Builder.new_rifle(D.rifle_by_id("65cm"))
+  r.parts = { barrel = "hv26", action = "cus", stock = "chas", trigger = "mat", muzzle = "brake", optic = "cmp432" }
+  r.hand.charge, r.hand.seat = 3, 0.045
+  D.finish_custom(r)
+  local code = Share.encode(r)
+  local ok = code and same(r, Share.decode(code))
+  check(ok and #code <= 18, "a tuned rifle too: " .. Share.pretty(code) .. " (" .. #code .. ")")
+  local golden = code
+  check(golden == Share.encode(Share.decode(golden)), "a code read back gives the same code")
+
+  -- 3. Hundreds of builds made with the workshop's own fields.
+  local rng = U.rng(2024)
+  local good, n, most, bad = 0, 0, 0, nil
+  for i = 1, 600 do
+    local q = Builder.new_rifle(D.rifles[1 + i % #D.rifles])
+    local st = { base = 1 }
+    U.settings.units = (i % 3 == 0) and "m_mil" or "yd_mil"
+    for _ = 1, 1 + math.floor(rng.next() * 30) do
+      local f = Builder.fields[1 + math.floor(rng.next() * Builder.N) % Builder.N]
+      f.adjust(q, st, rng.next() < 0.5 and 1 or -1, rng.next() < 0.3)
+      D.finish_custom(q)
+    end
+    if q.hand then
+      n = n + 1
+      local c, why = Share.encode(q)
+      local back = c and Share.decode(c)
+      local same_ok, field = false, why
+      if back then same_ok, field = same(q, back) end
+      if same_ok then good = good + 1; most = math.max(most, #c) else bad = bad or field end
+    end
+  end
+  U.settings.units = "yd_mil"
+  check(n > 500 and good == n, string.format("%d of %d random builds survive the trip %s", good, n, bad or ""))
+  check(most <= Share.MAX, "none longer than the entry screen holds (" .. most .. ")")
+
+  -- 4. Typing mistakes are caught.
+  local codes = { golden, Share.encode(Builder.new_rifle(D.rifle_by_id("308"))), Share.encode(Builder.new_rifle(D.rifle_by_id("50bmg"))) }
+  local slips, caught = 0, 0
+  for _, c in ipairs(codes) do
+    for i = 1, #c do
+      for k = 1, #Share.ALPHA do
+        local ch = Share.ALPHA:sub(k, k)
+        if ch ~= c:sub(i, i) then
+          slips = slips + 1
+          if not Share.decode(c:sub(1, i - 1) .. ch .. c:sub(i + 1)) then caught = caught + 1 end
+        end
+      end
+      if i < #c and c:sub(i, i) ~= c:sub(i + 1, i + 1) then
+        slips = slips + 1
+        if not Share.decode(c:sub(1, i - 1) .. c:sub(i + 1, i + 1) .. c:sub(i, i) .. c:sub(i + 2)) then caught = caught + 1 end
+      end
+    end
+  end
+  check(caught == slips, string.format("every wrong character and every swap is caught (%d of %d)", caught, slips))
+  local junk = 0
+  for _ = 1, 4000 do
+    local t = {}
+    for i = 1, 3 + math.floor(rng.next() * 20) do local k = 1 + math.floor(rng.next() * 32) % 32; t[i] = Share.ALPHA:sub(k, k) end
+    local okk, res = pcall(Share.decode, table.concat(t))
+    if not okk then junk = junk + 1000 elseif res then junk = junk + 1 end
+  end
+  check(junk <= 12, "random characters hardly ever make a rifle, and never an error (" .. junk .. " of 4000)")
+  check(Share.decode("") == nil and Share.decode(nil) == nil and Share.decode("U!!") == nil and Share.decode(string.rep("0", 60)) == nil,
+    "nothing, nonsense and endless codes are refused")
+  local sloppy = Share.pretty(golden):lower():gsub("0", "o"):gsub("1", "l")
+  check(Share.decode(sloppy) ~= nil, "small letters, spaces, o for 0 and l for 1 are understood")
+  local old = D.new_custom(D.rifle_by_id("308")); old.hand = nil; D.finish_custom(old)
+  local c0, why0 = Share.encode(old)
+  check(c0 == nil and why0:find("handload"), "a rifle with a saved load cannot be a code, and says why")
+
+  -- 5. Codes written down today must mean the same rifle in later versions.
+  -- If this fails, a list a code points into has been reordered.
+  local f = Share.decode("850B NANC DT8C 3")
+  check(f ~= nil and f.mass == 140 and f.dia == 0.264 and f.bc == 0.326 and f.drag == "G7" and f.twist == 8 and f.sight == 1.75
+    and f.zero == 100 and f.length == 1.4 and f.reticle == "tree" and f.hand.case == "65cm" and f.hand.charge == 3
+    and math.abs(f.hand.seat - 0.045) < 1e-9 and f.parts.barrel == "hv26" and f.parts.action == "cus" and f.parts.stock == "chas"
+    and f.parts.trigger == "mat" and f.parts.muzzle == "brake" and f.parts.optic == "cmp432", "a code from 0.17.0 still builds the same 6.5")
+  local g = Share.decode("A505008V")
+  check(g ~= nil and g.hand.case == "308" and g.mass == 175 and g.parts.barrel == "m24", "and the same .308")
+
+  -- 6. The screens: show a code, type it on the other handheld, keep it.
+  r.id, r.name = app:next_custom_id(), "My comp gun"
+  app.custom = { r }
+  app.code_draft = nil
+  app.scene = Menu.new(app, "workshop"); app.scene.sel = 1; step(2)
+  capture("202_workshop_codes")
+  press("back")
+  check(app.scene.screen == "share", "SELECT on a rifle shows its code")
+  capture("203_share")
+  check(app.scene.code == golden, "the right one")
+  press("b")
+  check(app.scene.screen == "workshop" and app.scene.sel == 1, "B returns to the rifle")
+  app.custom = {}
+  app.scene = Menu.new(app, "workshop"); app.scene.sel = app.scene:count(); step(2)
+  capture("204_workshop_enter")
+  press("a")
+  check(app.scene.screen == "entry", "Enter a code is in the workshop")
+  local key = 0
+  local function type_char(ch)
+    local want = Share.ALPHA:find(ch, 1, true) - 1
+    local dr = (math.floor(want / 8) - math.floor(key / 8)) % 4
+    local dc = (want % 8 - key % 8) % 8
+    for _ = 1, dr do press("dpdown", 1) end
+    for _ = 1, dc do press("dpright", 1) end
+    key = want
+    press("a", 1)
+  end
+  capture("205_entry_empty")
+  for i = 1, 5 do type_char(golden:sub(i, i)) end
+  press("start")
+  check(app.scene.screen == "entry" and app.scene.msg ~= nil, "half a code builds nothing")
+  capture("206_entry_half")
+  type_char("Z"); press("x")
+  check(app.code_draft == golden:sub(1, 5), "X takes the last character back")
+  press("b"); press("a")
+  key = 0
+  check(app.scene.screen == "entry" and app.code_draft == golden:sub(1, 5), "what you typed is kept if you step out")
+  for i = 6, #golden do type_char(golden:sub(i, i)) end
+  check(app.code_draft == golden and app.scene:entry_read() ~= nil, "the whole code typed on the pad")
+  capture("207_entry_done")
+  press("start")
+  check(app.scene.screen == "builder" and same(r, app.scene.edit), "START opens it in the builder")
+  capture("208_entry_builder")
+  app.scene.sel = Builder.N + 1; press("a")
+  check(#app.custom == 1 and same(r, app.custom[1]) and app.custom[1].id ~= nil, "and saving keeps it")
+  app:save(); app.custom = {}; app:load_save()
+  app.settings.career_locks = false
+  check(#app.custom == 1 and same(r, app.custom[1]) and Share.encode(app.custom[1]) == golden, "it survives save and load, code and all")
+  press("y")
+  app.code_draft = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+  app.scene = Menu.new(app, "entry"); step(2)
+  press("a")
+  check(#app.code_draft == Share.MAX, "the code cannot grow past the screen")
+  capture("209_entry_long")
+  press("y")
+  check(app.code_draft == "", "Y clears")
+
+  -- 7. A full workshop.
+  for i = 2, 6 do local c = Builder.new_rifle(D.rifles[1]); c.id = app:next_custom_id(); c.name = "T" .. i; app.custom[i] = c end
+  app.code_draft = golden
+  app.scene = Menu.new(app, "entry"); step(2)
+  press("start")
+  check(app.scene.screen == "entry" and app.scene.msg and app.scene.msg:find("full") and #app.custom == 6, "a full workshop says so")
+
+  -- 8. Careers pay for what a code asks for.
+  app.custom = {}
+  app.settings.career_locks = true
+  app.career = { points = 5, records = {}, badges = { gunsmith = true }, counts = {}, daily = {}, shop = { cash = 100000, owned = {} } }
+  app.code_draft = golden
+  app.scene = Menu.new(app, "entry"); step(2)
+  check(app.scene:entry_read().bad and app.scene.read.note:find("career points"), "locked parts are flagged while you type")
+  capture("210_entry_locked")
+  press("start")
+  app.scene.sel = Builder.N + 1; press("a"); step(1)
+  check(#app.custom == 0 and app.scene.screen == "builder" and app.scene.st.msg:find("unlocked"), "and cannot be saved")
+  check(Shop.cash(app) == 100000, "nothing is charged")
+  capture("211_builder_locked")
+  app.career.points, app.career.shop.cash = 100, 50
+  app.code_draft = golden
+  app.scene = Menu.new(app, "entry"); step(2)
+  check(app.scene:entry_read().bad and app.scene.read.note:find("New parts"), "the price is shown")
+  press("start")
+  app.scene.sel = Builder.N + 1; press("a"); step(1)
+  check(#app.custom == 0 and app.scene.st.msg:find("Not enough money"), "unlocked but too dear")
+  app.career.shop.cash = 20000
+  app.scene.sel = Builder.N + 1; press("a"); step(1)
+  check(#app.custom == 1 and Shop.cash(app) < 20000 and Shop.owns(app, "optic", "cmp432"), "with the money it is bought and kept")
+  app.settings.career_locks = false
+  app.custom = {}
+
+  print(fails == 0 and "share checks passed" or (fails .. " checks FAILED"))
 end
 
 -- Wi-Fi version check: matching versions link, others are refused with a

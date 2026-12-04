@@ -18,6 +18,7 @@ local Shop = require("src.shop")
 local Prs = require("src.prs")
 local Bench = require("src.bench")
 local Season = require("src.season")
+local Share = require("src.share")
 
 local G = love.graphics
 local atan2 = math.atan2 or math.atan
@@ -92,7 +93,7 @@ function M:count()
   if self.screen == "title" then return #TITLE_ITEMS
   elseif self.screen == "versus" then return 1
   elseif self.screen == "rifle" then return #self.app:all_rifles()
-  elseif self.screen == "workshop" then return #self.app.custom + (#self.app.custom < M.MAX_CUSTOM and 1 or 0) + 1
+  elseif self.screen == "workshop" then return #self.app.custom + (#self.app.custom < M.MAX_CUSTOM and 1 or 0) + 2
   elseif self.screen == "goals" then return #D.build_goals
   elseif self.screen == "challenges" then return #D.challenges + 1
   elseif self.screen == "records" then return #self:badge_list()
@@ -208,6 +209,13 @@ function M:save_rifle()
   local app = self.app
   local r = self.edit
   D.finish_custom(r)
+  -- A rifle from a code may ask for parts that are not on sale yet.
+  local locked = self:locked_part(r)
+  if locked then
+    self.st.msg = string.format("%s is not yet unlocked: it needs %d career points.", locked.name, locked.unlock)
+    A.play("beep", 0.2)
+    return
+  end
   -- A build goal is judged first: it can be met even if the rifle is too
   -- dear to keep.
   local won, goal_met = {}, false
@@ -372,6 +380,14 @@ function M:update(dt)
     end
   elseif self.screen == "season" then
     self:update_season()
+  elseif self.screen == "share" then
+    if I.pressed("a") or I.pressed("b") or I.pressed("select") then
+      local sc = M.new(self.app, "workshop")
+      sc.sel = self.opts.index
+      self.app:set_scene(sc)
+    end
+  elseif self.screen == "entry" then
+    self:update_entry()
   elseif self.screen == "rifle" and self.opts.mode == "season" then
     if I.pressed("a") then
       local r = self.app:all_rifles()[self.sel]
@@ -425,11 +441,15 @@ function M:update(dt)
         self:open_builder(r, self.sel)
       elseif self.sel == goals_i then
         self.app:set_scene(M.new(self.app, "goals"))
+      elseif self.sel == goals_i + 1 then
+        self.app:set_scene(M.new(self.app, "entry"))
       elseif has_new then
         self:open_builder(Shop.fit(self.app, Builder.new_rifle(self.app:rifle_by_id(s.rifle))), nil)
       end
     elseif I.pressed("start") and custom[self.sel] then
       self:bench_saved(self.sel)
+    elseif I.pressed("select") and custom[self.sel] then
+      self.app:set_scene(M.new(self.app, "share", { index = self.sel }))
     elseif I.pressed("y") and custom[self.sel] then
       D.rebarrel(custom[self.sel])
       self.app:save()
@@ -570,6 +590,189 @@ end
 local function lock_note(app, item)
   return string.format("Unlocks at %d career points (you have %d). Win matches and finish Wind Drills to earn them.",
     item.unlock or 0, app:points())
+end
+
+---------------------------------------------------------------------------
+-- Rifle codes (see src/share.lua)
+---------------------------------------------------------------------------
+
+-- The first part on rifle r that the builder would not let you pick.
+function M:locked_part(r)
+  if not (self.st and self.st.locked and r.parts) then return nil end
+  for _, kind in ipairs(D.part_kinds) do
+    local p = D.part(kind, r.parts[kind])
+    if self.st.locked(p, kind) then return p end
+  end
+end
+
+local ENTRY_COLS = 8
+
+-- Reads the code typed so far (only when it has changed).
+function M:entry_read()
+  local app = self.app
+  local text = app.code_draft or ""
+  if self.read_for == text then return self.read end
+  self.read_for = text
+  local r = Share.decode(text)
+  if not r then self.read = nil; return nil end
+  local out = { rifle = r, name = Builder.auto_name(r), lines = {} }
+  local P = r.parts
+  out.lines[1] = D.part("barrel", P.barrel).name .. ", " .. D.part("action", P.action).name
+  out.lines[2] = D.part("stock", P.stock).name .. ", " .. D.part("trigger", P.trigger).name
+  out.lines[3] = D.part("optic", P.optic).name .. ", " .. D.part("muzzle", P.muzzle).name:lower()
+  if app.settings.career_locks then
+    local cost = Shop.cart(app, r)
+    local need
+    for _, kind in ipairs(D.part_kinds) do
+      local p = D.part(kind, P[kind])
+      if not Shop.owns(app, kind, p.id) and app:points() < (p.unlock or 0) and (not need or p.unlock > need) then need = p.unlock end
+    end
+    if need then
+      out.note, out.bad = string.format("Some parts need %d career points (you have %d).", need, app:points()), true
+    elseif cost > 0 then
+      out.note = string.format("New parts: %s (you have %s), paid when you save.", Shop.money(cost), Shop.money(Shop.cash(app)))
+      out.bad = cost > Shop.cash(app)
+    else
+      out.note = "You have all of its parts."
+    end
+  end
+  self.read = out
+  return out
+end
+
+function M:update_entry()
+  local app = self.app
+  local text = app.code_draft or ""
+  local k = self.key or 0
+  local rows = #Share.ALPHA / ENTRY_COLS
+  local col, row = k % ENTRY_COLS, math.floor(k / ENTRY_COLS)
+  if I.pressed("left") then col = (col - 1) % ENTRY_COLS; A.play("click", 0.3) end
+  if I.pressed("right") then col = (col + 1) % ENTRY_COLS; A.play("click", 0.3) end
+  if I.pressed("up") then row = (row - 1) % rows end
+  if I.pressed("down") then row = (row + 1) % rows end
+  self.key = row * ENTRY_COLS + col
+  if I.pressed("a") then
+    if #text < Share.MAX then
+      app.code_draft = text .. Share.ALPHA:sub(self.key + 1, self.key + 1)
+      self.msg = nil
+      A.play("click", 0.5)
+    else A.play("beep", 0.2) end
+  elseif I.pressed("x") then
+    app.code_draft, self.msg = text:sub(1, -2), nil
+    A.play("click", 0.4)
+  elseif I.pressed("y") then
+    app.code_draft, self.msg = "", nil
+    A.play("click", 0.4)
+  elseif I.pressed("start") then
+    local read = self:entry_read()
+    if not read then
+      self.msg = select(2, Share.decode(text))
+      A.play("beep", 0.2)
+    elseif #app.custom >= M.MAX_CUSTOM then
+      self.msg = "The workshop is full. Delete a rifle first."
+      A.play("beep", 0.2)
+    else
+      app.code_draft = ""
+      self:open_builder(Share.decode(text), nil)
+    end
+  elseif I.pressed("b") then
+    local sc = M.new(app, "workshop")
+    sc.sel = sc:count()
+    app:set_scene(sc)
+  end
+end
+
+-- A code in fixed cells, sixteen to a row, in fours.
+local function draw_code(code, x, y, cursor)
+  G.setFont(Fonts.title)
+  local n = #code + (cursor and 1 or 0)
+  for i = 1, math.min(n, Share.MAX) do
+    local c, line = (i - 1) % 16, math.floor((i - 1) / 16)
+    local px, py = x + c * 24 + math.floor(c / 4) * 18, y + line * 36
+    if i <= #code then
+      G.setColor(0.98, 0.96, 0.88)
+      G.print(code:sub(i, i), px + 2, py)
+    else
+      G.setColor(1, 0.8, 0.3, 0.8)
+      G.rectangle("fill", px + 2, py + 28, 18, 3)
+    end
+  end
+end
+
+function M:draw_share()
+  local app = self.app
+  local r = app.custom[self.opts.index]
+  panel(20, 20, 600, 440)
+  G.setFont(Fonts.big)
+  G.setColor(1, 0.85, 0.4)
+  G.print("Rifle code", 40, 34)
+  if not r then return end
+  if self.code_for ~= r then
+    self.code_for = r
+    self.code, self.code_why = Share.encode(r)
+  end
+  G.setFont(Fonts.medium)
+  G.setColor(0.9, 0.9, 0.86)
+  G.print(r.name, 40, 70)
+  if self.code then
+    draw_code(self.code, 101, 130)
+    G.setFont(Fonts.small)
+    G.setColor(0.65, 0.7, 0.74)
+    G.printf(#self.code .. " characters. There is no letter I, L, O or U: what looks like one is a 1 or a 0.", 40, 214, 560, "center")
+    G.setColor(0.85, 0.87, 0.9)
+    G.printf("On the other handheld: Rifle Workshop, then Enter a code. They get the same bullet, load, barrel and parts, so the same nodes to find. Bench results and barrel wear stay with you.", 60, 262, 520)
+    G.printf("Their career still counts: parts must be unlocked and paid for before they can save it.", 60, 318, 520)
+  else
+    G.setColor(1, 0.65, 0.5)
+    G.printf(self.code_why, 60, 150, 520)
+  end
+  G.setFont(Fonts.small)
+  G.setColor(0.65, 0.7, 0.74)
+  G.print("B back", 40, 432)
+end
+
+function M:draw_entry()
+  local text = self.app.code_draft or ""
+  panel(20, 20, 600, 440)
+  G.setFont(Fonts.big)
+  G.setColor(1, 0.85, 0.4)
+  G.print("Enter a rifle code", 40, 30)
+  draw_code(text, 101, 62, #text < Share.MAX)
+  local key = self.key or 0
+  for i = 0, #Share.ALPHA - 1 do
+    local x, y = 144 + (i % ENTRY_COLS) * 44, 142 + math.floor(i / ENTRY_COLS) * 34
+    local on = (i == key)
+    G.setColor(1, 0.8, 0.3, on and 0.35 or 0.07)
+    G.rectangle("fill", x + 2, y + 2, 40, 30, 4, 4)
+    G.setFont(Fonts.big)
+    G.setColor(on and 1 or 0.85, on and 0.9 or 0.87, on and 0.45 or 0.9)
+    G.printf(Share.ALPHA:sub(i + 1, i + 1), x, y + 6, 44, "center")
+  end
+  local read = self:entry_read()
+  G.setFont(Fonts.medium)
+  if read then
+    G.setColor(0.6, 1, 0.65)
+    G.print(read.name, 60, 290)
+    G.setFont(Fonts.small)
+    G.setColor(0.85, 0.87, 0.9)
+    for i, line in ipairs(read.lines) do G.print(line, 60, 294 + i * 18) end
+    if read.note then
+      if read.bad then G.setColor(1, 0.65, 0.5) else G.setColor(1, 0.85, 0.5) end
+      G.print(read.note, 60, 370)
+    end
+  else
+    G.setFont(Fonts.small)
+    G.setColor(0.65, 0.7, 0.74)
+    G.printf("Type the code you were given. The rifle appears here once it is complete and correct.", 60, 296, 520)
+  end
+  if self.msg then
+    G.setFont(Fonts.small)
+    G.setColor(1, 0.55, 0.45)
+    G.print(self.msg, 60, 400)
+  end
+  G.setFont(Fonts.small)
+  G.setColor(0.65, 0.7, 0.74)
+  G.print("A type    X delete    Y clear    START build it    B back", 40, 432)
 end
 
 ---------------------------------------------------------------------------
@@ -786,6 +989,10 @@ function M:draw()
     G.printf("A select   B back   D-pad move", 0, 458, 640, "center")
   elseif self.screen == "season" then
     self:draw_season()
+  elseif self.screen == "share" then
+    self:draw_share()
+  elseif self.screen == "entry" then
+    self:draw_entry()
   elseif self.screen == "rifle" then
     panel(20, 20, 220, 440)
     G.setFont(Fonts.big)
@@ -911,6 +1118,7 @@ function M:draw()
     for i, r in ipairs(custom) do names[i] = r.name end
     if #custom < M.MAX_CUSTOM then names[#names + 1] = "+ New rifle" end
     names[#names + 1] = "Build goals"
+    names[#names + 1] = "Enter a code"
     item_list(names, self.sel, 40, 76, 30, 270)
     G.setFont(Fonts.small)
     G.setColor(0.62, 0.9, 0.62)
@@ -992,6 +1200,13 @@ function M:draw()
       for _, g in ipairs(D.build_goals) do if self.app.career.badges["wb_" .. g.id] then done = done + 1 end end
       G.setColor(1, 0.85, 0.5)
       G.print(string.format("%d of %d completed", done, #D.build_goals), 350, 130)
+    elseif self.sel == self:count() then
+      G.setFont(Fonts.medium)
+      G.setColor(0.9, 0.9, 0.86)
+      G.printf("Enter a code", 350, 40, 256)
+      G.setFont(Fonts.small)
+      G.setColor(0.75, 0.78, 0.8)
+      G.printf("Build a rifle someone else made, from its code. To get the code of one of yours, pick it here and press SELECT.", 350, 70, 256)
     else
       G.setFont(Fonts.medium)
       G.setColor(0.9, 0.9, 0.86)
@@ -1008,7 +1223,7 @@ function M:draw()
     G.setFont(Fonts.small)
     G.setColor(0.6, 0.66, 0.7)
     G.print("A edit / new   X delete   Y re-barrel", 350, 424)
-    G.print("Start bench test   B back", 350, 440)
+    G.print("START bench   SELECT code   B back", 350, 440)
   elseif self.screen == "goals" then
     panel(20, 20, 300, 440)
     G.setFont(Fonts.big)

@@ -2,7 +2,7 @@
 
 A long range shooting sim for the Anbernic RG35XX Pro (muOS, 640x480), written
 in LÖVE 11. Ballistics come from a Lua port of the OpenBallistics point-mass
-solver. Version: `src/version.lua` (currently 0.16.0).
+solver. Version: `src/version.lua` (currently 0.17.0).
 
 ## State
 
@@ -34,7 +34,7 @@ the checklist.
   scope and the spotter screen), `shop.lua` (the parts budget), `duel.lua` (sniper duel
   spots and rounds), `prs.lua` (PRS course, picking its targets), `props.lua`
   (the PRS props seen in the scope), `season.lua` (the season, its rivals and
-  their shooting), `audio.lua`,
+  their shooting), `share.lua` (rifle codes), `audio.lua`,
   `input.lua`, `fonts.lua`, `util.lua`, `version.lua`.
 - `tests/`: headless harness and checks (see below); `balance.lua` holds the
   balance measurements, reported in `BALANCE.md`.
@@ -54,7 +54,7 @@ the checklist.
   - `texlua tests/visibility.lua .`
   - `mkdir -p /tmp/r_X; texlua tests/headless.lua . /tmp/r_X X` for X in
     `tour stress debrief features workshop gallery targets modes goals versus parts
-    handload wind delay shop duel prs netver balance props season`.
+    handload wind delay shop duel prs netver balance props season share`.
     Some tests walk the title menu with D-pad presses; adding a title entry
     means updating those counts.
     A failed check prints `FAIL:` and `N checks FAILED` but the exit code is
@@ -141,6 +141,13 @@ the checklist.
   now records the event. `Season.sanitize` guards loading. After changing
   `Season.RIVALS` or `EVENTS`, run `season`: it checks where modelled
   shooters finish.
+- Rifle codes (`src/share.lua`): bit fields against the nearest preset, then
+  base 32 with two check characters (mod 1021). Codes store positions in
+  `D.rifles` (at most 8), `D.calibers` (16), `D.parts` (8 of each),
+  `D.reticles` (4, full) and `Load.cases` (16): **only append to those
+  lists**, and widen the field and raise `VERSION` if one outgrows it. The
+  `share` test decodes two fixed codes to catch reordering. `M:save_rifle`
+  refuses parts the builder would not let you pick (`M:locked_part`).
 - Career locks (`settings.career_locks`): rifles, venues and parts unlock with
   career points; build-goal builds ignore the part locks.
 - Parts budget (`src/shop.lua`): `career.shop = { cash, owned }`. `add_points`
@@ -161,7 +168,7 @@ the checklist.
 - More PRS: courses made for each venue, choosing the order of targets,
   skipping ahead to the next prop.
 - Duel: swapping ends, cover at different heights.
-- Sharing rifles as short codes.
+- Rifle codes for old saved loads; sending a code over Wi-Fi.
 
 ## Origin
 

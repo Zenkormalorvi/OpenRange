@@ -238,7 +238,7 @@ your settings). Start from any preset, then set:
   (see "Money and parts"):
   - **Barrel** (20-30 in; length sets velocity, stiffness sets accuracy and
     heat, stainless lasts longer; carbon is light and expensive);
-  - **Action** (budget to benchmrest: the basic accuracy, 0.85 to 0.15 MOA);
+  - **Action** (budget to benchrest: the basic accuracy, 0.85 to 0.15 MOA);
   - **Stock or chassis** (weight, recoil, how steady the rifle holds, bedding);
   - **Trigger** (how much the shot is disturbed);
   - **Muzzle device** (brake: -40% recoil, loud and dusty; suppressor: quiet,
@@ -326,6 +326,20 @@ Building is a small game of its own:
   you cannot pay for the parts, the badge is still yours but the rifle is not
   kept.
 
+### Rifle codes
+
+SELECT on a saved rifle in the workshop shows it as a code: about 8
+characters for a fresh build, around 13 for a tuned competition rifle, never
+more than 28. Someone else types it in with **Enter a code** in their
+workshop (D-pad over a grid; A types, X deletes, Y clears, START builds).
+The rifle appears as soon as the code checks out, and any single wrong
+character or swapped pair is caught. The code carries the bullet, handload,
+parts, twist, scope height, zero and reticle, so both players have the same
+nodes to find; bench results and barrel wear stay behind. A career still
+applies: the parts must be unlocked and paid for before the rifle can be
+saved. Only handloaded rifles have codes (an old rifle with a saved load
+needs its Cartridge changed first).
+
 ## Rifles and venues
 
 Seven presets from .22 LR to .50 BMG (G1 or G7 ballistic coefficients,
@@ -412,6 +426,7 @@ texlua tests/headless.lua . /tmp/shots balance                                  
 texlua tests/headless.lua . /tmp/shots prs                                          # PRS course: props, moving, scoring, records
 texlua tests/headless.lua . /tmp/shots props                                        # PRS props in the view, moving between them
 texlua tests/headless.lua . /tmp/shots season                                       # season: standings, events, saving, rival strength
+texlua tests/headless.lua . /tmp/shots share                                        # rifle codes: round trips, typos, screens, careers
 ```
 
 `texlua` is the plain Lua interpreter that ships with TeX Live. Any
