@@ -15,7 +15,10 @@ DejaVu, which is close to but not the LÖVE font), controller mapping through
 PortMaster, and the Wi-Fi code
 (LuaSocket UDP; tested only through an in-memory transport). Since 0.7.0 also:
 the cost of drawing the mirage, how loud and well timed the delayed sounds are,
-and the new duel messages between two real handhelds. `NOTES-FOR-OWNER.md` has
+and the new duel messages between two real handhelds. Since 0.13.0 also: the
+version check between two real handhelds, the cost of drawing the PRS props
+(`stress` does not cover it), the pause while a season event works out the
+rivals' scores, and typing a rifle code on the D-pad. `NOTES-FOR-OWNER.md` has
 the checklist.
 
 ## Layout
