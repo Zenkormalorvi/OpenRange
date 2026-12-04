@@ -4,26 +4,6 @@ Work done from 0.6.0 to 0.12.0. Nothing here has run on real LÖVE, LuaJIT or
 the handheld: everything was tested with the headless harness under a Lua 5.3
 interpreter.
 
-## The push did not happen
-
-I could not push to GitHub. The request for push access to
-`Zenkormalorvi/OpenRange` was refused by the session's permission check
-("Unauthorized Access"), and I did not try to get around it. I read the public
-repo anonymously and made the commits locally. No tags or releases were made.
-
-You have a git bundle with the commits, made on top of `42ccb26` (0.6.0):
-
-```sh
-cd OpenRange
-git checkout main
-git fetch /path/to/openrange-0.12.0.bundle main:claude-work
-git merge --ff-only claude-work     # if main has moved on, use: git merge claude-work
-git push origin main
-```
-
-`openrange.zip` and `openrange.love` are builds of 0.12.0, so you can try it on
-the device before merging.
-
 ## What was built
 
 | Version | What |
@@ -45,7 +25,7 @@ best score and parts.
 
 ## Try these first on the device
 
-**Back up `openrange.sav` before the first run.**
+**Back up `openrange.sav` before the first run.** Build with `sh tools/build.sh`.
 
 1. Start the game and open your existing rifles. Velocities should be as
    before, parts you used should still be yours, and money should read $0.
