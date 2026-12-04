@@ -1518,16 +1518,18 @@ function scripts.versus()
     check(rb.match.stage_points == 4, "a centre hit scores 4 (" .. rb.match.stage_points .. ")")
     check(ra.taken == 4 and ra.cover_t > 0, "A is hit and ducked behind cover")
     app.scene = ra; capture("90_duel_hit")
-    for _ = 1, 2 do
+    -- Eight points take a round; two rounds take the duel.
+    local function until_up()
       g = 0
-      while (tb.hidden or rb.bolt > 0) and g < 600 do both({ ra, rb }, 1); g = g + 1 end
-      shot(rb, { ra }, tb)
+      while (tb.hidden or rb.bolt > 0 or rb.match.state ~= "live") and g < 900 do both({ ra, rb }, 1); g = g + 1 end
     end
-    both({ ra, rb }, 40)
-    check(rb.match.stage_points >= 12 and rb.match.state == "done" and ra.match.state == "done", "first to twelve ends the duel on both devices")
-    ra.match.state = "summary"; ra:finish_match()
-    rb.match.state = "summary"; rb:finish_match()
-    both({ ra, rb }, 30)
+    until_up(); shot(rb, { ra }, tb)
+    both({ ra, rb }, 20)
+    check(rb.match.state == "break" and ra.match.state == "break" and rb.duel.wins.me == 1 and ra.duel.wins.them == 1,
+      "eight points take the round on both devices")
+    for _ = 1, 2 do until_up(); shot(rb, { ra }, tb) end
+    both({ ra, rb }, math.floor(9 / DT))
+    check(rb.match.state == "summary" and ra.match.state == "summary", "two rounds end the duel on both devices")
     check(rb.match.versus_result == "win" and ra.match.versus_result == "loss", "the duel has a winner and a loser")
     app.scene = rb; capture("91_duel_summary")
   end
@@ -2807,6 +2809,236 @@ function scripts.shop()
   capture("145_builder_two")
 
   print(fails == 0 and "shop checks passed" or (fails .. " checks FAILED"))
+end
+
+function scripts.duel()
+  local D = require("src.data")
+  local Range = require("src.range")
+  local S = require("src.shot")
+  local U = require("src.util")
+  local W = require("src.world")
+  local Net = require("src.net")
+  local Duel = require("src.duel")
+  local Menu = require("src.menu")
+  local fails = 0
+  local function check(cond, msg) if not cond then fails = fails + 1; print("FAIL: " .. msg) else print("ok:   " .. msg) end end
+  app.settings.career_locks = false
+  app.settings.sway = "off"
+  app.settings.slowmo = "off"
+
+  local hubs
+  local function linked()
+    local h = Net.hub()
+    local a = Net.new(h:endpoint("a"), "host", "0001", "Host", { seed = 321, rifle = "308", venue = "prairie", mode = "duel", swap = false })
+    local b = Net.new(h:endpoint("b"), "join", "0001", "Guest")
+    for _ = 1, 10 do a:update(0.1); b:update(0.1) end
+    a:start()
+    for _ = 1, 10 do a:update(0.1); b:update(0.1) end
+    hubs = h
+    return a, b
+  end
+  local function new_range(sess)
+    local c = sess.cfg
+    return Range.new({ app = app, mode = "versus", rifle = D.rifle_by_id(c.rifle), venue = D.venue_by_id(c.venue), seed = c.seed, versus = sess })
+  end
+  local function calm(sc)
+    sc.world.zone_state = function() return 0, 0, 0, 0, 0 end
+    sc.world:update_wind(0)
+    sc.rifle.precision, sc.rifle.mv_sd = 0, 0
+  end
+  local ra, rb
+  local function both(n) for _ = 1, n do ra:update(DT); rb:update(DT) end end
+  local function secs(t) both(math.ceil(t / DT)) end
+  local function start()
+    local sa, sb = linked()
+    ra, rb = new_range(sa), new_range(sb)
+    calm(ra); calm(rb)
+    app.scene = ra
+  end
+  local function live() ra:go_live(); rb:go_live(); both(5) end
+  local function other(sc) return sc == ra and rb or ra end
+  local function aim(sc)
+    local tg = sc.world.targets[1]
+    sc.yaw, sc.pitch = atan2(tg.z, tg.x), atan2(tg.y, math.sqrt(tg.x ^ 2 + tg.z ^ 2))
+    local sol = S.solve(sc.rifle, sc.world, sc.settings, tg.dist, sc.pitch, 0, 0, sc.yaw)
+    sc.dial_e, sc.dial_w = sol.elev, sol.drift
+    sc.bolt = 0
+  end
+  local function land(sc)
+    for _ = 1, 900 do both(1); if #sc.flights == 0 then break end end
+    both(15)
+  end
+  -- Wait for both to be up and live, then sc fires at the silhouette.
+  local function hit(sc)
+    local g = 0
+    while (sc.world.targets[1].hidden or sc.match.state ~= "live" or sc.cover_t > 0) and g < 900 do both(1); g = g + 1 end
+    aim(sc); sc:fire(); land(sc)
+  end
+  local function key(sc, b)
+    app.scene = sc
+    love.gamepadpressed(pad, b); sc:update(DT); require("src.input").end_frame(); love.gamepadreleased(pad, b)
+    other(sc):update(DT)
+  end
+  local function pull(sc)
+    app.scene = sc
+    axes.triggerright = 1; step(1); other(sc):update(DT)
+    axes.triggerright = 0; step(1); other(sc):update(DT)
+  end
+  local function same(a, b) return math.abs(a.x - b.x) < 1e-9 and math.abs(a.z - b.z) < 1e-9 and math.abs(a.y - b.y) < 1e-9 end
+
+  -- 1. Every place the silhouette can appear is in view, everywhere.
+  local blocked, n = 0, 0
+  for _, v in ipairs(D.venues) do
+    for _, tg0 in ipairs(W.new(v, 1).targets) do
+      if tg0.kind == "ipsc" then
+        local w = W.new(v, 1)
+        local tg = w.targets[tg0.n]
+        tg.motion = nil
+        w.targets = { tg }
+        local d = Duel.new(w, tg)
+        for k = -2, 2 do
+          local p = d.places[k]
+          n = n + 1
+          local worst, at = math.huge, 0
+          for f = 3 / p.dist, 0.98, 0.0005 do
+            local c = p.y * f - w:ground(p.x * f, p.z * f)
+            if c < worst then worst, at = c, f end
+          end
+          if worst < math.min(0.5, 0.05 + at * p.dist * 0.02) then blocked = blocked + 1 end
+        end
+      end
+    end
+  end
+  check(n >= 20 and blocked == 0, string.format("all %d silhouette places are in view (%d blocked)", n, blocked))
+
+  -- 2. Both devices agree on the field.
+  start()
+  local ta, tb = ra.world.targets[1], rb.world.targets[1]
+  check(same(ta, tb) and ra.duel.mine == 0 and rb.duel.theirs == 0, "both start with the silhouette in the middle")
+  capture("150_duel_brief")
+  live()
+  app.scene = ra; capture("151_duel_hud")
+
+  -- 3. Crawling needs cover.
+  local home = { x = ta.x, y = ta.y, z = ta.z }
+  local w0 = ra.dial_w
+  key(ra, "dpright")
+  check(ra.duel.mine == 0 and ra.dial_w > w0, "standing, left and right still dial windage")
+  check(ra:take_cover(), "X takes cover")
+  w0 = ra.dial_w
+  local e0 = ra.dial_e
+  key(ra, "dpright")
+  check(ra.duel.mine == 1 and ra.dial_w == w0, "down, right crawls a spot and leaves the turret alone")
+  key(ra, "dpup")
+  check(ra.dial_e > e0, "elevation can still be dialled behind cover")
+  key(ra, "dpleft")
+  check(ra.duel.mine == 1, "one move each time down")
+  both(5)
+  check(rb.duel.theirs == 1 and tb.hidden and same(ta, tb) and not same(ta, home), "both see the move, each from his own side")
+  local left_shift = atan2(ta.z, ta.x) - atan2(home.z, home.x)
+  check(left_shift < -0.005 and left_shift > -0.02, string.format("moving right slides him left (%.1f mrad)", left_shift * 1000))
+  app.scene = ra; capture("152_duel_crawled")
+  local shots = ra.shots
+  ra.bolt = 0
+  pull(ra)
+  check(ra.shots == shots and ra.msg:find("behind cover"), "no shooting from behind cover")
+  secs(2)
+  check(ra.cover_t <= 0 and not tb.hidden, "he comes up in the new spot")
+  ra.bolt = 0; pull(ra)
+  check(ra.shots == shots + 1, "standing again, the trigger works")
+  land(ra)
+
+  -- 4. The old spot is empty; the new one can be hit.
+  aim(rb)
+  rb.yaw = atan2(home.z, home.x)
+  rb:fire(); land(rb)
+  check(rb.match.stage_points == 0, "a shot at the old spot misses")
+  hit(rb)
+  check(rb.match.stage_points == 4 and ra.duel.taken == 4, "a shot at the new spot scores")
+
+  -- 5. Two moves add up; there are only three spots.
+  secs(4)
+  rb.cover_cd, ra.cover_cd, ra.cover_t = 0, 0, 0
+  rb:take_cover(); rb:crawl(1); both(5)
+  check(same(ta, tb) and math.abs(ta.z - ra.duel.places[-2].z) < 1e-9, "both moving right puts him two places over")
+  secs(5)
+  rb.cover_cd = 0; rb:take_cover()
+  check(rb:crawl(1) == false and rb.duel.mine == 1, "there is no cover past the last spot")
+
+  -- 6. Eight points take a round; the host's word reaches the guest.
+  hit(rb)
+  check(rb.match.state == "break" and ra.match.state == "break", "eight points end the round on both devices")
+  check(rb.duel.wins.me == 1 and ra.duel.wins.them == 1 and rb.duel.history[1].me == 8 and ra.duel.history[1].them == 8, "with the same score")
+  check(rb.match.score == 8 and ra.match.score == 0, "points carry into the total")
+  app.scene = rb; capture("153_duel_round")
+  both(10)
+  check(ra.duel.mine == 0 and rb.duel.mine == 0 and ra.duel.theirs == 0 and rb.duel.theirs == 0 and same(ta, tb) and math.abs(ta.z - home.z) < 1e-9
+    and not ta.hidden and not tb.hidden, "both are back up in the middle")
+  shots = rb.shots
+  rb.bolt = 0
+  pull(rb)
+  check(rb.shots == shots, "no shooting between rounds")
+  secs(Duel.BREAK + 0.5)
+  check(ra.match.state == "live" and rb.match.state == "live" and ra.duel.round == 2 and rb.duel.round == 2
+    and ra.match.stage_points == 0 and ra.match.time_left > Duel.TIME - 5, "round two starts by itself")
+
+  -- 7. Leftovers from the last round count for nothing.
+  rb.versus:event("hit", "A", 4, 1); both(10)
+  check(ra.duel.taken == 0 and ra.cover_t <= 0, "a late hit from round one is ignored")
+  aim(rb); rb:fire()
+  rb.duel.round = 3          -- as if the round turned over while the bullet flew
+  for _ = 1, 900 do rb:update(DT); if #rb.flights == 0 then break end end
+  rb.duel.round = 2
+  both(15)
+  check(rb.match.stage_points == 0 and ra.duel.taken == 0, "and so is a bullet that was still in the air")
+
+  -- 8. Time decides: only the host's clock; equal points draw.
+  rb.match.time_left = 0.05
+  secs(1)
+  check(rb.match.state == "live" and ra.match.state == "live", "the guest's clock alone ends nothing")
+  ra.match.time_left = 0.05
+  both(15)
+  check(ra.match.state == "break" and rb.match.state == "break" and ra.duel.history[2].who == "draw" and rb.duel.history[2].who == "draw", "level at time is a drawn round")
+  secs(Duel.BREAK + 0.5)
+  check(ra.duel.round == 3 and rb.duel.round == 3, "and a third round follows")
+
+  -- 9. The third round, and the end.
+  hit(ra)
+  ra.match.time_left = 0.05
+  both(15)
+  check(ra.duel.wins.me == 1 and rb.duel.wins.me == 1, "one round each")
+  secs(Duel.BREAK + 0.5)
+  check(ra.match.state == "summary" and rb.match.state == "summary", "three rounds end the duel")
+  check(rb.match.versus_result == "win" and ra.match.versus_result == "loss", "level on rounds, points decide (8 to 4)")
+  check(app.career.badges.duelist, "the winner gets the badge")
+  app.scene = rb; capture("154_duel_summary")
+  app.scene = ra; capture("155_duel_summary_lost")
+
+  -- 10. Odd messages are harmless.
+  start(); live()
+  rb.versus:event("pos", "banana"); rb.versus:event("hit", "A", 9999, "x"); rb.versus:event("round", "7", "x", "y")
+  local ok = pcall(both, 20)
+  check(ok and ra.duel.theirs == 0 and ra.duel.taken <= 4 and ra.match.state == "live", "odd messages do no harm")
+
+  -- 11. Losing the link ends the duel without a winner.
+  start(); live()
+  app.career.badges.duelist = nil
+  hit(rb)
+  hubs.drop = function() return true end
+  secs(Net.TIMEOUT + 2)
+  check(ra.match.state == "summary" and rb.match.state == "summary" and ra.match.versus_result == nil and rb.match.versus_result == nil
+    and not app.career.badges.duelist, "a lost link ends it with no winner")
+  check(rb.match.score == 4, "points already scored are kept")
+  app.scene = rb; capture("156_duel_lost_link")
+
+  -- 12. The lobby describes it.
+  local lm = Menu.new(app, "versus"); lm:update(0.1)
+  Menu.net_transport = function() return Net.hub():endpoint("h") end
+  lm.vs.mode = 3; lm:vs_host()
+  app.scene = lm; capture("157_duel_lobby")
+  Menu.net_transport = function() return Net.udp_transport() end
+
+  print(fails == 0 and "duel checks passed" or (fails .. " checks FAILED"))
 end
 
 local S = scripts[SCRIPT]

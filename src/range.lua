@@ -10,6 +10,7 @@ local A = require("src.audio")
 local Fonts = require("src.fonts")
 local Targets = require("src.targets")
 local Spotter = require("src.spotter")
+local Duel = require("src.duel")
 
 local G = love.graphics
 local atan2 = math.atan2 or math.atan
@@ -47,6 +48,7 @@ function R.new(opts)
     local pick = pool[(math.floor((opts.seed or 0) / 5) % #pool) + 1]
     pick.n, pick.motion = 1, nil
     self.world.targets = { pick }
+    self.duel = Duel.new(self.world, pick)
   end
   self.rng = U.rng((opts.seed or os.time()) + 99)
   -- Gust fronts have their own generator, so a stage's front is the same for
@@ -127,8 +129,8 @@ function R.new(opts)
       if self.vmode == "duel" then
         local seq = {}
         for i = 1, 60 do seq[i] = 1 end
-        st = { name = "Duel", pos = pos, time = 180, seq = seq,
-          info = "The silhouette is the other shooter. A hit scores 4, C 2, D 1. First to 12 wins. X: take cover for two seconds." }
+        st = { name = "Duel", pos = pos, time = Duel.TIME, seq = seq,
+          info = string.format("The silhouette is the other shooter.\nA zone 4, C 2, D 1.\nFirst to %d takes the round. Best of %d.", Duel.TARGET, Duel.ROUNDS) }
         self.cover_t, self.cover_cd, self.hit_flash, self.taken = 0, 0, 0, 0
       elseif self.vmode == "spotter" then
         st = { name = "Spotter team", pos = pos, time = 240, seq = self:pick_targets(6, true),
@@ -227,7 +229,13 @@ function R:finish_match()
     app:save()
   elseif self.versus then
     local v = self.versus
-    if self.vmode == "spotter" then
+    if self.vmode == "duel" then
+      -- A duel cut short by a lost link has no winner.
+      if not self.duel.lost then
+        m.versus_result = Duel.result(self.duel)
+        if m.versus_result == "win" then m.badge = app:award("duelist") end
+      end
+    elseif self.vmode == "spotter" then
       if m.hits >= 4 then m.badge = app:award("spotter_team") end
     else
       m.versus_result = (v.opp.known and v.opp.done) and (m.score > v.opp.score and "win" or (m.score < v.opp.score and "loss" or "tie")) or nil
@@ -339,7 +347,7 @@ function R:fire()
   if self.versus and (self.vmode == "duel" or (self.vmode == "spotter" and self.vrole == "shooter")) then
     self.versus:event("fired")
   end
-  self.flights[#self.flights + 1] = { res = res, t = 0, called = called, n = self.shots + 1 }
+  self.flights[#self.flights + 1] = { res = res, t = 0, called = called, n = self.shots + 1, round = self.duel and self.duel.round }
   self._last_res = res
   self.shots = self.shots + 1
   local pitch = 1.15 - math.min(0.4, self.preset.recoil / 30)
@@ -588,7 +596,10 @@ function R:resolve(fl)
       self.versus:event("shot", fl.n, scored and 1 or 0, an and string.format("%.2f", an.up) or "x",
         an and string.format("%.2f", an.right) or "x", called and called.n or 0, called and string.format("%.0f", called.dist) or 0)
     elseif self.vmode == "duel" and scored then
-      self.versus:event("hit", zone or "D", pts)
+      -- A round still in the air when its duel round ended counts for nothing.
+      if self.match.state == "live" and fl.round == self.duel.round then
+        self.versus:event("hit", zone or "D", pts, fl.round)
+      end
     elseif self.vmode == "duel" and near then
       self.versus:event("near")
     end
@@ -596,7 +607,7 @@ function R:resolve(fl)
   if self.match then
     local m = self.match
     m.pending = math.max(0, m.pending - 1)
-    if m.state == "live" and scored then
+    if m.state == "live" and scored and (not self.duel or fl.round == self.duel.round) then
       m.stage_hits = m.stage_hits + 1
       m.stage_points = m.stage_points + pts
       m.hits = m.hits + 1
@@ -604,7 +615,7 @@ function R:resolve(fl)
       if tg_hit.kind == "gong" then m.stage_gongs = (m.stage_gongs or 0) + 1 end
       if fl.stage_idx == 1 then m.first_hit = true end
     end
-    if m.state == "live" and m.seq_i > #m.stages[m.i].seq and m.pending == 0 then
+    if m.state == "live" and not self.duel and m.seq_i > #m.stages[m.i].seq and m.pending == 0 then
       self:end_stage("complete")
     end
   end
@@ -705,8 +716,82 @@ end
 function R:take_cover()
   if self.cover_t > 0 or self.cover_cd > 0 then return false end
   self.cover_t = 1.8
+  self.duel.moved = false
   self.versus:event("duck", 1)
   return true
+end
+
+-- Duel: while down, crawl one spot to the left (-1) or right (1). One move
+-- each time you take cover.
+function R:crawl(dir)
+  local d = self.duel
+  if not d or self.cover_t <= 0 then return false end
+  if d.moved then self:message("One move each time you are down.", 1.5); return false end
+  local to = d.mine + dir
+  if to < -1 or to > 1 then self:message("No more cover that way.", 1.5); return false end
+  d.mine, d.moved = to, true
+  self.cover_t = math.max(self.cover_t, Duel.CRAWL)
+  Duel.place(d, self.world.targets[1])
+  self.versus:event("pos", to)
+  A.play("click", 0.5)
+  self:message(dir < 0 and "Crawled left." or "Crawled right.", 1.5)
+  return true
+end
+
+-- Duel: a round is decided. me, them = the points scored in it.
+function R:duel_round_over(me, them)
+  local m, d, v = self.match, self.duel, self.versus
+  local who = Duel.score_round(d, me, them)
+  m.score = m.score + me
+  m.stage_points, d.taken = 0, 0
+  m.state = "break"
+  d.break_t = Duel.BREAK
+  -- Both of us start the next round up, in the middle spot.
+  if self.cover_t > 0 then v:event("duck", 0) end
+  self.cover_t, self.cover_cd = 0, 0
+  if d.mine ~= 0 then
+    d.mine = 0
+    Duel.place(d, self.world.targets[1])
+    v:event("pos", 0)
+  end
+  A.play("beep", 0.8)
+  self.msg, self.msg_t = nil, 0
+  return who
+end
+
+function R:duel_next_round()
+  local m, d = self.match, self.duel
+  if Duel.over(d) then
+    m.state = "summary"
+    self:finish_match()
+    return
+  end
+  d.round = d.round + 1
+  m.state = "live"
+  m.seq_i, m.time_left = 1, Duel.TIME
+  m.stage_hits = 0
+  self.world.targets[1].marks = {}
+  A.play("beep", 0.8)
+  self:message("Round " .. d.round .. ". Go!", 3)
+end
+
+-- Keeps the duel's rounds: the host decides each one.
+function R:duel_rules()
+  local m, d, v = self.match, self.duel, self.versus
+  if m.state == "summary" then return end
+  if v.state == "lost" then
+    if m.state ~= "break" then m.score = m.score + m.stage_points; m.stage_points = 0 end
+    d.lost = true
+    m.state = "summary"
+    self:finish_match()
+    return
+  end
+  if v.role ~= "host" or (m.state ~= "live" and m.state ~= "brief") then return end
+  local me, them = m.stage_points, d.taken
+  if me >= Duel.TARGET or them >= Duel.TARGET or (m.state == "live" and m.time_left <= 0) then
+    v:event("round", d.round, me, them)
+    self:duel_round_over(me, them)
+  end
 end
 
 -- What the other device tells us.
@@ -720,13 +805,27 @@ function R:versus_events()
       local tg = self.world.targets[1]
       if tg then tg.hidden = (a[1] == "1") end
     elseif ev.kind == "hit" and self.vmode == "duel" then
-      local pts = tonumber(a[2]) or 1
-      self.taken = (self.taken or 0) + pts
-      self.hit_flash = 0.7
-      self.cover_t, self.cover_cd = 3, 0
-      v:event("duck", 1)
-      A.play("gong", 0.4)
-      self:message(string.format("HIT! %s zone, %d against you.", a[1], pts), 3)
+      local pts = U.clamp(tonumber(a[2]) or 1, 0, 4)
+      local st = self.match.state
+      if (tonumber(a[3]) or self.duel.round) == self.duel.round and (st == "live" or st == "brief") then
+        self.duel.taken = self.duel.taken + pts
+        self.taken = (self.taken or 0) + pts
+        self.hit_flash = 0.7
+        self.cover_t, self.cover_cd, self.duel.moved = 3, 0, false
+        v:event("duck", 1)
+        A.play("gong", 0.4)
+        self:message(string.format("HIT! %s zone, %d against you.", tostring(a[1]), pts), 3)
+      end
+    elseif ev.kind == "pos" and self.vmode == "duel" then
+      self.duel.theirs = Duel.spot(a[1])
+      local tg = self.world.targets[1]
+      if tg then Duel.place(self.duel, tg); tg.marks = {} end
+    elseif ev.kind == "round" and self.vmode == "duel" then
+      local st = self.match.state
+      if tonumber(a[1]) == self.duel.round and (st == "live" or st == "brief") then
+        -- The host's tally: its points first, ours second.
+        self:duel_round_over(tonumber(a[3]) or 0, tonumber(a[2]) or 0)
+      end
     elseif ev.kind == "fired" and self.vmode == "duel" then
       self:enemy_fired()
     elseif ev.kind == "near" and self.vmode == "duel" then
@@ -787,12 +886,9 @@ function R:pump_versus(dt)
     else
       self.cover_cd = math.max(0, self.cover_cd - dt)
     end
-    if m.state == "live" and (m.stage_points >= 12 or v.opp.score >= 12 or v.opp.done) then
-      self:end_stage("complete")
-      self:message(m.stage_points >= 12 and "First to twelve. You win!" or "The other shooter got there first.", 5)
-    end
+    self:duel_rules()
   end
-  if m and m.state == "summary" and not m.versus_checked and v.opp.known and v.opp.done then
+  if m and not self.duel and m.state == "summary" and not m.versus_checked and v.opp.known and v.opp.done then
     m.versus_checked = true
     if m.score > v.opp.score then
       m.badge = self.app:award("duelist")
@@ -844,9 +940,15 @@ function R:update(dt)
       m.time_left = m.time_left - dt
       if m.time_left <= 0 then
         m.time_left = 0
-        self:end_stage("time")
-        self:message("Time!", 3)
+        -- A duel round at time waits for the host's word.
+        if not self.duel then
+          self:end_stage("time")
+          self:message("Time!", 3)
+        end
       end
+    elseif m.state == "break" then
+      self.duel.break_t = self.duel.break_t - dt
+      if self.duel.break_t <= 0 then self:duel_next_round() end
     elseif m.state == "done" then
       if I.pressed("a") and #self.flights == 0 then
         I.consume("a")
@@ -891,8 +993,14 @@ function R:update(dt)
     end
     if I.pressed("up") then turret(1, 0) end
     if I.pressed("down") then turret(-1, 0) end
-    if I.pressed("right") then turret(0, 1) end
-    if I.pressed("left") then turret(0, -1) end
+    if self.duel and self.cover_t > 0 and m.state == "live" then
+      -- Down behind cover, left and right crawl instead of dialling.
+      if I.pressed("right") then self:crawl(1) end
+      if I.pressed("left") then self:crawl(-1) end
+    else
+      if I.pressed("right") then turret(0, 1) end
+      if I.pressed("left") then turret(0, -1) end
+    end
     -- Zeroing the turrets takes a double press, so a stray B cannot lose
     -- a dialled solution.
     if I.pressed("b") and (not m or m.state == "live") and (self.dial_e ~= 0 or self.dial_w ~= 0) then
@@ -952,6 +1060,8 @@ function R:update(dt)
   if I.pressed("fire") and live then
     if self.bolt > 0 then
       -- still cycling
+    elseif self.duel and self.cover_t > 0 then
+      self:message("You are down behind cover.", 1.5)
     elseif m and m.seq_i > #m.stages[m.i].seq then
       self:message("Stage complete: no rounds left.", 2)
     elseif self.drill and self.drill.n > self.drill.total then
@@ -1257,17 +1367,30 @@ function R:draw_hud()
     end
   elseif m and m.state ~= "summary" then
     local st = m.stages[m.i]
-    label("STAGE " .. m.i .. "/" .. #m.stages, RX, 116)
-    value(st.name, RX, 130, nil, Fonts.medium)
-    local tg = self:called_target()
-    label("ENGAGE", RX, 160)
-    value(tg and ("T" .. tg.n) or "--", RX, 174, amber)
+    local d = self.duel
+    if d then
+      label("ROUND " .. d.round .. " OF " .. Duel.ROUNDS, RX, 116)
+      value(d.wins.me .. " - " .. d.wins.them, RX, 130, nil, Fonts.medium)
+      label("YOUR SPOT", RX, 160)
+      value(Duel.SPOT_NAME[d.mine], RX, 176, amber, Fonts.medium)
+    else
+      label("STAGE " .. m.i .. "/" .. #m.stages, RX, 116)
+      value(st.name, RX, 130, nil, Fonts.medium)
+      local tg = self:called_target()
+      label("ENGAGE", RX, 160)
+      value(tg and ("T" .. tg.n) or "--", RX, 174, amber)
+    end
     label("TIME", RX, 210)
     value(string.format("%d", math.ceil(m.time_left)), RX, 224, m.time_left < 15 and { 1, 0.4, 0.3 } or nil)
-    label("ROUNDS", RX, 260)
+    label(d and "AMMO" or "ROUNDS", RX, 260)
     value(string.format("%d", math.max(0, #st.seq - m.seq_i + 1)), RX, 274)
-    label("SCORE", RX, 310)
-    value(tostring(m.score + (m.state == "live" and m.stage_points or 0)), RX, 324)
+    if d then
+      label("YOU / " .. Duel.TARGET, RX, 310)
+      value(tostring(m.stage_points), RX, 324)
+    else
+      label("SCORE", RX, 310)
+      value(tostring(m.score + (m.state == "live" and m.stage_points or 0)), RX, 324)
+    end
     if self.versus then
       local v = self.versus
       local blue = { 0.55, 0.85, 1 }
@@ -1279,7 +1402,7 @@ function R:draw_hud()
         label("COVER", RX, 356, blue)
         local c = self.cover_t > 0 and "IN COVER" or (self.cover_cd > 0 and string.format("%.1f s", self.cover_cd) or "ready (X)")
         value(c, RX, 370, self.cover_t > 0 and { 1, 0.85, 0.3 } or blue, Fonts.small)
-        label(string.format("THEM %d", v.opp.score), RX, 392, blue)
+        label(string.format("THEM %d", d.taken), RX, 392, blue)
       else
         label((v.peer_name or "Rival"):sub(1, 10) .. (v.opp.done and " (done)" or ""), RX, 356, blue)
         value(v.opp.known and string.format("%d  %d/%d", v.opp.score, v.opp.hits, v.opp.shots) or "--", RX, 370, blue, Fonts.medium)
@@ -1409,17 +1532,19 @@ function R:draw_match_overlay()
     panel(130, 110, 380, 230, 0.93)
     G.setFont(Fonts.small)
     G.setColor(0.6, 0.66, 0.7)
-    G.print("STAGE " .. m.i .. " OF " .. #m.stages, 146, 122)
+    G.print(self.duel and ("BEST OF " .. Duel.ROUNDS) or ("STAGE " .. m.i .. " OF " .. #m.stages), 146, 122)
     G.setFont(Fonts.title)
     G.setColor(1, 0.85, 0.4)
-    G.print(st.name, 146, 138)
+    G.print(self.duel and "Sniper duel" or st.name, 146, 138)
     G.setFont(Fonts.medium)
     G.setColor(0.92, 0.92, 0.88)
     G.printf(st.info, 146, 180, 350)
-    local seq = {}
-    for _, n in ipairs(st.seq) do seq[#seq + 1] = "T" .. n end
-    G.print("Order: " .. table.concat(seq, "  "), 146, 222)
-    G.print(string.format("Rounds: %d    Par time: %d s", #st.seq, st.time), 146, 246)
+    if not self.duel then
+      local seq = {}
+      for _, n in ipairs(st.seq) do seq[#seq + 1] = "T" .. n end
+      G.print("Order: " .. table.concat(seq, "  "), 146, 222)
+      G.print(string.format("Rounds: %d    Par time: %d s", #st.seq, st.time), 146, 246)
+    end
     G.setFont(Fonts.small)
     G.setColor(0.6, 0.66, 0.7)
     local rule = "Hits score 1 point per 100 yd. Timer starts on A."
@@ -1432,7 +1557,7 @@ function R:draw_match_overlay()
       elseif self.field then
         rule = "Zones: A full, C 60%, D 20%. Timer starts on A."
       elseif self.versus then
-        rule = ({ duel = "Duel: first to 12 points. X takes cover.", spotter = "Your spotter calls wind and corrections. Timer starts on A." })[self.vmode]
+        rule = ({ duel = "X: take cover. While down, left or right crawls one spot.", spotter = "Your spotter calls wind and corrections. Timer starts on A." })[self.vmode]
           or "Both of you shoot the same stage. Timer starts on A."
       end
     end
@@ -1440,6 +1565,39 @@ function R:draw_match_overlay()
     G.setColor(1, 1, 1)
     G.setFont(Fonts.medium)
     G.print("A  Start stage        B  Leave match", 146, 306)
+  elseif m.state == "break" then
+    local d = self.duel
+    local r = d.history[#d.history]
+    panel(170, 150, 300, 150, 0.93)
+    G.setFont(Fonts.title)
+    if r.who == "me" then G.setColor(0.6, 1, 0.65) elseif r.who == "them" then G.setColor(1, 0.6, 0.5) else G.setColor(1, 0.85, 0.4) end
+    G.print(r.who == "me" and "Round to you" or (r.who == "them" and "Round to them" or "Round drawn"), 186, 162)
+    G.setFont(Fonts.medium)
+    G.setColor(0.92, 0.92, 0.88)
+    G.print(string.format("Points: you %d, them %d", r.me, r.them), 186, 208)
+    G.print(string.format("Rounds: you %d, them %d", d.wins.me, d.wins.them), 186, 232)
+    G.setColor(0.6, 0.66, 0.7)
+    G.print(string.format(Duel.over(d) and "Final result in %d" or "Next round in %d", math.max(1, math.ceil(d.break_t))), 186, 266)
+  elseif m.state == "summary" and self.duel then
+    local d, v = self.duel, self.versus
+    panel(150, 110, 340, 240, 0.95)
+    G.setFont(Fonts.title)
+    G.setColor(1, 0.85, 0.4)
+    G.print("Sniper duel", 166, 122)
+    G.setFont(Fonts.medium)
+    G.setColor(0.92, 0.92, 0.88)
+    for i, r in ipairs(d.history) do
+      G.print(string.format("Round %d    %d - %d    %s", i, r.me, r.them,
+        r.who == "me" and "yours" or (r.who == "them" and "theirs" or "drawn")), 166, 140 + i * 26)
+    end
+    if #d.history == 0 then G.print("No round was finished.", 166, 166) end
+    G.print(string.format("Rounds %d - %d    Points %d", d.wins.me, d.wins.them, m.score), 166, 258)
+    local res = m.versus_result
+    if res == "win" then G.setColor(0.6, 1, 0.65) elseif res == "loss" then G.setColor(1, 0.6, 0.5) else G.setColor(1, 0.9, 0.5) end
+    G.printf(d.lost and ("Lost contact with " .. (v.peer_name or "the other shooter") .. ".")
+      or (res == "win" and (m.badge and "You win! Duelist badge." or "You win!") or (res == "loss" and "They win." or "A tie.")), 166, 290, 310)
+    G.setColor(1, 1, 1)
+    G.print("A  Back to title", 166, 320)
   elseif m.state == "done" then
     local r = m.results[m.i]
     panel(170, 150, 300, 150, 0.93)
@@ -1460,11 +1618,7 @@ function R:draw_match_overlay()
     G.setFont(Fonts.medium)
     G.setColor(0.92, 0.92, 0.88)
     for i, r in ipairs(m.results) do
-      if self.vmode == "duel" then
-        G.print(string.format("%-14s %d hits   %d pts", m.stages[i].name, r.hits, r.points), 166, 160 + i * 24)
-      else
-        G.print(string.format("%-14s %d/%d   %d pts", m.stages[i].name, r.hits, r.of, r.points), 166, 160 + i * 24)
-      end
+      G.print(string.format("%-14s %d/%d   %d pts", m.stages[i].name, r.hits, r.of, r.points), 166, 160 + i * 24)
     end
     G.setColor(1, 1, 1)
     G.print("Score " .. m.score, 166, 270)
@@ -2023,11 +2177,15 @@ function R:draw()
       G.setFont(Fonts.big)
       G.setColor(1, 0.85, 0.3, 0.9)
       G.printf("IN COVER", 0, 60, 640, "center")
+      if self.match.state == "live" and not self.duel.moved then
+        G.setFont(Fonts.small)
+        G.printf("left / right: crawl", 0, 88, 640, "center")
+      end
     end
     if (self.report_t or 0) > 0 then
       G.setFont(Fonts.medium)
       G.setColor(1, 0.75, 0.6, math.min(1, self.report_t))
-      G.printf(string.format("Their report, %.1f s after the shot", self.report_delay), 0, 90, 640, "center")
+      G.printf(string.format("Their report, %.1f s after the shot", self.report_delay), 0, 106, 640, "center")
     end
   end
   self:draw_match_overlay()

@@ -80,7 +80,7 @@ local TITLE_ITEMS = { "Range Day", "Match", "Wind Drill", "Field Stage", "Challe
 M.VS_MODES = {
   { id = "score", name = "Score duel", info = "Both of you shoot the same six targets in the same weather. The higher score wins." },
   { id = "spotter", name = "Spotter and shooter", info = "One shoots with only a DOPE card. The other sees where each round lands, reads the wind and calls corrections." },
-  { id = "duel", name = "Sniper duel", info = "You are each other's target. Hit the silhouette: A zone 4, C 2, D 1. First to 12. Press X to duck behind cover." },
+  { id = "duel", name = "Sniper duel", info = "You are each other's target: A 4, C 2, D 1. First to 8 takes a round, best of 3. X ducks; then left/right crawls." },
 }
 
 -- Overridable for tests: a function returning a transport (see src/net.lua).

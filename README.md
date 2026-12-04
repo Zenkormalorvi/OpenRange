@@ -113,12 +113,17 @@ apply). Game data goes over UDP port 47810, so a firewall must allow it.
   score is the shooter's. Spotting counts towards the spotter's experience,
   which sharpens the wind reading. Four hits earn the Good Team badge.
 - **Sniper duel**: each of you is the other's target, one silhouette at a
-  range both rifles reach. A hit scores 4, C 2, D 1, first to 12 (or the
-  most points in three minutes). X puts you behind cover for two seconds,
-  then there is a cooldown. A hit forces you into cover for three seconds.
-  When the other shooter fires you see the flash at once (unless the rifle is
-  suppressed) and hear the report only after it has crossed the ground. A
-  near miss cracks past first, and a hit lands before you hear the shot.
+  range both rifles reach. A hit scores 4, C 2, D 1. First to 8 points takes
+  the round (or the most points in two minutes); best of three rounds, and if
+  rounds are level the total points decide (Duelist badge). Seven seconds
+  separate rounds. X puts you behind cover for two seconds, then there is a
+  cooldown. While you are down, D-pad left or right **crawls** you to the next
+  spot (left, centre, right), one move each time, and the other shooter has to
+  find you again. You cannot shoot from behind cover. A hit forces you into
+  cover for three seconds. When the other shooter fires you see the flash at
+  once (unless the rifle is suppressed) and hear the report only after it has
+  crossed the ground. A near miss cracks past first, and a hit lands before you
+  hear the shot. Both handhelds need the same version of the game.
 
 If the LÖVE build has no `socket` library the screen says so instead of
 crashing.
@@ -376,6 +381,7 @@ texlua tests/headless.lua . /tmp/shots handload                                 
 texlua tests/headless.lua . /tmp/shots wind                                         # gust fronts, mirage, spotter view, No Meter
 texlua tests/headless.lua . /tmp/shots delay                                        # sound travel time, duel reports, spotter audio
 texlua tests/headless.lua . /tmp/shots versus                                       # Wi-Fi protocol (with packet loss), lobby, three modes
+texlua tests/headless.lua . /tmp/shots duel                                         # crawling between spots, best of three, lost link
 ```
 
 `texlua` is the plain Lua interpreter that ships with TeX Live. Any

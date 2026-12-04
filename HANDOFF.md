@@ -28,7 +28,8 @@ PortMaster, and the Wi-Fi code
   `net.lua` (Wi-Fi session), `spot.lua` (spotter's screen), `handload.lua`
   (cartridges, nodes, pressure, wear factor, saved-load checks), `bench.lua`
   (the load bench: groups and ladders), `mirage.lua` (heat shimmer for the
-  scope and the spotter screen), `shop.lua` (the parts budget), `audio.lua`,
+  scope and the spotter screen), `shop.lua` (the parts budget), `duel.lua` (sniper duel
+  spots and rounds), `audio.lua`,
   `input.lua`, `fonts.lua`, `util.lua`, `version.lua`.
 - `tests/`: headless harness and checks (see below).
 - `port/`: PortMaster `port.json` and launcher `Open Range.sh`.
@@ -47,7 +48,7 @@ PortMaster, and the Wi-Fi code
   - `texlua tests/visibility.lua .`
   - `mkdir -p /tmp/r_X; texlua tests/headless.lua . /tmp/r_X X` for X in
     `tour stress debrief features workshop gallery targets modes goals versus parts
-    handload wind delay shop`.
+    handload wind delay shop duel`.
     Each prints `... checks passed` (tour, gallery, targets and stress just run and
     capture). Draw calls go to JSONL; `python3 tests/render.py /tmp/r_X` turns them
     into PNGs (needs Pillow).
@@ -95,6 +96,12 @@ PortMaster, and the Wi-Fi code
   clock. Modes: score duel, spotter and shooter (`src/spot.lua` is the
   spotter's screen), sniper duel (one silhouette, cover button). The transport is
   a table (`send`, `recv`, `close`) so tests use `Net.hub()`.
+- Sniper duel (`src/duel.lua`): each shooter has a spot -1/0/1; the single
+  silhouette stands at `places[-(mine + theirs)]`, with a shooting lane cut
+  to each. The host decides rounds from its own points and the `hit` events,
+  and sends `round`; the guest never ends one on its own unless the link is
+  lost. Flights and `hit` events carry the round number, so leftovers are
+  ignored. New events: `pos`, `round`.
 - Career locks (`settings.career_locks`): rifles, venues and parts unlock with
   career points; build-goal builds ignore the part locks.
 - Parts budget (`src/shop.lua`): `career.shop = { cash, owned }`. `add_points`
@@ -110,8 +117,7 @@ PortMaster, and the Wi-Fi code
 
 More bench work (comparing two builds side by side, bullet and primer choices,
 a temperature test); a season with named rivals; PRS-style stages from awkward
-positions; duel upgrades (lateral movement, rounds with swapped positions);
-sharing rifles as short codes.
+positions; a version check for Wi-Fi play; sharing rifles as short codes.
 
 ## Origin
 

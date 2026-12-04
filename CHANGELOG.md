@@ -2,6 +2,25 @@
 
 The version number lives in `src/version.lua`.
 
+## 0.11.0
+- Sniper duel: while in cover, D-pad left or right crawls to another firing
+  spot. The silhouette appears in the new place on the other handheld.
+- Sniper duel is now best of three rounds: first to 8 points or the most in
+  two minutes takes a round.
+- Fixed: you could shoot from behind cover.
+- Test: `duel`.
+- Choices made while building this:
+  - Three spots each, a hundredth of the range apart (4 to 12 m). Both
+    shooters' moves add up, so there are five places to look.
+  - One move each time you take cover, and you stay down at least 1.5 s after
+    it. Left and right crawl only while down; elevation still dials.
+  - The host keeps score and decides every round, so the two can't disagree.
+    If rounds are level after three, total points decide, else it is a tie.
+  - Both come back up in the middle spot at the start of a round. The next
+    round starts by itself after 7 s.
+  - A lost link ends the duel with no winner.
+  - Both handhelds need 0.11.0 or later (nothing checks this).
+
 ## 0.10.0
 - Parts budget: every career point also pays $15, and parts on the workshop's
   price list now have to be bought. Starter parts are free.
