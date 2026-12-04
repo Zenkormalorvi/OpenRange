@@ -12,6 +12,7 @@ local Targets = require("src.targets")
 local Spotter = require("src.spotter")
 local Duel = require("src.duel")
 local Prs = require("src.prs")
+local Season = require("src.season")
 local Props = require("src.props")
 
 local G = love.graphics
@@ -121,7 +122,8 @@ function R.new(opts)
       score = 0, hits = 0, shots = 0, results = {},
     }
     self:start_brief()
-  elseif self.mode == "challenge" or self.mode == "daily" or self.mode == "field" or self.mode == "versus" then
+  elseif self.mode == "challenge" or self.mode == "daily" or self.mode == "field" or self.mode == "versus"
+    or self.mode == "season" then
     -- One synthetic stage run through the match machinery.
     local st
     if self.mode == "challenge" then
@@ -148,6 +150,10 @@ function R.new(opts)
         st = { name = "Versus", pos = pos, time = 180, seq = self:pick_targets(6, true),
           info = "Same range, rifle and weather for both of you. Six rounds. Highest score wins." }
       end
+    elseif self.mode == "season" then
+      local ev = Season.EVENTS[opts.event]
+      st = { name = ev.name, short = ev.short, pos = ev.pos, time = ev.time, seq = self:pick_targets(ev.rounds, ev.movers),
+        info = ev.info, front = ev.front, heat = ev.heat }
     elseif self.mode == "daily" then
       self.daily_key = opts.daily_key
       local n = tonumber(opts.daily_key) or 0
@@ -171,6 +177,11 @@ function R.new(opts)
     self:message(string.format("Warning: stability %.2f. This twist is too slow for the bullet.", self.rifle.sg), 7)
   else
     self:message("Range is hot. Lase a plate, dial, and send it.", 5)
+  end
+  if opts.season then
+    -- A season event: the rivals shoot it now, on these targets.
+    self.season, self.event = opts.season, opts.event
+    self.rivals = Season.field(self, opts.event)
   end
   return self
 end
@@ -202,6 +213,7 @@ end
 function R:go_live()
   local m = self.match
   m.state = "live"
+  if self.season then self.season_live = true end
   -- On a PRS stage you start by getting onto the first prop.
   if m.stages[m.i].legs then self.settle = 0 end
   if m.stages[m.i].front then
@@ -266,14 +278,35 @@ function R:finish_match()
   elseif self.mode == "prs" then
     if m.score >= Prs.BADGE_HITS then m.badge = app:award("positional") end
     app:record_prs(self.venue.id, self.preset.id, m.score)
+  elseif self.mode == "season" then
+    app:add_points(m.score, "Season event")
   else
     app:record_match(self.venue.id, self.preset.id, m.score)
   end
+  if self.season then self:season_record(m.score) end
 end
 
--- Back to the title; ends a Wi-Fi session politely.
+function R:season_record(score)
+  if self.season_info then return end
+  self.season_info = self.app:record_season(self.season, self.event, score, self.rivals)
+end
+
+-- True once leaving would end a season event with the score as it stands.
+function R:season_open() return self.season ~= nil and self.season_live == true and self.season_info == nil end
+
+-- Back to the title (or the season); ends a Wi-Fi session politely.
 function R:leave()
   if self.versus then self.versus:bye(); self.versus:close() end
+  if self.season then
+    -- Once the clock has started the event counts, finished or not.
+    if self:season_open() then
+      local m = self.match
+      local score = m.score + (m.state == "live" and m.stage_points or 0)
+      self.app:add_points(self.mode == "prs" and score * 2 or score, "Season event")
+      self:season_record(score)
+    end
+    return self.app:go_season()
+  end
   self.app:go_title()
 end
 
@@ -1281,7 +1314,7 @@ function R:pause_items()
   return {
     "Resume",
     (locked and "Position: " or "Position: ") .. self.pos.name .. (locked and " (set by stage)" or ""),
-    "Session summary", "Settings", "Quit to title",
+    "Session summary", "Settings", self:season_open() and "Quit (your score stands)" or "Quit to title",
   }, locked
 end
 
@@ -1444,8 +1477,9 @@ function R:draw_hud()
       label("YOUR SPOT", RX, 160)
       value(Duel.SPOT_NAME[d.mine], RX, 176, amber, Fonts.medium)
     else
-      label("STAGE " .. m.i .. "/" .. #m.stages, RX, 116)
-      value(st.name, RX, 130, nil, Fonts.medium)
+      if self.mode == "season" then label("EVENT " .. self.event .. "/" .. #Season.EVENTS, RX, 116)
+      else label("STAGE " .. m.i .. "/" .. #m.stages, RX, 116) end
+      value(st.short or st.name, RX, 130, nil, Fonts.medium)
       local tg = self:called_target()
       label("ENGAGE", RX, 160)
       value(tg and ("T" .. tg.n) or "--", RX, 174, amber)
@@ -1488,7 +1522,7 @@ function R:draw_hud()
     label("SELECT: debrief", RX, self.vmode == "duel" and 406 or 392, { 0.55, 0.7, 0.85 })
   end
   label(self.venue.name, RX, 420)
-  label(({ match = "Match", prs = "PRS", drill = "Wind Drill", versus = "Versus", challenge = "Challenge", daily = "Daily", field = "Field Stage" })[self.mode] or "Range Day", RX, 434)
+  label(({ match = "Match", prs = "PRS", drill = "Wind Drill", versus = "Versus", challenge = "Challenge", daily = "Daily", field = "Field Stage", season = "Season" })[self.mode] or "Range Day", RX, 434)
 
   -- Message line.
   if self.msg and self.msg_t > 0 then
@@ -1602,7 +1636,8 @@ function R:draw_match_overlay()
     panel(130, 110, 380, 230, 0.93)
     G.setFont(Fonts.small)
     G.setColor(0.6, 0.66, 0.7)
-    G.print(self.duel and ("BEST OF " .. Duel.ROUNDS) or ("STAGE " .. m.i .. " OF " .. #m.stages), 146, 122)
+    G.print(self.duel and ("BEST OF " .. Duel.ROUNDS) or (self.mode == "season" and ("EVENT " .. self.event .. " OF " .. #Season.EVENTS))
+      or ("STAGE " .. m.i .. " OF " .. #m.stages), 146, 122)
     G.setFont(Fonts.title)
     G.setColor(1, 0.85, 0.4)
     G.print(self.duel and "Sniper duel" or st.name, 146, 138)
@@ -1631,6 +1666,9 @@ function R:draw_match_overlay()
         rule = ({ duel = "X: take cover. While down, left or right crawls one spot.", spotter = "Your spotter calls wind and corrections. Timer starts on A." })[self.vmode]
           or "Both of you shoot the same stage. Timer starts on A."
       end
+    end
+    if self.season then
+      rule = string.format("Season event %d of %d. Once the clock starts, it counts.", self.event, #Season.EVENTS)
     end
     G.printf(rule, 146, 280, 350)
     G.setColor(1, 1, 1)
@@ -1692,9 +1730,22 @@ function R:draw_match_overlay()
       G.print(string.format("%-14s %d/%d   %d pts", m.stages[i].name, r.hits, r.of, r.points), 166, 160 + i * 24)
     end
     G.setColor(1, 1, 1)
-    G.print("Score " .. m.score, 166, 270)
+    local si = self.season_info
+    G.print("Score " .. m.score .. (si and ("      " .. Season.ordinal(si.place) .. " of " .. (#Season.RIVALS + 1)) or ""), 166, 270)
     G.setColor(0.6, 0.66, 0.7)
-    if self.challenge then
+    if self.season then
+      if si and si.over then
+        if si.final == 1 then G.setColor(0.6, 1, 0.65) else G.setColor(1, 0.9, 0.5) end
+        G.print(si.final == 1 and string.format("You win the season! +%d points", si.bonus)
+          or string.format("Season over: you finished %s.%s", Season.ordinal(si.final),
+            si.bonus > 0 and string.format(" +%d points", si.bonus) or ""), 166, 294)
+      elseif si and si.place == 1 then
+        G.setColor(0.6, 1, 0.65)
+        G.print("You won the event!", 166, 294)
+      elseif si then
+        G.print(string.format("Winner here: %s, %d", si.winner, si.best), 166, 294)
+      end
+    elseif self.challenge then
       local ch = self.challenge
       if m.goal_ok then
         G.setColor(0.6, 1, 0.65)
@@ -1734,7 +1785,7 @@ function R:draw_match_overlay()
       end
     end
     G.setColor(1, 1, 1)
-    G.print("A  Back to title", 166, 320)
+    G.print(self.season and "A  Back to the season" or "A  Back to title", 166, 320)
   end
 end
 

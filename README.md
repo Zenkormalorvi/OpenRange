@@ -93,6 +93,14 @@ cosine of the angle, or just watch your first round.
   bubble level and hold your breath (L2) to bring it back. No target is
   farther than 1,350 yd. One point a hit,
   two career points each; twelve hits earn the Off the Props badge.
+- **Season**: six events against five named rivals with one rifle you pick at
+  the start (1,800 fps or faster): four single stages of eight rounds and two
+  PRS courses, across all four venues, locked or not. The rivals shoot your
+  rifle at your targets in your weather; they differ in how steady they hold,
+  how they read wind and how they cope off a prop. Places score 10, 7, 5, 3, 2
+  and 1. Once an event's clock starts it counts: quitting from the pause menu
+  keeps the points you had. The season is saved between sessions. The top
+  three earn 30, 15 and 8 career points, and the winner the Champion badge.
 - **Wind Drill**: ten rounds at far plates, with a wind call before each.
 - **Field Stage**: five targets at unknown ranges. The DOPE card is yours, the
   calculator is not, and the rangefinder has three lases. Mil-range off the
@@ -403,6 +411,7 @@ texlua tests/headless.lua . /tmp/shots netver                                   
 texlua tests/headless.lua . /tmp/shots balance                                      # money pace, node finding, PRS and duel difficulty
 texlua tests/headless.lua . /tmp/shots prs                                          # PRS course: props, moving, scoring, records
 texlua tests/headless.lua . /tmp/shots props                                        # PRS props in the view, moving between them
+texlua tests/headless.lua . /tmp/shots season                                       # season: standings, events, saving, rival strength
 ```
 
 `texlua` is the plain Lua interpreter that ships with TeX Live. Any

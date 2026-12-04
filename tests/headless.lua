@@ -644,14 +644,15 @@ function scripts.features()
   -- Logbook.
   check(#app.logbook > 10, "logbook has shots (" .. #app.logbook .. ")")
   app:save_log()
-  for _ = 1, 7 do press("dpdown", 1) end
+  for _ = 1, 8 do press("dpdown", 1) end
   press("a")
   assert(app.scene.screen == "logbook", "logbook screen")
   capture("38_logbook")
   press("b")
   -- Settings page with the new entries; low detail.
-  for _ = 1, 8 do press("dpdown", 1) end
+  for _ = 1, 10 do press("dpdown", 1) end
   press("a")
+  check(app.scene.screen == "settings", "title opens the settings")
   capture("39_settings")
   press("b")
   app.settings.detail = "low"
@@ -677,7 +678,7 @@ function scripts.workshop()
   app.settings.rifle, app.settings.venue = "308", "prairie"
   step(5)
   -- Title -> Rifle Workshop.
-  for _ = 1, 6 do press("dpdown", 1) end
+  for _ = 1, 7 do press("dpdown", 1) end
   capture("50_title")
   press("a")
   check(app.scene.screen == "workshop", "title opens the workshop")
@@ -799,7 +800,7 @@ function scripts.workshop()
   capture("56_unstable_warning")
   -- Delete needs a second press.
   app:go_title(); step(2)
-  for _ = 1, 6 do press("dpdown", 1) end
+  for _ = 1, 7 do press("dpdown", 1) end
   press("a")
   press("x")
   check(#app.custom == 1, "first X only asks")
@@ -3447,6 +3448,287 @@ function scripts.props()
   capture("188_prop_canyon")
 
   print(fails == 0 and "props checks passed" or (fails .. " checks FAILED"))
+end
+
+-- The season: standings, starting and finishing events, quitting, saving,
+-- bad save data, and whether the rivals are a fair match.
+function scripts.season()
+  local D = require("src.data")
+  local U = require("src.util")
+  local S = require("src.shot")
+  local Prs = require("src.prs")
+  local Menu = require("src.menu")
+  local Season = require("src.season")
+  local Targets = require("src.targets")
+  local Bal = dofile(GAME .. "/tests/balance.lua")
+  local fails = 0
+  local function check(cond, msg) if not cond then fails = fails + 1; print("FAIL: " .. msg) else print("ok:   " .. msg) end end
+  app.settings.career_locks = false
+  app.settings.slowmo = "off"
+  app.settings.sway = "off"
+  app.career = { points = 0, records = {}, badges = {}, counts = {}, daily = {}, shop = { cash = 0, owned = {} } }
+
+  -- 1. Places and the table.
+  local p = Season.places({ you = 30, r = { 40, 30, 10, 30, 0 } })
+  check(p[0] == 2 and p[1] == 1 and p[2] == 2 and p[4] == 2 and p[3] == 5 and p[5] == 6, "equal scores share the better place")
+  local t = Season.new("308", 5, 1)
+  Season.add(t, 1, 50, { 40, 30, 20, 10, 0 })
+  Season.add(t, 2, 0, { 40, 30, 20, 10, 5 })
+  local rows = Season.standings(t)
+  check(rows[1].name == "Maren Voss" and rows[1].pts == 17 and rows[2].name == "Dutch Calloway", "points add up over events")
+  check(Season.place(t) == 3, "and you are placed (" .. Season.place(t) .. ")")
+  check(not Season.add(t, 2, 5, { 1, 2, 3, 4, 5 }) and not Season.add(t, 4, 5, { 1, 2, 3, 4, 5 }) and #t.results == 2,
+    "an event cannot be shot twice or out of turn")
+  check(#Season.RIVALS + 1 == #Season.POINTS and #Season.EVENTS == 6, "six events, six places")
+
+  -- 2. From the title to a new season.
+  app:go_title(); step(2)
+  capture("189_title")
+  press("dpdown"); press("dpdown"); press("a")
+  check(app.scene.screen == "season", "Season is on the title screen")
+  capture("190_season_none")
+  press("a")
+  check(app.scene.screen == "rifle" and app.scene.opts.mode == "season", "A goes to pick a rifle")
+  local function pick(id)
+    for i, r in ipairs(app:all_rifles()) do if r.id == id then app.scene.sel = i end end
+    step(1)
+  end
+  pick("22lr")
+  capture("191_season_rimfire")
+  press("a")
+  check(app.career.season == nil and app.scene.screen == "rifle", "the .22 is too slow to enter")
+  pick("308")
+  press("a")
+  local se = app.career.season
+  check(app.scene.screen == "season" and se and se.rifle == "308" and se.n == 1 and #se.results == 0, "the season starts")
+  capture("192_season_start")
+
+  -- 3. An event.
+  press("a")
+  local r = app.scene
+  check(r.mode == "season" and r.venue.id == "prairie" and r.preset.id == "308" and #r.match.stages == 1
+    and #r.match.stages[1].seq == 8, "the first event: eight rounds on the prairie")
+  check(#r.rivals == 5 and r.rivals[1] > 0, "the rivals have shot it (" .. table.concat(r.rivals, " ") .. ")")
+  capture("193_season_brief")
+  local first, seq = table.concat(r.rivals, ","), table.concat(r.match.stages[1].seq, ",")
+  local wind = r.world.base_speed
+  press("b")
+  check(app.scene.screen == "season" and #se.results == 0, "leaving before the clock starts costs nothing")
+  press("a"); r = app.scene
+  check(table.concat(r.rivals, ",") == first and table.concat(r.match.stages[1].seq, ",") == seq and r.world.base_speed == wind,
+    "the same targets, weather and rival scores every time you start it")
+
+  local function aim(q)
+    local tg = q:called_target()
+    q.yaw, q.pitch = atan2(tg.z, tg.x), atan2(tg.y, math.sqrt(tg.x ^ 2 + tg.z ^ 2))
+    local sol = S.solve(q.rifle, q.world, q.settings, tg.dist, q.pitch, 0, 0, q.yaw)
+    q.dial_e, q.dial_w = sol.elev, sol.drift
+    q.bolt, q.cant, q.sway_x, q.sway_y = 0, 0, 0, 0
+  end
+  local function calm(q)
+    q.world.zone_state = function() return 0, 0, 0, 0, 0 end
+    q.world:update_wind(0)
+    q.rifle.precision, q.rifle.mv_sd = 0, 0
+  end
+  local function land(q) for _ = 1, 600 do step(1); if #q.flights == 0 then break end end end
+  local function fire(q) aim(q); axes.triggerright = 1; step(1); axes.triggerright = 0; step(1); land(q) end
+  local function run(q)
+    calm(q)
+    local guard = 0
+    while q.match.state ~= "summary" and guard < 400 do
+      guard = guard + 1
+      local st = q.match.state
+      if st == "brief" or st == "done" then press("a")
+      elseif q.moving or q:called_target() == nil then step(15)
+      else
+        for _, tg in ipairs(q.world.targets) do tg.down, tg.fall_t = false, nil end
+        fire(q)
+      end
+    end
+  end
+
+  -- 4. Shoot it.
+  local pts0 = app:points()
+  run(r)
+  local res = se.results[1]
+  check(r.match.state == "summary" and res and res.you == r.match.score and res.you > 0, "the score goes on the card (" .. r.match.score .. ")")
+  check(table.concat(res.r, ",") == first, "beside the rivals'")
+  check(r.season_info and r.season_info.place == Season.places(res)[0] and not r.season_info.over, "and you are told your place")
+  check(app:points() >= pts0 + r.match.score, "the points count for your career")
+  check(app:best_score("prairie", "308") == nil, "it is not a rifle match record")
+  capture("194_season_result")
+  press("a")
+  check(app.scene.screen == "season", "A goes back to the season")
+  capture("195_season_after_one")
+
+  -- 5. Once the clock has started, leaving counts.
+  press("a"); r = app.scene
+  check(r.event == 2 and r.venue.id == "canyon", "the second event is in the canyon")
+  calm(r)
+  press("a")
+  fire(r)
+  local so_far = r.match.stage_points
+  press("start")
+  local items = r:pause_items()
+  check(items[5] == "Quit (your score stands)", "the pause menu says so")
+  capture("196_season_pause")
+  press("dpup"); press("a")
+  check(app.scene.screen == "season" and #se.results == 2 and se.results[2].you == so_far and so_far > 0,
+    "quitting keeps the points scored so far (" .. so_far .. ")")
+
+  -- 6. A PRS event scores one a hit.
+  press("a"); r = app.scene
+  check(r.mode == "prs" and r.season == se and r.event == 3, "the third event is the PRS course")
+  local most = 0
+  for _, v in ipairs(r.rivals) do most = math.max(most, v) end
+  check(most > 0 and most <= Prs.rounds(), "the rivals score hits (" .. table.concat(r.rivals, " ") .. ")")
+  run(r)
+  check(#se.results == 3 and se.results[3].you == r.match.score and r.match.score == 18, "eighteen hits go on the card")
+  check(app:best_prs("prairie", "308") == 18, "and count as a PRS best")
+  press("a")
+
+  -- 7. Leaving between PRS stages also counts, once.
+  press("a"); r = app.scene; run(r); press("a")
+  press("a"); r = app.scene; run(r); press("a")
+  press("a"); r = app.scene
+  check(r.event == 6 and r.mode == "prs", "the last event is the canyon PRS")
+  calm(r); press("a")
+  fire(r); fire(r)
+  local m = r.match
+  m.time_left = 0.01; step(3); land(r)
+  press("a")
+  check(m.state == "brief" and m.i == 2, "a stage in")
+  local pts1, titles = app:points(), app.career.titles or 0
+  press("b")
+  check(app.scene.screen == "season" and #se.results == 6 and se.results[6].you == m.score, "leaving there ends the season with what you had")
+  local place = Season.place(se)
+  check(app:points() >= pts1 + (Season.BONUS[place] or 0), "the season bonus is paid")
+  check((app.career.titles or 0) == titles + (place == 1 and 1 or 0), "a title is counted if you won (" .. Season.ordinal(place) .. ")")
+  r:leave()
+  check(#se.results == 6, "leaving twice records nothing more")
+  capture("197_season_over")
+
+  -- 8. Winning: the badge, the summary line, the next season.
+  app:new_season("338lm")
+  se = app.career.season
+  check(se.n == 2, "seasons are numbered")
+  for k = 1, 5 do Season.add(se, k, 500, { 1, 2, 3, 4, 5 }) end
+  app:go_season(); step(2); press("a"); r = app.scene
+  run(r)
+  check(r.season_info.over and r.season_info.final == 1 and r.season_info.bonus == 30, "you win the season")
+  check(app.career.badges.champion and app.career.titles >= 1, "with the Champion badge and a title")
+  capture("198_season_won_summary")
+  press("a")
+  capture("199_season_champion")
+  press("a")
+  check(app.scene.screen == "rifle", "A starts the next one")
+  press("b")
+  check(app.scene.screen == "season" and app.career.season == se, "B keeps the finished table until you do")
+
+  -- 9. Abandoning needs two presses.
+  app:new_season("65cm"); app:go_season(); step(2)
+  press("x")
+  check(app.career.season ~= nil, "first X only asks")
+  capture("200_season_abandon")
+  press("dpdown"); press("x")
+  check(app.career.season ~= nil, "moving takes the question back")
+  press("x")
+  check(app.career.season == nil, "second X drops the season")
+
+  -- 10. A custom rifle that has gone.
+  local Builder = require("src.builder")
+  local own = Builder.new_rifle(D.rifle_by_id("308")); own.id = app:next_custom_id(); own.name = "Season gun"
+  app.custom = { own }
+  app:new_season(own.id)
+  se = app.career.season
+  Season.add(se, 1, 12, { 1, 2, 3, 4, 5 })
+  app.custom = {}
+  app:go_season(); step(2)
+  capture("201_season_rifle_gone")
+  check(not app:start_season_event(), "an event cannot start without its rifle")
+  press("a")
+  check(app.scene.screen == "rifle" and app.scene.opts.change, "so you pick another")
+  pick("308"); press("a")
+  check(app.career.season == se and se.rifle == "308" and #se.results == 1, "and the season carries on")
+
+  -- 11. Saving, old saves and bad data.
+  app:save(); app.career = { points = 0, records = {}, badges = {}, counts = {}, daily = {} }; app:load_save()
+  se = app.career.season
+  check(se and se.rifle == "308" and #se.results == 1 and se.results[1].you == 12 and se.results[1].r[5] == 5, "a season survives save and load")
+  local function loaded(season, titles, seasons)
+    app.career.season, app.career.titles, app.career.seasons = season, titles, seasons
+    app:save(); app:load_save()
+    return app.career.season
+  end
+  check(loaded(nil) == nil, "an old save has no season")
+  check(loaded("soon") == nil and loaded({ rifle = 3, seed = 1 }) == nil and loaded({ rifle = "308", seed = "x" }) == nil
+    and loaded({ rifle = "308", seed = 1.5 }) == nil, "nonsense is dropped")
+  local half = loaded({ rifle = "308", seed = 7, results = { { you = 3, r = { 1, 2, 3, 4, 5 } }, { you = -1, r = {} }, { you = 3, r = { 1, 2, 3, 4, 5 } } } })
+  check(half and #half.results == 1 and half.n == 1, "bad results are cut off")
+  local torn = loaded({ rifle = "308", seed = 7, n = "two", results = { { you = 3, r = { 1, 2 } } } }, "many", -4)
+  check(torn and #torn.results == 0 and torn.n == 1 and app.career.titles == nil and app.career.seasons == nil, "half a result is no result")
+  check(pcall(function() app:new_season("308"); app:go_season(); step(2) end), "and the season screen still works")
+  app.career.season, app.career.titles = nil, "lots"
+  check(pcall(function() app:save(); app:load_save(); app:go_season(); step(2) end), "even with odd title counts")
+  app.settings.career_locks, app.settings.sway, app.settings.slowmo = false, "off", "off"
+
+  -- 12. Are the rivals a fair match? Thirty seasons of a modelled shooter
+  -- with the .308 (see tests/balance.lua).
+  local preset = D.rifle_by_id("308")
+  local cache = {}
+  local function holds(sk, pos, k, prs)
+    local key = sk.id .. pos .. (prs and k or "")
+    cache[key] = cache[key] or Bal.holds(pos, preset, sk, 200, prs and (4 + (k - 1) * 7) or nil, prs and 300 + k or 900)
+    return cache[key]
+  end
+  local N = 30
+  local stat = {}
+  for _, sk in ipairs(Bal.SKILLS) do stat[sk.id] = { place = 0, champ = 0 } end
+  local wins = { 0, 0, 0, 0, 0 }
+  for seed = 1, N do
+    local mine, base = {}, Season.new("308", seed * 99991, 1)
+    for _, sk in ipairs(Bal.SKILLS) do mine[sk.id] = Season.new("308", seed * 99991, 1) end
+    for k, ev in ipairs(Season.EVENTS) do
+      app.career.season = base
+      app:start_season_event()
+      local q = app.scene
+      for _, sk in ipairs(Bal.SKILLS) do
+        local rng = U.rng(seed * 313 + k * 17 + #sk.name)
+        for _ = 1, 8 do rng.next() end
+        local c = { world = q.world, rifle = q.rifle, preset = q.preset, sens = {} }
+        local score = 0
+        for _, st in ipairs(q.match.stages) do
+          for n, tn in ipairs(st.seq) do
+            local leg = st.legs and Prs.leg_of(st, n)
+            local all = holds(sk, leg and st.legs[leg].pos or st.pos, leg and (n - st.legs[leg].from + 1) or 1, leg ~= nil)
+            local h = all[1 + math.floor(rng.next() * #all) % #all]
+            local hit, _, points = Bal.shoot(c, tn, sk, { h }, 1, rng, function(tg, z) return Targets.points(tg.dist, z) end)
+            score = score + (ev.prs and hit or points)
+          end
+        end
+        Season.add(mine[sk.id], k, math.floor(score + 0.5), q.rivals)
+      end
+      Season.add(base, k, 0, q.rivals)
+    end
+    for _, sk in ipairs(Bal.SKILLS) do
+      local pl = Season.place(mine[sk.id])
+      stat[sk.id].place = stat[sk.id].place + pl / N
+      if pl == 1 then stat[sk.id].champ = stat[sk.id].champ + 1 / N end
+    end
+    for _, row in ipairs(Season.standings(mine.ok)) do
+      if not row.you then wins[row.i] = wins[row.i] + row.pts / N end
+    end
+  end
+  for _, sk in ipairs(Bal.SKILLS) do
+    print(string.format("      %-9s average place %.1f of 6, champion %.0f%%", sk.name, stat[sk.id].place, stat[sk.id].champ * 100))
+  end
+  for i, rv in ipairs(Season.RIVALS) do print(string.format("      %-15s %.1f championship points", rv.name, wins[i])) end
+  check(stat.ok.place > 2.2 and stat.ok.place < 4.5, "a practised shooter is in the middle of the field")
+  check(stat.ok.champ < 0.35 and stat.good.champ > 0.55, "an expert usually wins, a practised shooter sometimes")
+  check(stat.new.place > 4.5, "a new shooter starts near the back")
+  check(wins[1] > wins[5] * 1.5, "the veteran is well ahead of the first-season rival")
+
+  print(fails == 0 and "season checks passed" or (fails .. " checks FAILED"))
 end
 
 -- Wi-Fi version check: matching versions link, others are refused with a

@@ -2,6 +2,32 @@
 
 The version number lives in `src/version.lua`.
 
+## 0.16.0
+- Season: a new entry on the title screen. Six events against five rivals
+  (Maren Voss, Dutch Calloway, Nell Hartigan, Tomas Reyes and Ike Sandoval),
+  with a standings table, saved between sessions. The top three get bonus
+  career points; the winner gets the new Champion badge.
+- Test: `season`.
+- Choices made while building this:
+  - The rivals are invented. They shoot the rifle you picked, at your targets,
+    in your weather, and each of their rounds is tested against the target like
+    yours.
+  - Strength, from 30 modelled seasons with a .308: a practised shooter
+    averages about 4th and wins about one season in ten, an expert wins about
+    three in four, a new shooter finishes near the back. Faster rifles help you
+    a little more than they help them.
+  - You pick one rifle for the whole season. Rifles under 1,800 fps (the .22)
+    cannot enter. Every venue is open to season entrants, whatever your career
+    points.
+  - An event's targets, weather and rival scores are fixed for the season, so
+    leaving before the clock starts and coming back changes nothing.
+  - Once the clock has started, leaving through the game counts the event with
+    the points you had. Switching the handheld off mid-event does not.
+  - Career locks, wobble and other settings apply as you have them; the rivals
+    do not change with them, so turning wobble down makes a season easier.
+  - Only one season runs at a time. Abandoning it takes two presses of X.
+  - Titles are shown on the season screen.
+
 ## 0.15.0
 - PRS: you can now see what you are resting on, at the edges of the scope
   picture. Three barricade heights, a tiled roof with a chimney, a rusty tank

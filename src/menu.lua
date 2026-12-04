@@ -17,6 +17,7 @@ local Load = require("src.handload")
 local Shop = require("src.shop")
 local Prs = require("src.prs")
 local Bench = require("src.bench")
+local Season = require("src.season")
 
 local G = love.graphics
 local atan2 = math.atan2 or math.atan
@@ -75,7 +76,7 @@ function M.new(app, screen, opts)
   return self
 end
 
-local TITLE_ITEMS = { "Range Day", "Match", "Wind Drill", "Field Stage", "Challenges", "Daily", "Rifle Workshop", "Logbook",
+local TITLE_ITEMS = { "Range Day", "Match", "Season", "Wind Drill", "Field Stage", "Challenges", "Daily", "Rifle Workshop", "Logbook",
   "Wi-Fi Play", "Settings", "Quit" }
 
 M.VS_MODES = {
@@ -358,6 +359,7 @@ function M:update(dt)
       local item = TITLE_ITEMS[self.sel]
       if item == "Range Day" then self.app:set_scene(M.new(self.app, "rifle", { mode = "range" }))
       elseif item == "Match" then self.app:set_scene(M.new(self.app, "rifle", { mode = "match" }))
+      elseif item == "Season" then self.app:set_scene(M.new(self.app, "season"))
       elseif item == "Wind Drill" then self.app:set_scene(M.new(self.app, "rifle", { mode = "drill" }))
       elseif item == "Field Stage" then self.app:set_scene(M.new(self.app, "rifle", { mode = "field" }))
       elseif item == "Challenges" then self.app:set_scene(M.new(self.app, "challenges"))
@@ -368,6 +370,24 @@ function M:update(dt)
       elseif item == "Settings" then self.app:open_settings(nil)
       else love.event.quit() end
     end
+  elseif self.screen == "season" then
+    self:update_season()
+  elseif self.screen == "rifle" and self.opts.mode == "season" then
+    if I.pressed("a") then
+      local r = self.app:all_rifles()[self.sel]
+      if self.app:unlocked(r) and Season.fits(r) then
+        -- Either a new season, or a stand-in for a rifle that has gone.
+        if self.opts.change and self.app.career.season then
+          self.app.career.season.rifle = r.id
+          self.app:save()
+        else
+          self.app:new_season(r.id)
+        end
+        self.app:set_scene(M.new(self.app, "season"))
+      else
+        A.play("beep", 0.3)
+      end
+    elseif I.pressed("b") then self.app:set_scene(M.new(self.app, "season")) end
   elseif self.screen == "rifle" then
     if I.pressed("a") then
       local list = self.app:all_rifles()
@@ -552,6 +572,173 @@ local function lock_note(app, item)
     item.unlock or 0, app:points())
 end
 
+---------------------------------------------------------------------------
+-- Season
+---------------------------------------------------------------------------
+
+function M:update_season()
+  local app = self.app
+  local s = app.career.season
+  local running = s and not Season.over(s)
+  if I.pressed("a") then
+    if not running then app:set_scene(M.new(app, "rifle", { mode = "season" }))
+    elseif not Season.rifle(app, s) then app:set_scene(M.new(app, "rifle", { mode = "season", change = true }))
+    else app:start_season_event() end
+  elseif I.pressed("x") and running then
+    if self.drop_confirm then
+      app.career.season, self.drop_confirm = nil, nil
+      app:save()
+      A.play("beep", 0.3)
+    else
+      self.drop_confirm = true
+      A.play("click", 0.4)
+    end
+  elseif I.pressed("b") then app:go_title()
+  elseif I.pressed("up") or I.pressed("down") then self.drop_confirm = nil end
+end
+
+-- The table and the last event's order only change when a result does, so
+-- they are worked out once and kept.
+function M:season_tables(s)
+  local c = self.season_cache
+  if c and c.s == s and c.n == #s.results then return c end
+  c = { s = s, n = #s.results, standings = Season.standings(s), place = Season.place(s), places = {}, last = {} }
+  for k, res in ipairs(s.results) do c.places[k] = Season.places(res)[0] end
+  local res = s.results[#s.results]
+  if res then
+    c.last[1] = { name = "You", v = res.you, you = true, i = 0 }
+    for i, rv in ipairs(Season.RIVALS) do c.last[i + 1] = { name = rv.name, v = res.r[i], i = i } end
+    table.sort(c.last, function(a, b) if a.v ~= b.v then return a.v > b.v end return a.i < b.i end)
+    local unit = Season.EVENTS[#s.results].prs and "hit" or "pt"
+    for _, row in ipairs(c.last) do row.text = row.v .. " " .. unit .. (row.v == 1 and "" or "s") end
+  end
+  self.season_cache = c
+  return c
+end
+
+function M:draw_season()
+  local app = self.app
+  local s = app.career.season
+  panel(20, 20, 300, 440)
+  panel(334, 20, 286, 440)
+  G.setFont(Fonts.big)
+  G.setColor(1, 0.85, 0.4)
+  G.print(s and ("Season " .. s.n) or "Season", 36, 30)
+  G.setFont(Fonts.small)
+  G.setColor(0.65, 0.7, 0.74)
+  local titles = app.career.titles or 0
+  if titles > 0 then G.printf(titles == 1 and "1 title" or (titles .. " titles"), 170, 38, 134, "right") end
+  local next_k = s and Season.next_event(s)
+  local rifle = s and Season.rifle(app, s)
+  local cache = s and self:season_tables(s)
+  if s then
+    G.print(rifle and rifle.name or "Rifle gone: pick another", 36, 58)
+  else
+    G.print("Six events against five rivals.", 36, 58)
+  end
+  for k, ev in ipairs(Season.EVENTS) do
+    local y = 82 + (k - 1) * 40
+    if k == next_k then
+      G.setColor(1, 0.8, 0.3, 0.18)
+      G.rectangle("fill", 30, y - 3, 280, 36, 4, 4)
+    end
+    G.setFont(Fonts.medium)
+    if k == next_k then G.setColor(1, 0.88, 0.45) else G.setColor(0.85, 0.85, 0.82) end
+    G.print(k .. ".  " .. ev.name, 36, y)
+    G.setFont(Fonts.small)
+    G.setColor(0.6, 0.66, 0.7)
+    G.print(D.venue_by_id(ev.venue).name .. "  -  " .. Season.format(ev), 58, y + 18)
+    local p = cache and cache.places[k]
+    if p then
+      G.setFont(Fonts.medium)
+      if p == 1 then G.setColor(0.6, 1, 0.65) else G.setColor(0.9, 0.9, 0.86) end
+      G.printf(Season.ordinal(p), 240, y, 64, "right")
+    end
+  end
+  G.setFont(Fonts.small)
+  if not s then
+    G.setColor(0.85, 0.87, 0.9)
+    G.printf("Pick one rifle for the whole season. The rivals shoot the same rifle, targets and weather as you.", 36, 332, 268)
+    G.printf(string.format("Places score %s. Every venue is open to season entrants.", table.concat(Season.POINTS, ", ")), 36, 380, 268)
+  elseif next_k then
+    local ev = Season.EVENTS[next_k]
+    G.setColor(1, 0.85, 0.5)
+    G.print("NEXT: event " .. next_k .. " of " .. #Season.EVENTS, 36, 332)
+    G.setColor(0.85, 0.87, 0.9)
+    G.printf(ev.prs and "The PRS course: three stages off the props, one point a hit." or ev.info, 36, 350, 268)
+  else
+    local rows, p = cache.standings, cache.place
+    G.setFont(Fonts.medium)
+    if p == 1 then
+      G.setColor(0.6, 1, 0.65)
+      G.printf("You are the champion.", 36, 336, 268)
+    else
+      G.setColor(1, 0.9, 0.5)
+      G.printf(string.format("%s takes the season. You finished %s.", rows[1].name, Season.ordinal(p)), 36, 336, 268)
+    end
+  end
+  G.setFont(Fonts.small)
+  G.setColor(0.65, 0.7, 0.74)
+  local keys
+  if not s then keys = "A pick a rifle   B back"
+  elseif not next_k then keys = "A new season   B back"
+  elseif not rifle then keys = "A pick a rifle   X abandon   B back"
+  else keys = "A shoot it   X abandon   B back" end
+  if self.drop_confirm then
+    G.setColor(1, 0.6, 0.5)
+    keys = "X again to abandon this season"
+  end
+  G.print(keys, 36, 432)
+
+  G.setFont(Fonts.big)
+  G.setColor(1, 0.85, 0.4)
+  G.print(s and (next_k and "Standings" or "Final standings") or "The rivals", 350, 30)
+  if s then
+    G.setFont(Fonts.small)
+    G.setColor(0.6, 0.66, 0.7)
+    G.print("PTS", 528, 66); G.print("WINS", 570, 66)
+    for p, row in ipairs(cache.standings) do
+      local y = 84 + (p - 1) * 26
+      if row.you then
+        G.setColor(1, 0.8, 0.3, 0.18)
+        G.rectangle("fill", 344, y - 3, 266, 22, 4, 4)
+      end
+      G.setFont(Fonts.medium)
+      if row.you then G.setColor(1, 0.88, 0.45) else G.setColor(0.9, 0.9, 0.86) end
+      G.print(p .. ".  " .. row.name, 350, y)
+      G.print(tostring(row.pts), 530, y)
+      G.print(tostring(row.wins), 578, y)
+    end
+    -- The last event, score by score.
+    local k = #s.results
+    if k > 0 then
+      G.setFont(Fonts.small)
+      G.setColor(1, 0.85, 0.5)
+      G.print("LAST: " .. Season.EVENTS[k].name, 350, 256)
+      for n, row in ipairs(cache.last) do
+        local y = 256 + n * 20
+        if row.you then G.setColor(1, 0.88, 0.45) else G.setColor(0.85, 0.87, 0.9) end
+        G.print(row.name, 350, y)
+        G.printf(row.text, 480, y, 124, "right")
+      end
+    else
+      G.setFont(Fonts.small)
+      G.setColor(0.75, 0.78, 0.8)
+      G.printf("No events shot yet. A season is kept when you leave: come back to it any time.", 350, 256, 256)
+    end
+  else
+    for i, rv in ipairs(Season.RIVALS) do
+      local y = 70 + (i - 1) * 74
+      G.setFont(Fonts.medium)
+      G.setColor(0.95, 0.95, 0.9)
+      G.print(rv.name, 350, y)
+      G.setFont(Fonts.small)
+      G.setColor(0.7, 0.74, 0.78)
+      G.printf(rv.note, 350, y + 22, 256)
+    end
+  end
+end
+
 function M:draw_backdrop()
   local w = M.backdrop
   local t = self.time
@@ -584,8 +771,8 @@ function M:draw()
     G.setFont(Fonts.small)
     G.setColor(0.6, 0.64, 0.68)
     G.printf("v" .. Version.number, 0, 458, 630, "right")
-    panel(222, 184, 196, 226)
-    item_list(TITLE_ITEMS, self.sel, 246, 192, 20, 152)
+    panel(222, 180, 196, 232)
+    item_list(TITLE_ITEMS, self.sel, 246, 187, 19, 152)
     G.setFont(Fonts.small)
     G.setColor(1, 0.85, 0.5)
     local pts = self.app:points()
@@ -597,6 +784,8 @@ function M:draw()
     end
     G.setColor(0.65, 0.68, 0.72)
     G.printf("A select   B back   D-pad move", 0, 458, 640, "center")
+  elseif self.screen == "season" then
+    self:draw_season()
   elseif self.screen == "rifle" then
     panel(20, 20, 220, 440)
     G.setFont(Fonts.big)
@@ -638,9 +827,12 @@ function M:draw()
     if not self.app:unlocked(r) then
       G.setColor(1, 0.55, 0.45)
       G.printf(lock_note(self.app, r), 272, 398, 330)
+    elseif self.opts.mode == "season" and not Season.fits(r) then
+      G.setColor(1, 0.55, 0.45)
+      G.printf(string.format("Too slow for the season, which needs %d fps or more.", Season.MIN_FPS), 272, 398, 330)
     end
     G.setColor(0.6, 0.66, 0.7)
-    G.print("A choose   B back", 272, 432)
+    G.print(self.opts.mode == "season" and "A shoot the season with this rifle   B back" or "A choose   B back", 272, 432)
   elseif self.screen == "venue" then
     panel(20, 20, 220, 440)
     G.setFont(Fonts.big)

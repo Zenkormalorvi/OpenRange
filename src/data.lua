@@ -250,6 +250,7 @@ D.badges = {
   { id = "hunter", name = "Hunter", info = "Four hits in a Field Stage.", points = 8 },
   { id = "gunsmith", name = "Gunsmith", info = "Build and save your first rifle.", points = 3 },
   { id = "positional", name = "Off the Props", info = "Twelve hits in a PRS course.", points = 10 },
+  { id = "champion", name = "Champion", info = "Finish first in a season.", points = 10 },
 }
 
 function D.badge_by_id(id)

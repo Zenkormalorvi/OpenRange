@@ -11,6 +11,7 @@ local Menu = require("src.menu")
 local Range = require("src.range")
 local Load = require("src.handload")
 local Shop = require("src.shop")
+local Season = require("src.season")
 
 local SAVE = "openrange.sav"
 
@@ -55,6 +56,9 @@ function app:load_save()
     for _, k in ipairs({ "records", "badges", "counts", "daily" }) do
       if type(self.career[k]) ~= "table" then self.career[k] = {} end
     end
+    self.career.season = Season.sanitize(self.career.season)
+    if type(self.career.titles) ~= "number" or not (self.career.titles >= 0) then self.career.titles = nil end
+    if type(self.career.seasons) ~= "number" or not (self.career.seasons >= 0 and self.career.seasons < 100000) then self.career.seasons = nil end
     if type(data.custom) == "table" then
       self.custom = {}
       for _, r in ipairs(data.custom) do
@@ -159,6 +163,54 @@ function app:start_range(mode, rifle, venue, extra)
   local opts = { app = self, mode = mode, rifle = rifle, venue = venue, seed = os.time() }
   for k, v in pairs(extra or {}) do opts[k] = v end
   self:set_scene(Range.new(opts))
+end
+
+---------------------------------------------------------------------------
+-- Season (see src/season.lua): one at a time, kept in the career.
+---------------------------------------------------------------------------
+
+function app:new_season(rifle_id)
+  self.career.seasons = math.floor(self.career.seasons or 0) + 1
+  self.career.season = Season.new(rifle_id, os.time(), self.career.seasons)
+  self:save()
+end
+
+function app:start_season_event()
+  local s = self.career.season
+  local k = s and Season.next_event(s)
+  local rifle = k and Season.rifle(self, s)
+  if not rifle then return false end
+  local ev = Season.EVENTS[k]
+  self:start_range(ev.prs and "prs" or "season", rifle, D.venue_by_id(ev.venue),
+    { season = s, event = k, seed = Season.event_seed(s, k) })
+  return true
+end
+
+-- Event k is finished (or abandoned after the clock started). Returns what
+-- to announce, or nil if it had already been recorded.
+function app:record_season(s, k, you, rivals)
+  if self.career.season ~= s or not Season.add(s, k, you, rivals) then return nil end
+  local res = s.results[k]
+  local places = Season.places(res)
+  local best, who = res.you, "You"
+  for i, v in ipairs(res.r) do if v > best then best, who = v, Season.RIVALS[i].name end end
+  local info = { place = places[0], best = best, winner = who, over = Season.over(s) }
+  if info.over then
+    info.final = Season.place(s)
+    info.bonus = Season.BONUS[info.final] or 0
+    self:add_points(info.bonus, "Season " .. s.n)
+    if info.final == 1 then
+      self.career.titles = (self.career.titles or 0) + 1
+      info.badge = self:award("champion")
+    end
+  end
+  self:save()
+  return info
+end
+
+function app:go_season()
+  self:go_title()
+  self:set_scene(Menu.new(self, "season"))
 end
 
 local function score_key(venue, rifle) return venue .. ":" .. rifle end

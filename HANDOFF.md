@@ -2,7 +2,7 @@
 
 A long range shooting sim for the Anbernic RG35XX Pro (muOS, 640x480), written
 in LÖVE 11. Ballistics come from a Lua port of the OpenBallistics point-mass
-solver. Version: `src/version.lua` (currently 0.15.0).
+solver. Version: `src/version.lua` (currently 0.16.0).
 
 ## State
 
@@ -33,7 +33,8 @@ the checklist.
   (the load bench: groups and ladders), `mirage.lua` (heat shimmer for the
   scope and the spotter screen), `shop.lua` (the parts budget), `duel.lua` (sniper duel
   spots and rounds), `prs.lua` (PRS course, picking its targets), `props.lua`
-  (the PRS props seen in the scope), `audio.lua`,
+  (the PRS props seen in the scope), `season.lua` (the season, its rivals and
+  their shooting), `audio.lua`,
   `input.lua`, `fonts.lua`, `util.lua`, `version.lua`.
 - `tests/`: headless harness and checks (see below); `balance.lua` holds the
   balance measurements, reported in `BALANCE.md`.
@@ -53,7 +54,9 @@ the checklist.
   - `texlua tests/visibility.lua .`
   - `mkdir -p /tmp/r_X; texlua tests/headless.lua . /tmp/r_X X` for X in
     `tour stress debrief features workshop gallery targets modes goals versus parts
-    handload wind delay shop duel prs netver balance props`.
+    handload wind delay shop duel prs netver balance props season`.
+    Some tests walk the title menu with D-pad presses; adding a title entry
+    means updating those counts.
     A failed check prints `FAIL:` and `N checks FAILED` but the exit code is
     still 0, so search the output; do not rely on the exit code.
     `BALANCE=full` with `balance` prints the measurement report.
@@ -129,6 +132,15 @@ the checklist.
   marks shapes that leave upward during a move. Keep everything at least 90
   pixels from the crosshair at full wobble (the `props` test checks it), and
   add a prop for any new position.
+- Season (`src/season.lua`): `career.season = { n, rifle, seed, results }`,
+  one at a time; `career.seasons` counts them and `career.titles` the wins.
+  Single events use `mode = "season"`, PRS events `mode = "prs"`; both carry
+  `range.season` and `range.event`. The rivals' scores are worked out when
+  the event is set up (`Season.field`) and stored with the result, so tuning
+  them never rewrites old results. `R:season_open()` says whether leaving
+  now records the event. `Season.sanitize` guards loading. After changing
+  `Season.RIVALS` or `EVENTS`, run `season`: it checks where modelled
+  shooters finish.
 - Career locks (`settings.career_locks`): rifles, venues and parts unlock with
   career points; build-goal builds ignore the part locks.
 - Parts budget (`src/shop.lua`): `career.shop = { cash, owned }`. `add_points`
@@ -144,7 +156,8 @@ the checklist.
 
 - Bench: compare two builds side by side, bullet and primer choices, a
   temperature test.
-- A season with named rivals.
+- Season: harder or easier fields, a season record book, rivals who talk,
+  courses of your own.
 - More PRS: courses made for each venue, choosing the order of targets,
   skipping ahead to the next prop.
 - Duel: swapping ends, cover at different heights.
