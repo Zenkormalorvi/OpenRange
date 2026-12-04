@@ -2,6 +2,30 @@
 
 The version number lives in `src/version.lua`.
 
+## 0.10.0
+- Parts budget: every career point also pays $15, and parts on the workshop's
+  price list now have to be bought. Starter parts are free.
+- The builder shows your money, the price of anything you do not own and what
+  saving will cost. Nothing is spent until you save.
+- Careers from earlier versions keep every part they had unlocked and every
+  part on their saved rifles.
+- Test: `shop`.
+- Choices made while building this:
+  - A new money total rather than spending career points, so points, ranks and
+    rifle and venue unlocks work as before. Money starts at $0, also for old
+    careers: past points are not paid out a second time.
+  - Unlock levels still decide what is on sale.
+  - Starter parts are the ones on sale at 0 points. Their listed prices still
+    count toward a rifle's cost (the Bargain Hunter goal).
+  - A part is bought once for all rifles. Nothing can be sold.
+  - With career locks off there is no budget, and nothing built that way
+    becomes owned (rifles keep what they carry).
+  - Build goals still allow any part. Meeting one with a rifle you cannot pay
+    for gives the badge but does not keep the rifle.
+  - A new rifle copied from a preset swaps parts you do not have for the
+    nearest ones you do.
+  - Ammunition, bench shooting and re-barrelling stay free.
+
 ## 0.9.0
 - Sound delay: every sound from downrange arrives after its travel time at the
   day's speed of sound, a little duller with distance. Hits past about 300 m

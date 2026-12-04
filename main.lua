@@ -10,6 +10,7 @@ local Fonts = require("src.fonts")
 local Menu = require("src.menu")
 local Range = require("src.range")
 local Load = require("src.handload")
+local Shop = require("src.shop")
 
 local SAVE = "openrange.sav"
 
@@ -22,7 +23,7 @@ local app = {
     spotter_style = "standard", slowmo = "slow", ghost = true, forgiving = false,
   },
   scores = {},
-  career = { points = 0, records = {}, badges = {}, counts = {}, daily = {} },
+  career = { points = 0, records = {}, badges = {}, counts = {}, daily = {}, shop = { cash = 0, owned = {} } },
   logbook = {},
   custom = {},
 }
@@ -50,6 +51,7 @@ function app:load_save()
     end
     if type(data.scores) == "table" then self.scores = data.scores end
     if type(data.career) == "table" and type(data.career.points) == "number" then self.career = data.career end
+    if not (type(data.career) == "table" and data.career.shop ~= nil) then self.career.shop = nil end
     for _, k in ipairs({ "records", "badges", "counts", "daily" }) do
       if type(self.career[k]) ~= "table" then self.career[k] = {} end
     end
@@ -85,6 +87,8 @@ function app:load_save()
       end
     end
   end
+  -- A career saved before the parts budget keeps what it had.
+  Shop.ensure(self)
   if love.filesystem.getInfo(LOGFILE) then
     local lb = U.deserialize(love.filesystem.read(LOGFILE) or "")
     if type(lb) == "table" then self.logbook = lb end
@@ -181,6 +185,7 @@ function app:add_points(n, why)
   if n <= 0 then return end
   local before = self:points()
   self.career.points = before + n
+  local money = Shop.earn(self, n)
   local new = {}
   for _, r in ipairs(D.rifles) do
     if (r.unlock or 0) > before and (r.unlock or 0) <= self.career.points then new[#new + 1] = r.name end
@@ -189,7 +194,7 @@ function app:add_points(n, why)
     if (v.unlock or 0) > before and (v.unlock or 0) <= self.career.points then new[#new + 1] = v.name end
   end
   local rank0, rank1 = D.rank_for(before), D.rank_for(self.career.points)
-  local msg = string.format("+%d career points (%s)", n, why or "")
+  local msg = string.format("+%d career points, %s (%s)", n, Shop.money(money), why or "")
   if rank1 ~= rank0 then msg = msg .. ". New rank: " .. rank1 end
   if #new > 0 then msg = msg .. ". Unlocked: " .. table.concat(new, ", ") end
   self.career_msg = { text = msg, t = 8 }

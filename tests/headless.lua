@@ -2586,6 +2586,229 @@ function scripts.delay()
   print(fails == 0 and "delay checks passed" or (fails .. " checks FAILED"))
 end
 
+function scripts.shop()
+  local D = require("src.data")
+  local U = require("src.util")
+  local Shop = require("src.shop")
+  local Builder = require("src.builder")
+  local Menu = require("src.menu")
+  local fails = 0
+  local function check(cond, msg) if not cond then fails = fails + 1; print("FAIL: " .. msg) else print("ok:   " .. msg) end end
+  local function idx(name)
+    for i, f in ipairs(Builder.fields) do if f.name == name then return i end end
+    error("no field " .. name)
+  end
+  local function fresh(points)
+    app.career = { points = points or 0, records = {}, badges = { gunsmith = true }, counts = {}, daily = {}, shop = { cash = 0, owned = {} } }
+    app.custom = {}
+  end
+  local function new_build()
+    app.scene = Menu.new(app, "workshop")
+    app.scene.sel = #app.custom + 1
+    press("a")
+    step(1)
+    return app.scene
+  end
+  local function save_row(b) b.sel = Builder.N + 1; press("a"); step(1) end
+  app.settings.career_locks = true
+
+  -- 1. A new player: a rifle of starter parts, nothing to pay.
+  fresh(0)
+  local b = new_build()
+  check(b.screen == "builder", "a new build opens the builder")
+  local all_free = true
+  for _, kind in ipairs(D.part_kinds) do all_free = all_free and Shop.free(D.part(kind, b.edit.parts[kind])) end
+  check(all_free and Shop.cart(app, b.edit, b.st.had) == 0, "it starts from starter parts, with nothing to pay")
+  save_row(b)
+  check(app.scene.screen == "workshop" and #app.custom == 1 and Shop.cash(app) == 0, "and saves with no money at all")
+
+  -- 2. Points earn money along with them.
+  fresh(0)
+  app:add_points(20, "test")
+  check(Shop.cash(app) == 20 * Shop.PER_POINT and app:points() == 20, "20 points also pay " .. Shop.money(20 * Shop.PER_POINT))
+  check(app.career_msg.text:find(Shop.money(300), 1, true) ~= nil, "the message says so")
+
+  -- 3. A part on sale but not owned shows its price and is bought on saving.
+  fresh(100)
+  Shop.earn(app, 100)
+  local cash0 = Shop.cash(app)
+  b = new_build()
+  b.sel = idx("Barrel")
+  for _ = 1, 8 do if b.edit.parts.barrel == "hv26" then break end press("a", 1) end
+  local price = D.part("barrel", "hv26").price
+  check(b.edit.parts.barrel == "hv26" and not Shop.owns(app, "barrel", "hv26") and price > 0, "an unowned barrel can be tried in the builder")
+  local f = Builder.fields[idx("Barrel")]
+  check(f.label(b.edit, b.st):find("$" .. price, 1, true) ~= nil and f.help(b.edit, b.st):find("bought when you save", 1, true) ~= nil, "with its price beside it")
+  check(Shop.cart(app, b.edit, b.st.had) == price and Shop.cash(app) == cash0, "browsing costs nothing")
+  capture("140_builder_price")
+  save_row(b)
+  check(app.scene.screen == "workshop" and Shop.cash(app) == cash0 - price and Shop.owns(app, "barrel", "hv26"), "saving pays for it")
+  check(app.scene.note:find("Bought " .. Shop.money(price), 1, true) ~= nil, "and says what was spent")
+  capture("141_workshop_bought")
+
+  -- 4. Bought once: the next rifle and a re-edit pay nothing for it.
+  local left = Shop.cash(app)
+  b = new_build()
+  b.edit.parts.barrel = "hv26"; D.finish_custom(b.edit)
+  save_row(b)
+  check(#app.custom == 2 and Shop.cash(app) == left, "an owned part fits any other rifle for free")
+  table.remove(app.custom, 1); table.remove(app.custom, 1)
+  check(Shop.owns(app, "barrel", "hv26"), "deleting the rifles does not lose the part")
+
+  -- 5. Not enough money: nothing is saved and nothing is taken.
+  fresh(100)
+  Shop.earn(app, 1)
+  b = new_build()
+  b.edit.parts.optic = "hi840"; D.finish_custom(b.edit)
+  b.pv = Builder.preview(b.edit)
+  save_row(b)
+  check(app.scene == b and #app.custom == 0 and Shop.cash(app) == Shop.PER_POINT and not Shop.owns(app, "optic", "hi840"), "too dear: not saved, not charged")
+  check(b.st.msg and b.st.msg:find("Not enough money", 1, true) ~= nil, "and the builder says why")
+  capture("142_builder_short")
+  b.sel = idx("Barrel"); press("dpdown")
+  check(b.st.msg == nil, "moving on clears the message")
+
+  -- 6. Unlock levels still decide what is on sale.
+  fresh(0)
+  Shop.earn(app, 1000)
+  b = new_build()
+  b.sel = idx("Optic")
+  local seen = {}
+  for _ = 1, 12 do press("a", 1); seen[b.edit.parts.optic] = true end
+  check(not seen.hi840, "money does not buy a part before it is on sale")
+
+  -- 7. A rifle keeps what it carries, even unowned and locked.
+  fresh(0)
+  local kept = Builder.new_rifle(D.rifle_by_id("308"))
+  kept.parts.optic, kept.name, kept.id = "hi840", "Kept", "custom1"
+  D.finish_custom(kept)
+  app.custom = { kept }
+  app.scene = Menu.new(app, "workshop"); app.scene.sel = 1; press("a"); step(1)
+  b = app.scene
+  check(b.screen == "builder" and Shop.cart(app, b.edit, b.st.had) == Shop.cart(app, b.edit, b.edit.parts) and b.st.price("optic", "hi840") == nil,
+    "parts already on a rifle cost nothing to keep")
+  b.sel = idx("Optic")
+  press("a", 1)
+  local away = b.edit.parts.optic
+  for _ = 1, 12 do if b.edit.parts.optic == "hi840" then break end press("a", 1) end
+  check(away ~= "hi840" and b.edit.parts.optic == "hi840", "and can be swapped out and back before saving")
+  b.edit.parts = {}
+  for k, v in pairs(b.st.had) do b.edit.parts[k] = v end
+  D.finish_custom(b.edit)
+  save_row(b)
+  check(app.scene.screen == "workshop" and app.custom[1].parts.optic == "hi840" and Shop.cash(app) == 0, "and saves for free")
+
+  -- 8. A career from before the budget keeps everything it had.
+  fresh(30)
+  local old = Builder.new_rifle(D.rifle_by_id("308"))
+  old.parts.optic, old.name, old.id = "hi840", "Veteran", "custom1"
+  D.finish_custom(old)
+  local legacy = { id = "custom2", name = "Ancient", mv = 2750, mv_sd = 8, mass = 168, dia = 0.308, length = 1.2, twist = 11, sight = 1.7,
+    zero = 100, precision = 0.2, bc = 0.25, drag = "G7", reticle = "mildot", mag_min = 4, mag_max = 32, brake = true, twist_dir = 1 }
+  D.finish_custom(legacy)
+  app.custom = { old, legacy }
+  app.career.shop = nil
+  app:save()
+  app.career = { points = 0, records = {}, badges = {}, counts = {}, daily = {}, shop = { cash = 0, owned = {} } }
+  app.custom = {}
+  app:load_save()
+  app.settings.career_locks = true
+  local unlocked = true
+  for _, kind in ipairs(D.part_kinds) do
+    for _, p in ipairs(D.parts[kind]) do
+      if (p.unlock or 0) <= 30 then unlocked = unlocked and Shop.owns(app, kind, p.id) end
+    end
+  end
+  check(unlocked, "an old career owns every part its points had unlocked")
+  check(Shop.owns(app, "optic", "hi840"), "and the parts on its saved rifles")
+  check(Shop.owns(app, "muzzle", "brake") and Shop.owns(app, "action", "bnc"), "including those an older rifle without parts implies")
+  check(not Shop.owns(app, "barrel", "cf24") and D.part("barrel", "cf24").id == "cf24", "but not parts it never had")
+  check(Shop.cash(app) == 0 and #app.custom == 2 and app.custom[2].parts == nil, "it starts with no money and its rifles untouched")
+  local n = 0; for _ in pairs(app.career.shop.owned) do n = n + 1 end
+  app:save(); app:load_save()
+  local m = 0; for _ in pairs(app.career.shop.owned) do m = m + 1 end
+  check(n == m and n > 0, "the migration happens once and survives save and load")
+
+  -- 9. Bad shop data falls back and never crashes.
+  for i, bad in ipairs({ "junk", 7, { cash = "lots" }, { cash = -50, owned = "x" }, { cash = 0 / 0, owned = { 1, 2, a = 3 } }, { cash = 12.7, owned = {} } }) do
+    app.career = { points = 10, records = {}, badges = {}, counts = {}, daily = {}, shop = bad }
+    app.custom = {}
+    local ok = pcall(function() app:save(); app:load_save(); Shop.cash(app); app:add_points(1, "x") end)
+    local s = app.career.shop
+    local sane = ok and type(s) == "table" and type(s.owned) == "table" and s.cash == s.cash and s.cash >= 0 and s.cash == math.floor(s.cash)
+    if sane then for k, v in pairs(s.owned) do sane = sane and type(k) == "string" and v == true end end
+    check(sane, "bad shop data " .. i .. " is repaired")
+  end
+  files["openrange.sav"] = U.serialize({ settings = {}, custom = { { id = "custom1", name = "Odd", mv = 2700, mv_sd = 8, mass = 168, dia = 0.308,
+    length = 1.2, twist = 11, sight = 1.7, zero = 100, precision = 0.5, bc = 0.25, drag = "G7", mag_max = "x" } } })
+  app.career = { points = 0, records = {}, badges = {}, counts = {}, daily = {}, shop = { cash = 0, owned = {} } }
+  app.custom = {}
+  check(pcall(function() app:load_save() end), "a save with no career and an odd rifle still loads")
+  app.settings.career_locks = true
+
+  -- 10. Locks off: no budget at all.
+  fresh(0)
+  app.settings.career_locks = false
+  b = new_build()
+  b.edit.parts.optic = "hi840"; D.finish_custom(b.edit)
+  b.pv = Builder.preview(b.edit)
+  check(b.st.price == nil and Shop.cart(app, b.edit, b.st.had) == 0, "with career locks off there are no prices")
+  save_row(b)
+  check(app.scene.screen == "workshop" and #app.custom == 1 and not Shop.owns(app, "optic", "hi840"), "any rifle saves, and nothing becomes owned")
+  app.settings.career_locks = true
+
+  -- 11. A build goal met with a rifle too dear to keep still gives the badge.
+  fresh(0)
+  local goal = D.build_goals[4] -- Southpaw: a left-hand twist
+  app.scene = Menu.new(app, "workshop")
+  local r = Builder.new_rifle(D.rifle_by_id("308"))
+  r.twist_dir, r.twist, r.len_manual = -1, 10, false
+  r.parts.optic, r.parts.action, r.parts.barrel, r.parts.stock = "hi840", "bnc", "hv30", "bench"
+  D.finish_custom(r)
+  app.scene:open_builder(r, nil, goal)
+  step(1)
+  b = app.scene
+  local conds, met = Builder.eval_goal(goal, b.pv)
+  if not met then for _, c in ipairs(conds) do print(c.label, c.want, c.have, c.ok) end end
+  save_row(b)
+  check(met and app.career.badges["wb_" .. goal.id] and #app.custom == 0, "badge given, rifle not kept")
+  check(app.scene.screen == "workshop" and app.scene.note:find("Southpaw", 1, true) and app.scene.note:find("short", 1, true), "and the workshop says so")
+  check(Shop.cash(app) == goal.reward * Shop.PER_POINT, "the badge's money is paid")
+  capture("143_workshop_goal_short")
+
+  -- 12. Preset numbers only change to an action the player has.
+  fresh(0)
+  b = new_build()
+  b.sel = idx("Start from")
+  local owned_action = true
+  for _ = 1, #D.rifles do
+    press("a", 1)
+    owned_action = owned_action and Shop.owns(app, "action", b.edit.parts.action)
+  end
+  check(owned_action and Shop.cart(app, b.edit, b.st.had) == 0, "\"Start from\" never adds a part to pay for")
+
+  -- 13. The title and settings screens still draw with money about.
+  fresh(120)
+  Shop.earn(app, 900)
+  app.custom = {}
+  for i = 1, Menu.MAX_CUSTOM do
+    local c = Builder.new_rifle(D.rifle_by_id("308")); c.id, c.name = "custom" .. i, "Rifle number " .. i
+    app.custom[i] = D.finish_custom(c)
+  end
+  app.scene = Menu.new(app, "workshop"); app.scene.sel = 1; step(1)
+  capture("144_workshop_full")
+  b = Menu.new(app, "workshop")
+  app.scene = b
+  b:open_builder(app.custom[1], 1)
+  b = app.scene
+  b.edit.parts.barrel, b.edit.parts.optic = "cf24", "hi840"
+  D.finish_custom(b.edit); b.pv = Builder.preview(b.edit)
+  b.sel = idx("Optic"); step(1)
+  capture("145_builder_two")
+
+  print(fails == 0 and "shop checks passed" or (fails .. " checks FAILED"))
+end
+
 local S = scripts[SCRIPT]
 assert(S, "no script " .. SCRIPT)
 S()

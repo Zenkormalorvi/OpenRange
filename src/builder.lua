@@ -27,7 +27,7 @@ end
 local function cycle(list, i, dir) return (i - 1 + dir) % #list + 1 end
 
 -- Load a preset's numbers into the rifle (keeping the scope and build).
-local function load_preset(r, p)
+local function load_preset(r, p, st)
   for _, k in ipairs({ "mv_sd", "mass", "dia", "length", "twist", "sight", "zero", "bc", "drag", "mv_temp" }) do r[k] = p[k] end
   r.load_mv = p.mv
   r.len_manual = true
@@ -37,7 +37,10 @@ local function load_preset(r, p)
   -- The action nearest the preset's accuracy.
   local best, bd = r.parts.action, math.huge
   for _, a in ipairs(D.parts.action) do
-    if math.abs(a.moa - p.precision) < bd then best, bd = a.id, math.abs(a.moa - p.precision) end
+    -- Under a budget only an action the player has will do.
+    if (not (st and st.usable) or st.usable("action", a.id)) and math.abs(a.moa - p.precision) < bd then
+      best, bd = a.id, math.abs(a.moa - p.precision)
+    end
   end
   r.parts.action = best
 end
@@ -50,7 +53,7 @@ Builder.fields = {
     adjust = function(r, st, dir)
       st.base = cycle(D.rifles, st.base, st.picked and dir or 0)
       st.picked = true
-      load_preset(r, D.rifles[st.base])
+      load_preset(r, D.rifles[st.base], st)
     end },
   { name = "Caliber", help = "Bullet diameter.",
     label = function(r) return D.calibers[caliber_index(r.dia)][2] end,
@@ -159,9 +162,12 @@ local function part_help(kind, r, st)
   if p.w and p.w > 0 then extra[#extra + 1] = string.format("%.1f lb", p.w) end
   extra[#extra + 1] = string.format("$%d", p.price)
   bits[#bits + 1] = table.concat(extra, ", ") .. "."
+  if st.price then
+    bits[#bits + 1] = st.price(kind, p.id) and "Not yet yours: bought when you save." or "Yours: nothing to pay."
+  end
   if st.locked then
     local n = 0
-    for _, q in ipairs(D.parts[kind]) do if st.locked(q) then n = n + 1 end end
+    for _, q in ipairs(D.parts[kind]) do if st.locked(q, kind) then n = n + 1 end end
     if n > 0 then bits[#bits + 1] = string.format("%d more unlock with career points.", n) end
   end
   return table.concat(bits, " ")
@@ -170,14 +176,18 @@ end
 local function part_field(kind)
   return {
     name = PART_NAMES[kind], part = kind,
-    label = function(r) return D.part(kind, r.parts[kind]).name end,
+    label = function(r, st)
+      local p = D.part(kind, r.parts[kind])
+      local price = st and st.price and st.price(kind, p.id)
+      return price and (p.name .. "  $" .. price) or p.name
+    end,
     help = function(r, st) return part_help(kind, r, st) end,
     adjust = function(r, st, dir)
       local list = D.parts[kind]
       local _, i = D.part(kind, r.parts[kind])
       for _ = 1, #list do
         i = cycle(list, i, dir)
-        if not (st.locked and st.locked(list[i])) then break end
+        if not (st.locked and st.locked(list[i], kind)) then break end
       end
       r.parts[kind] = list[i].id
     end,

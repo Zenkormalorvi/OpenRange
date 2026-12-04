@@ -28,7 +28,7 @@ PortMaster, and the Wi-Fi code
   `net.lua` (Wi-Fi session), `spot.lua` (spotter's screen), `handload.lua`
   (cartridges, nodes, pressure, wear factor, saved-load checks), `bench.lua`
   (the load bench: groups and ladders), `mirage.lua` (heat shimmer for the
-  scope and the spotter screen), `audio.lua`,
+  scope and the spotter screen), `shop.lua` (the parts budget), `audio.lua`,
   `input.lua`, `fonts.lua`, `util.lua`, `version.lua`.
 - `tests/`: headless harness and checks (see below).
 - `port/`: PortMaster `port.json` and launcher `Open Range.sh`.
@@ -47,7 +47,7 @@ PortMaster, and the Wi-Fi code
   - `texlua tests/visibility.lua .`
   - `mkdir -p /tmp/r_X; texlua tests/headless.lua . /tmp/r_X X` for X in
     `tour stress debrief features workshop gallery targets modes goals versus parts
-    handload wind delay`.
+    handload wind delay shop`.
     Each prints `... checks passed` (tour, gallery, targets and stress just run and
     capture). Draw calls go to JSONL; `python3 tests/render.py /tmp/r_X` turns them
     into PNGs (needs Pillow).
@@ -97,16 +97,21 @@ PortMaster, and the Wi-Fi code
   a table (`send`, `recv`, `close`) so tests use `Net.hub()`.
 - Career locks (`settings.career_locks`): rifles, venues and parts unlock with
   career points; build-goal builds ignore the part locks.
+- Parts budget (`src/shop.lua`): `career.shop = { cash, owned }`. `add_points`
+  pays `Shop.PER_POINT` per point. A part is free if its `unlock` is 0, else
+  it must be owned (keys `"kind:id"`) or already on the rifle being edited
+  (`st.had`). Only `M:save_rifle` spends. A loaded career without `shop` is
+  from before the budget and is granted what it could already use
+  (`Shop.ensure`). A new default career must carry an empty `shop`.
 - Layout rule of thumb: 640x480, `Fonts.small` rows about 16-20 px. The right panel
   of the builder is dense; check it with the `parts` and `goals` screenshots.
 
 ## Ideas not built yet
 
-More bench work (comparing two builds side by side, bullet
-and primer choices, a temperature test); a parts budget
-(prices exist, nothing is spent); a season with named rivals; PRS-style stages
-from awkward positions; duel upgrades (lateral movement, rounds with swapped
-positions); sharing rifles as short codes.
+More bench work (comparing two builds side by side, bullet and primer choices,
+a temperature test); a season with named rivals; PRS-style stages from awkward
+positions; duel upgrades (lateral movement, rounds with swapped positions);
+sharing rifles as short codes.
 
 ## Origin
 

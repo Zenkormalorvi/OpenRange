@@ -14,6 +14,7 @@ local Net = require("src.net")
 local Version = require("src.version")
 local Spot = require("src.spot")
 local Load = require("src.handload")
+local Shop = require("src.shop")
 local Bench = require("src.bench")
 
 local G = love.graphics
@@ -41,7 +42,7 @@ M.SETTINGS = {
     labels = { "Calculator", "DOPE card", "None" },
     help = "Calculator: live solution for any range, angle and wind. DOPE card: a fixed table printed at the start. None: you do the work (a rangefinder and the weather meter remain)." },
   { key = "career_locks", name = "Career locks", values = { true, false }, labels = { "On", "Off (all open)" },
-    help = "On: win match points to unlock rifles and venues. Off: everything is open." },
+    help = "On: points unlock rifles and venues and pay for parts. Off: all open and free." },
   { key = "detail", name = "Scenery detail", values = { "high", "low" }, labels = { "High", "Low (faster)" },
     help = "Low draws less scenery. Try it if the frame rate drops on the handheld." },
   { key = "sway", name = "Wobble", values = { "real", "low", "off" }, labels = { "Realistic", "Low", "Off" } },
@@ -135,8 +136,25 @@ function M:open_builder(rifle, index, goal)
   end
   local app = self.app
   local sc = M.new(app, "builder")
-  sc.edit, sc.st = r, { base = 1, index = index,
-    locked = (not goal) and function(p) return app.settings.career_locks and app:points() < (p.unlock or 0) end or nil }
+  local st = { base = 1, index = index }
+  if index then
+    -- Whatever the saved rifle already carries stays its own.
+    st.had = {}
+    for k, v in pairs(r.parts) do st.had[k] = v end
+  end
+  local function mine(kind, id) return (st.had and st.had[kind] == id) or Shop.owns(app, kind, id) end
+  if not goal then
+    st.locked = function(p, kind)
+      return app.settings.career_locks and app:points() < (p.unlock or 0) and not mine(kind, p.id)
+    end
+    st.usable = function(kind, id) return not app.settings.career_locks or mine(kind, id) end
+  end
+  if app.settings.career_locks then
+    st.price = function(kind, id)
+      if not mine(kind, id) then return D.part(kind, id).price end
+    end
+  end
+  sc.edit, sc.st = r, st
   sc.goal = goal
   sc.pv = Builder.preview(r)
   self.app:set_scene(sc)
@@ -188,25 +206,48 @@ function M:save_rifle()
   local app = self.app
   local r = self.edit
   D.finish_custom(r)
+  -- A build goal is judged first: it can be met even if the rifle is too
+  -- dear to keep.
+  local won, goal_met = {}, false
+  if self.goal then
+    local _, ok = Builder.eval_goal(self.goal, Builder.preview(r))
+    goal_met = ok
+  end
+  local paid, price = Shop.buy(app, r, self.st.had)
+  if not paid and goal_met then
+    -- The badge's own pay may be what covers it.
+    local nm = app:award("wb_" .. self.goal.id)
+    if nm then won[#won + 1] = nm; app:save() end
+    paid, price = Shop.buy(app, r, self.st.had)
+    if not paid then
+      local sc = M.new(app, "workshop")
+      sc.note = (nm and ("Badge: " .. nm .. ". ") or "Goal met. ") .. "Not kept: " .. Shop.money(price - Shop.cash(app)) .. " short."
+      app:set_scene(sc)
+      A.play("beep", 0.3)
+      return
+    end
+  end
+  if not paid then
+    self.st.msg = string.format("Not enough money: the new parts cost %s and you have %s.", Shop.money(price), Shop.money(Shop.cash(app)))
+    A.play("beep", 0.2)
+    return
+  end
   if not r.id then r.id = app:next_custom_id() end
   r.name = unique_name(app, r, self.st.index)
   local idx = self.st.index or (#app.custom + 1)
   app.custom[idx] = r
   app.settings.rifle = r.id
-  local won = {}
   local gn = app:award("gunsmith")
   if gn then won[#won + 1] = gn end
-  if self.goal then
-    local _, ok = Builder.eval_goal(self.goal, Builder.preview(r))
-    if ok then
-      local nm = app:award("wb_" .. self.goal.id)
-      if nm then won[#won + 1] = nm end
-    end
+  if goal_met then
+    local nm = app:award("wb_" .. self.goal.id)
+    if nm then won[#won + 1] = nm end
   end
   app:save()
   local sc = M.new(app, "workshop")
   sc.sel = idx
   if #won > 0 then sc.note = "Badge: " .. table.concat(won, ", ") end
+  if price > 0 then sc.note = "Bought " .. Shop.money(price) .. " of parts. " .. (sc.note or "") end
   app:set_scene(sc)
   A.play("beep", 0.3)
 end
@@ -358,7 +399,7 @@ function M:update(dt)
       elseif self.sel == goals_i then
         self.app:set_scene(M.new(self.app, "goals"))
       elseif has_new then
-        self:open_builder(Builder.new_rifle(self.app:rifle_by_id(s.rifle)), nil)
+        self:open_builder(Shop.fit(self.app, Builder.new_rifle(self.app:rifle_by_id(s.rifle))), nil)
       end
     elseif I.pressed("start") and custom[self.sel] then
       self:bench_saved(self.sel)
@@ -415,6 +456,7 @@ function M:update(dt)
     if I.pressed("b") or I.pressed("a") then self.app:set_scene(M.new(self.app, "challenges")) end
   elseif self.screen == "builder" then
     local r, st = self.edit, self.st
+    if I.pressed("up") or I.pressed("down") then st.msg = nil end
     local f = Builder.fields[self.sel]
     if f then
       local dir, big = 0, false
@@ -423,6 +465,7 @@ function M:update(dt)
       elseif I.pressed("zoomin") then dir, big = 1, true
       elseif I.pressed("zoomout") then dir, big = -1, true end
       if dir ~= 0 then
+        st.msg = nil
         f.adjust(r, st, dir, big)
         D.finish_custom(r)
         self.pv_dirty, self.pv_changed = true, self.time
@@ -661,6 +704,10 @@ function M:draw()
     if #custom < M.MAX_CUSTOM then names[#names + 1] = "+ New rifle" end
     names[#names + 1] = "Build goals"
     item_list(names, self.sel, 40, 76, 30, 270)
+    G.setFont(Fonts.small)
+    G.setColor(0.62, 0.9, 0.62)
+    G.print(self.app.settings.career_locks and ("Money " .. Shop.money(Shop.cash(self.app)) .. "  (buys parts)")
+      or "Career locks off: parts are free", 36, 56)
     panel(334, 20, 286, 440)
     local r = custom[self.sel]
     if r then
@@ -1019,6 +1066,13 @@ function M:draw()
     G.setFont(Fonts.medium)
     G.setColor(1, 0.85, 0.4)
     G.print(self.st.index and "Edit rifle" or "New rifle", 28, 20)
+    local budget = self.app.settings.career_locks
+    local owed = Shop.cart(self.app, r, self.st.had)
+    if budget then
+      G.setFont(Fonts.small)
+      G.setColor(0.62, 0.9, 0.62)
+      G.printf("Money " .. Shop.money(Shop.cash(self.app)), 130, 24, 186, "right")
+    end
     local rowh = 18
     for i = 1, Builder.N + 3 do
       local y = 40 + (i - 1) * rowh
@@ -1036,6 +1090,10 @@ function M:draw()
       else
         G.setFont(Fonts.small)
         G.print(i == Builder.N + 1 and "Save rifle" or (i == Builder.N + 2 and "Bench test (100 yd)" or "Cancel"), 30, y + 2)
+        if i == Builder.N + 1 and owed > 0 then
+          if owed > Shop.cash(self.app) then G.setColor(1, 0.55, 0.45) else G.setColor(0.62, 0.9, 0.62) end
+          G.printf("buys " .. Shop.money(owed) .. " of parts", 130, y + 2, 186, "right")
+        end
       end
     end
     -- Live readout.
@@ -1111,7 +1169,8 @@ function M:draw()
       help_y = 368
     end
     G.setColor(0.8, 0.82, 0.85)
-    local help = f and ((type(f.help) == "function" and f.help(r, self.st)) or f.help or (D.reticle_by_id(r.reticle).info))
+    if self.st.msg then G.setColor(1, 0.6, 0.5) end
+    local help = self.st.msg or f and ((type(f.help) == "function" and f.help(r, self.st)) or f.help or (D.reticle_by_id(r.reticle).info))
       or (self.sel == Builder.N + 2 and "Shoot five-shot groups and ladder tests with this load. B on the bench comes back here.")
       or "A on Save keeps the rifle. B backs out without saving."
     G.printf(help, 358, help_y, 250)

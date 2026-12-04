@@ -182,7 +182,8 @@ Settings → Forgiving plates makes targets 30% larger.
 
 ## Career, drill and logbook
 
-- **Career points** come from matches (your score) and Wind Drills. They
+- **Career points** come from matches (your score), Wind Drills, challenges
+  and badges. Each also pays $15 for parts (see Rifle Workshop). Points
   unlock rifles and venues and raise your rank. Settings → Career locks turns
   the locks off.
 - **Wind Drill:** ten rounds at far plates. Call the wind in the calculator
@@ -203,7 +204,8 @@ your settings). Start from any preset, then set:
 - the **handload**: cartridge, powder charge and seating depth (see below);
 - twist rate and twist direction. Left-hand twist pushes spin drift left;
 - scope height and zero distance, and the reticle;
-- **parts**, each with a price and the career points that unlock it:
+- **parts**, each with a price and the career points that put it on sale
+  (see "Money and parts"):
   - **Barrel** (20-30 in; length sets velocity, stiffness sets accuracy and
     heat, stainless lasts longer; carbon is light and expensive);
   - **Action** (budget to benchmrest: the basic accuracy, 0.85 to 0.15 MOA);
@@ -227,6 +229,23 @@ leaves it under-stabilised: groups open up, and below 1.0 it tumbles and
 loses drag as well, so the range warns you. Custom rifles show up in the
 rifle list for every mode. L1/R1 take big steps; X deletes in the workshop and
 Start takes the selected rifle to the bench.
+
+### Money and parts
+
+Every career point you earn also pays $15. Points still decide what is on
+sale; money buys it. In the builder a part you do not have shows its price,
+and the **Save rifle** row shows what saving will cost. Nothing is spent
+while you browse or bench test.
+
+- Starter parts (on sale from the start) are free.
+- A part is bought once and then fits any rifle you build, even after the
+  rifle it came on is deleted.
+- Parts already on a saved rifle stay on it at no charge.
+- A career from before this keeps every part its points had unlocked and
+  every part on its saved rifles. It starts with $0 and earns from there.
+- Settings → Career locks off removes the budget: everything is free, and
+  rifles built that way give you nothing to keep for later.
+- Re-barrelling a worn rifle is free.
 
 ### Handloading
 
@@ -273,7 +292,9 @@ Building is a small game of its own:
   Touch", "Featherweight" or "Bargain Hunter" with requirements on recoil, weight,
   cost, accuracy, wind drift, drop and so on. Goal builds ignore the unlock levels.
   The builder shows a live checklist; saving a rifle that meets it earns a
-  badge and career points.
+  badge and career points. If
+  you cannot pay for the parts, the badge is still yours but the rifle is not
+  kept.
 
 ## Rifles and venues
 
@@ -350,6 +371,7 @@ texlua tests/headless.lua . /tmp/shots targets                                  
 texlua tests/headless.lua . /tmp/shots modes                                        # zones, movers, poppers, gongs, slow motion, ghost line
 texlua tests/headless.lua . /tmp/shots goals                                        # challenges, daily, field stage, build goals, wear
 texlua tests/headless.lua . /tmp/shots parts                                        # workshop parts, tracking error, locks, old rifles
+texlua tests/headless.lua . /tmp/shots shop                                         # money, buying parts, old careers, bad save data
 texlua tests/headless.lua . /tmp/shots handload                                     # powder charge, nodes, bench, wear, old saves
 texlua tests/headless.lua . /tmp/shots wind                                         # gust fronts, mirage, spotter view, No Meter
 texlua tests/headless.lua . /tmp/shots delay                                        # sound travel time, duel reports, spotter audio
