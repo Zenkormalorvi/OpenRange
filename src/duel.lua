@@ -13,6 +13,13 @@ Duel.NEAR_YD, Duel.NEAR_TARGET = 600, 12
 Duel.FAR_YD, Duel.FAR_TIME = 1100, 180
 Duel.BREAK = 7     -- seconds between rounds
 Duel.CRAWL = 1.5   -- least time still down after crawling
+-- Getting down takes a moment. A round that lands sooner after you start than
+-- this still finds you; one that lands later goes over you.
+Duel.DROP = 0.7
+Duel.REST = 2.5       -- before cover is ready again
+Duel.DIVE_REST = 30   -- the same, after diving from a round already fired
+-- Up close the silhouette is a small one: this tall at most (mil).
+Duel.NEAR_MIL = 0.85
 Duel.SPOT_NAME = { [-1] = "LEFT", [0] = "CENTRE", [1] = "RIGHT" }
 
 local atan2 = math.atan2 or math.atan
@@ -29,10 +36,35 @@ function Duel.rules(dist)
   return Duel.TARGET, Duel.TIME
 end
 
+-- Shrinks a near silhouette, which would otherwise hardly be missed. Its foot
+-- stays where it was. Both devices see the same distance, so they agree.
+function Duel.trim(tg)
+  if tg.kind ~= "ipsc" or tg.dist / 0.9144 >= Duel.NEAR_YD then return false end
+  local s = Duel.NEAR_MIL * tg.dist / 1000 / tg.h
+  if s >= 1 then return false end
+  local foot = tg.y - tg.h / 2
+  tg.w, tg.h = tg.w * s, tg.h * s
+  tg.y = foot + tg.h / 2
+  return true
+end
+
+-- True if cover taken now beats a round landing at `lands` (same clock).
+function Duel.beats(now, lands)
+  return lands ~= nil and lands - now >= Duel.DROP
+end
+
+-- True if a round fired at him when he was in `spot` finds him gone when it
+-- lands: down long enough, or already up again somewhere else.
+function Duel.gone(d, tg, spot, now)
+  if tg.hidden then return d.down_at ~= nil and now - d.down_at >= Duel.DROP end
+  return spot ~= nil and spot ~= d.theirs
+end
+
 -- Lays out the places the other silhouette can appear: its own shift and
 -- ours add up, so there are five, two to each side of the middle. Cuts a
 -- shooting lane to each, so none is hidden by the ground.
 function Duel.new(world, tg)
+  local small = Duel.trim(tg)
   local b = atan2(tg.z, tg.x)
   local flat = math.sqrt(tg.x * tg.x + tg.z * tg.z)
   local step = Duel.spacing(flat)
@@ -51,7 +83,7 @@ function Duel.new(world, tg)
   end
   local target, time = Duel.rules(tg.dist)
   return {
-    places = places, step = step, target = target, time = time,
+    places = places, step = step, target = target, time = time, small = small,
     round = 1, mine = 0, theirs = 0, moved = false,
     taken = 0,                       -- points against us this round
     wins = { me = 0, them = 0 }, total = { me = 0, them = 0 },

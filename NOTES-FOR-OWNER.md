@@ -1,6 +1,6 @@
 # Notes for the owner
 
-Work done from 0.12.0 to 0.17.0. Nothing here has run on real LÖVE, LuaJIT or
+Work done from 0.12.0 to 0.18.0. Nothing here has run on real LÖVE, LuaJIT or
 the handheld: everything was tested with the headless harness under a Lua 5.3
 interpreter.
 
@@ -16,15 +16,18 @@ placeholder, so I treated it as "not tested" and fixed nothing on that account.
 | 0.15.0 | PRS props drawn in the view, sliding out and in when you move |
 | 0.16.0 | A six-event season against five named rivals |
 | 0.17.0 | Rifles as short codes you can type into another handheld |
+| 0.18.0 | The weak points after 0.17.0: duel shots miss a man who got away, near duel silhouettes are small, season rivals share your help, Mojave PRS is harder |
 
-All five items are done, including both optional ones.
+0.18.0 came from "do the changes and update the repo", which I read as fixing
+the weak points I had reported. If you meant something else, say what.
 
 Last full run: solver check 3.475e-10, all targets visible, and all 22 headless
-scripts pass. `ob/` is unchanged. The `stress` mean frame time, run alternately,
-was 28.7, 27.7 and 30.8 ms for 0.12.0 and 28.2, 29.2 and 28.8 ms for 0.17.0,
-which I read as no change. `stress` shoots on the plain range, so it does not
-cover drawing the props. A save written by 0.12.0 loads in 0.17.0 with its
-points, money, parts, scores, settings and both custom rifles.
+scripts pass. `ob/` is unchanged. The `stress` mean frame time over eight
+alternating runs averaged 29.3 ms for 0.17.0 and 29.8 ms for 0.18.0, inside the
+27.8 to 30.9 ms spread of single runs. `stress` shoots on the plain range, so it
+does not cover drawing the props. A save written by 0.12.0 loaded in 0.17.0 with
+its points, money, parts, scores, settings and both custom rifles; 0.18.0 does
+not change the save format.
 
 ## Try these first on the device
 
@@ -45,8 +48,11 @@ points, money, parts, scores, settings and both custom rifles.
 5. Workshop: press SELECT on a handloaded rifle, then **Enter a code** and type
    it back in, on a second handheld if you can. Get one character wrong on
    purpose: it should be refused.
-6. With two handhelds on 0.17.0: a whole sniper duel and a spotter round. If one
-   can run an older build, check the refusal message too.
+6. With two handhelds on 0.18.0: a whole sniper duel and a spotter round. Near
+   (Prairie or Canyon), can you see and hit the small silhouette? Far, watch for
+   the flash and press X: does the dive work, does the other screen say you were
+   gone, and does 30 s feel right? If one handheld can run an older build, check
+   the refusal message too.
 7. Still unchecked from earlier: reading the mirage on Mojave, the delayed gong
    at Alpine, and Challenges → No Meter.
 
@@ -75,6 +81,19 @@ points, money, parts, scores, settings and both custom rifles.
 Every choice I made is listed under its version in `CHANGELOG.md`. The ones
 most likely to matter to you:
 
+### The 0.18.0 fixes
+
+- **A dive costs 30 s of cover** (otherwise 2.5 s). Free dodging stalled long
+  duels in the model. Even so, far rounds against a watchful shooter are won on
+  points less often (practised, 1,600 yd: 89% to 62%) and draws go up.
+- **Near silhouettes are at most 0.85 mil tall.** A practised shooter hits about
+  87% and a new one about 63%. It is the same cardboard shape on its stake, only
+  smaller, and the stake looks long under it.
+- **Season rivals get your wobble and forgiving plates.** Turning wobble off
+  now leaves a modelled practised shooter where they were, about 4th.
+- **Mojave PRS has its own targets** and now sits between Prairie and Canyon.
+  Its barricade stage still opens with two easy shots at the 500 yd gong.
+
 ### Balance (0.14.0)
 
 All of it rests on a modelled shooter, so use it to compare, not to forecast.
@@ -85,10 +104,9 @@ All of it rests on a modelled shooter, so use it to compare, not to forecast.
 - **Nodes and seating depth show more clearly.** Group size now runs from about
   0.80x to 1.22x of rated accuracy.
 - **PRS:** every prop wobbles more, though that moves hit rates only a few
-  points; tilt and wind matter far more. No target past 1,350 yd is used, which
-  made **Mojave the easiest course** (a practised .308 about 14 of 18) and left
-  Alpine the hardest (about 6.5). Off the Props stays at 12, and old PRS bests
-  are kept.
+  points; tilt and wind matter far more. No target past 1,350 yd is used.
+  Alpine is the hardest course (a practised .308 about 6.5 of 18). Off the Props
+  stays at 12, and old PRS bests are kept.
 - **Duel rounds:** first to 12 when the silhouette is under 600 yd, and 180 s
   beyond 1,100 yd.
 
@@ -105,8 +123,7 @@ All of it rests on a modelled shooter, so use it to compare, not to forecast.
   averages about 4th and wins about one season in ten, an expert wins about
   three in four, a new shooter finishes near the back. The numbers are in
   `RIVALS` in `src/season.lua`.
-- Rivals shoot your rifle and do not follow your settings, so **turning wobble
-  down makes a season easier.**
+- Rivals shoot your rifle.
 - One rifle for the whole season, at least 1,800 fps (no .22). Every venue is
   open to entrants whatever their career points.
 - The top three get 30, 15 and 8 career points; the winner gets the Champion
@@ -132,10 +149,10 @@ All of it rests on a modelled shooter, so use it to compare, not to forecast.
 - Nothing on the list is left half done.
 - Balance, rival strength and how the props look in the hand are untested by a
   person.
-- Duel silhouettes under about 450 yd are still hit nearly every time, so a near
-  round is mostly a race. A smaller silhouette might change that; I did not try
-  it.
-- In the duel, a bullet already fired still counts if the target ducks or crawls
-  while it is in the air (ducking worked this way before).
+- The dive and the small silhouette are measured only with a model. Whether
+  seeing the flash and reacting is fair on this screen needs two people.
+- Over Wi-Fi the shooter's handheld decides whether the other got away. With a
+  poor link, a dive made right at the limit may be judged differently from what
+  the diver saw.
 
 More ideas are at the end of `HANDOFF.md`.

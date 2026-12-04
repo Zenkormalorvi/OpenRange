@@ -861,7 +861,7 @@ function M:draw_season()
   G.setFont(Fonts.small)
   if not s then
     G.setColor(0.85, 0.87, 0.9)
-    G.printf("Pick one rifle for the whole season. The rivals shoot the same rifle, targets and weather as you.", 36, 332, 268)
+    G.printf("Pick one rifle for the whole season. The rivals get your rifle, targets, weather, wobble and plate help.", 36, 332, 268)
     G.printf(string.format("Places score %s. Every venue is open to season entrants.", table.concat(Season.POINTS, ", ")), 36, 380, 268)
   elseif next_k then
     local ev = Season.EVENTS[next_k]

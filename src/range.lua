@@ -141,8 +141,10 @@ function R.new(opts)
         local seq = {}
         for i = 1, 60 do seq[i] = 1 end
         st = { name = "Duel", pos = pos, time = self.duel.time, seq = seq,
-          info = string.format("The silhouette is the other shooter.\nA zone 4, C 2, D 1.\nFirst to %d takes the round. Best of %d.", self.duel.target, Duel.ROUNDS) }
+          info = string.format("The %ssilhouette is the other shooter.\nA zone 4, C 2, D 1.\nFirst to %d takes the round. Best of %d.",
+          self.duel.small and "small " or "", self.duel.target, Duel.ROUNDS) }
         self.cover_t, self.cover_cd, self.hit_flash, self.taken = 0, 0, 0, 0
+        self.duel_t = 0   -- runs through the pause menu, like the other device
       elseif self.vmode == "spotter" then
         st = { name = "Spotter team", pos = pos, time = 240, seq = self:pick_targets(6, true),
           info = "Only your spotter can see the mirage. He reads the wind and your misses: wait for the call." }
@@ -181,7 +183,8 @@ function R.new(opts)
   if opts.season then
     -- A season event: the rivals shoot it now, on these targets.
     self.season, self.event = opts.season, opts.event
-    self.rivals = Season.field(self, opts.event)
+    self.help = Season.help(self.settings)
+    self.rivals = Season.field(self, opts.event, self.help)
   end
   return self
 end
@@ -408,7 +411,8 @@ function R:fire()
   if self.versus and (self.vmode == "duel" or (self.vmode == "spotter" and self.vrole == "shooter")) then
     self.versus:event("fired")
   end
-  self.flights[#self.flights + 1] = { res = res, t = 0, called = called, n = self.shots + 1, round = self.duel and self.duel.round }
+  self.flights[#self.flights + 1] = { res = res, t = 0, called = called, n = self.shots + 1, round = self.duel and self.duel.round,
+    spot = self.duel and self.duel.theirs }
   self._last_res = res
   self.shots = self.shots + 1
   local pitch = 1.15 - math.min(0.4, self.preset.recoil / 30)
@@ -516,6 +520,8 @@ function R:enemy_fired()
   local tg = self.world.targets[1]
   if not tg then return end
   local d = tg.dist
+  -- Their round lands about when mine would, with the same rifle.
+  self.incoming = self.duel_t + S.tof(self.rifle, d)
   local delay = d / self.world.sound_speed
   local quiet = self.preset.suppressed
   if not quiet and not tg.hidden then
@@ -531,8 +537,29 @@ function R:enemy_fired()
   for i, e in ipairs(self.venue.echo or {}) do A.later(delay + e, "echo", vol * 0.45 / i, pitch) end
 end
 
+-- Sniper duel: the round went where he had been.
+function R:resolve_gone(fl)
+  local res = fl.res
+  local imp = res.impact
+  fl.gone = true
+  self:make_debrief(fl)
+  self:popup(imp.x, imp.y + 0.3, imp.z, "gone", { 1, 0.75, 0.45 }, true)
+  A.later(math.sqrt(imp.x ^ 2 + imp.z ^ 2) / self.world.sound_speed, "thud", 0.3, A.far_pitch(imp.x))
+  local text = "He was gone before your round got there."
+  self:message(text, 5)
+  self.log[#self.log + 1] = { n = fl.n, hit = false, text = text }
+  self.app:note_spotter_shot()
+  local m = self.match
+  m.pending = math.max(0, m.pending - 1)
+  if m.state == "live" then self.versus:event("near") end
+end
+
 function R:resolve(fl)
   local res = fl.res
+  if self.duel and self.match.state == "live" and res.impact and res.impact.kind == "target" and fl.round == self.duel.round
+    and Duel.gone(self.duel, res.impact.target, fl.spot, self.duel_t) then
+    return self:resolve_gone(fl)
+  end
   local imp = res.impact
   local w = self.world
   local c = res.call
@@ -723,7 +750,7 @@ function R:make_debrief(fl)
   local inp = res.inp
   local ok, an = pcall(S.analyze, self.rifle, self.world, self.settings, res)
   if not ok then an = nil end
-  local db = { n = fl.n, an = an, match_live = self.match and self.match.state == "live" }
+  local db = { n = fl.n, an = an, match_live = self.match and self.match.state == "live", gone = fl.gone }
   if inp and #res.flight > 1 then
     local yaw, pitch = inp.yaw, inp.pitch
     local cy, sy, tp = math.cos(yaw), math.sin(yaw), math.tan(pitch)
@@ -812,6 +839,13 @@ function R:take_cover()
   if self.cover_t > 0 or self.cover_cd > 0 then return false end
   self.cover_t = 1.8
   self.duel.moved = false
+  -- Diving from a round already on its way: stay down until it has passed,
+  -- and be slow to manage it again.
+  self.dived = Duel.beats(self.duel_t, self.incoming)
+  if self.dived then
+    self.cover_t = math.max(self.cover_t, self.incoming - self.duel_t + 0.4)
+    self:message(string.format("You dive. Cover again %d s after you are up.", Duel.DIVE_REST), 3)
+  end
   self.versus:event("duck", 1)
   return true
 end
@@ -844,6 +878,7 @@ function R:duel_round_over(me, them)
   -- Both of us start the next round up, in the middle spot.
   if self.cover_t > 0 then v:event("duck", 0) end
   self.cover_t, self.cover_cd = 0, 0
+  self.dived, self.owed, self.incoming, d.down_at = false, nil, nil, nil
   if d.mine ~= 0 then
     d.mine = 0
     Duel.place(d, self.world.targets[1])
@@ -898,7 +933,12 @@ function R:versus_events()
     local a = ev.args
     if ev.kind == "duck" and self.vmode == "duel" then
       local tg = self.world.targets[1]
-      if tg then tg.hidden = (a[1] == "1") end
+      if tg then
+        local down = (a[1] == "1")
+        if not down then self.duel.down_at = nil
+        elseif not tg.hidden then self.duel.down_at = self.duel_t end
+        tg.hidden = down
+      end
     elseif ev.kind == "hit" and self.vmode == "duel" then
       local pts = U.clamp(tonumber(a[2]) or 1, 0, 4)
       local st = self.match.state
@@ -906,7 +946,9 @@ function R:versus_events()
         self.duel.taken = self.duel.taken + pts
         self.taken = (self.taken or 0) + pts
         self.hit_flash = 0.7
-        self.cover_t, self.cover_cd, self.duel.moved = 3, 0, false
+        -- A hit puts you down, but does not shorten a wait left from a dive.
+        if self.cover_cd > Duel.REST then self.owed = self.cover_cd end
+        self.cover_t, self.cover_cd, self.duel.moved, self.dived = 3, 0, false, false
         v:event("duck", 1)
         A.play("gong", 0.4)
         self:message(string.format("HIT! %s zone, %d against you.", tostring(a[1]), pts), 3)
@@ -951,6 +993,7 @@ function R:pump_versus(dt)
   local v, m = self.versus, self.match
   if not v then return end
   v.clock = self.world.time
+  if self.duel_t then self.duel_t = self.duel_t + dt end
   if m then
     v:set_score(m.score + (m.state == "live" and m.stage_points or 0), m.stage_hits or 0, m.shots or 0,
       m.state == "done" or m.state == "summary")
@@ -975,7 +1018,8 @@ function R:pump_versus(dt)
     if self.cover_t > 0 then
       self.cover_t = self.cover_t - dt
       if self.cover_t <= 0 then
-        self.cover_t, self.cover_cd = 0, 2.5
+        self.cover_t, self.cover_cd = 0, self.dived and Duel.DIVE_REST or math.max(Duel.REST, self.owed or 0)
+        self.dived, self.owed = false, nil
         v:event("duck", 0)
       end
     else
@@ -1176,7 +1220,8 @@ function R:update(dt)
   for i = #self.flights, 1, -1 do
     local fl = self.flights[i]
     local k = 1
-    if sm ~= "off" and not fl.done and fl.res.tof >= 0.7 and fl.res.tof - fl.t < 0.45 then
+    -- No slow motion in a duel: he is ducking in real time.
+    if sm ~= "off" and not self.duel and not fl.done and fl.res.tof >= 0.7 and fl.res.tof - fl.t < 0.45 then
       k = 0.25
       slowing = true
       focus = fl
@@ -1354,6 +1399,15 @@ function R:settings_changed()
   local click = U.click_mil()
   self.dial_e = U.round(self.dial_e / click) * click
   self.dial_w = U.round(self.dial_w / click) * click
+  -- A season's rivals get the help you do. Before the clock starts that is
+  -- what is set now; after, the most that has been set during the event.
+  if self.season and not self.season_info then
+    local help = Season.help(self.settings, self.season_live and self.help or nil)
+    if help.wobble ~= self.help.wobble or help.forgiving ~= self.help.forgiving then
+      self.help = help
+      self.rivals = Season.field(self, self.event, help)
+    end
+  end
 end
 
 ---------------------------------------------------------------------------
@@ -1663,7 +1717,7 @@ function R:draw_match_overlay()
       elseif self.field then
         rule = "Zones: A full, C 60%, D 20%. Timer starts on A."
       elseif self.versus then
-        rule = ({ duel = "X: take cover. While down, left or right crawls one spot.", spotter = "Your spotter calls wind and corrections. Timer starts on A." })[self.vmode]
+        rule = ({ duel = "X: cover; left/right crawls. A dive can beat a far shot.", spotter = "Your spotter calls wind and corrections. Timer starts on A." })[self.vmode]
           or "Both of you shoot the same stage. Timer starts on A."
       end
     end
@@ -1837,8 +1891,13 @@ function R:draw_debrief()
   G.print(pager, X0 + PW - 12 - Fonts.small:getWidth(pager), Y0 + 10)
   if an then
     G.setFont(Fonts.medium)
-    G.setColor(an.hit and 0.5 or 1, an.hit and 1 or 0.55, an.hit and 0.5 or 0.45)
-    G.print(an.hit and "HIT" or "MISS", X0 + 190, Y0 + 8)
+    if db.gone then
+      G.setColor(1, 0.75, 0.45)
+      G.print("HE WAS GONE", X0 + 190, Y0 + 8)
+    else
+      G.setColor(an.hit and 0.5 or 1, an.hit and 1 or 0.55, an.hit and 0.5 or 0.45)
+      G.print(an.hit and "HIT" or "MISS", X0 + 190, Y0 + 8)
+    end
   end
 
   -- Chart frame.

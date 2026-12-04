@@ -2,6 +2,41 @@
 
 The version number lives in `src/version.lua`.
 
+## 0.18.0
+Fixes for the weak points listed after 0.17.0. Measurements are in
+`BALANCE.md`.
+- Sniper duel: a round already fired now misses if the other shooter gets down
+  at least 0.7 s before it lands, or crawls away. Taking cover against such a
+  round is a **dive**: you stay down until it has passed, and cover then takes
+  30 s to be ready again. The shooter is told he was gone, and the debrief
+  says so.
+- Sniper duel: a silhouette closer than 600 yd is now small (0.85 mil tall at
+  most). A practised shooter went from hitting it nearly every time to about
+  87%.
+- Sniper duel: no slow motion, since the other shooter moves in real time.
+- Season: the rivals now get the wobble setting and forgiving plates you do,
+  so turning wobble down no longer makes a season much easier.
+- PRS: the Mojave course has its own targets (500, 750, 800 and 1,300 yd,
+  including the 10 in plate) and is no longer the easiest.
+- Tests: `duel`, `season` and `balance` extended.
+- Choices made while building this:
+  - "Do the changes" was read as: fix the weak points reported after 0.17.0.
+    Judgement calls such as $20 a career point and how strong the rivals are
+    were left as they were.
+  - The 30 s wait is there because dodging for free stalled long duels in the
+    model: against a man who watches for the flash, a practised shooter's
+    1,600 yd round was won on points 5% of the time with the ordinary 2.5 s,
+    and 62% with 30 s.
+  - Getting hit still puts you down for three seconds, and does not cut short a
+    wait left from a dive.
+  - Duels under 600 yd are still first to 12.
+  - Switching wobble or forgiving plates during a season event gives the rivals
+    whichever of the old and new settings helps more. Before the clock starts
+    they simply follow.
+  - Events already shot keep their rival scores.
+  - Mojave PRS best scores from earlier versions are kept, though the course is
+    harder now.
+
 ## 0.17.0
 - Rifle codes. SELECT on a rifle in the workshop shows it as a short code
   (about 8 characters for a fresh build, 13 for a tuned one); **Enter a code**

@@ -1,4 +1,7 @@
-# Balance measurements (0.14.0)
+# Balance measurements
+
+The sections up to "Changes in 0.18.0" are the 0.14.0 pass. Where they differ,
+the later section is current (duel silhouettes, Mojave PRS, season help).
 
 Reproduce with:
 
@@ -117,3 +120,58 @@ under 600 yd; 180 s beyond 1,100 yd.
 
 Under 450 yd nearly every shot still hits, so a near round is mostly a race. A
 smaller silhouette would change that; it was not tried.
+
+## Changes in 0.18.0
+
+### Near duel silhouettes
+
+Under 600 yd the silhouette is now at most 0.85 mil tall (.308, first to 12 in
+120 s as before):
+
+| Shooter | Hits, before → after | Mean round, before → after | Won on points, after |
+|---|---|---|---|
+| New | 98-100% → 60-66% | 40-49 s → 87-94 s | 78-86% |
+| Practised | 100% → 85-88% | 27-30 s → 48-50 s | 100% |
+| Expert | 100% → 95-96% | 21-22 s → 33-34 s | 100% |
+
+### Dives
+
+The model's other shooter sees a round coming 8 times in 10 and takes 0.3 to
+1 s to react. Rounds won on points, with the 30 s wait after a dive:
+
+| Silhouette (flight) | New: no dives → dives | Practised | Expert |
+|---|---|---|---|
+| 750 yd (1.1 s) | 92% → 85% | 100% → 100% | 100% → 100% |
+| 1,200 yd (2.3 s) | 49% → 23% | 100% → 92% | 100% → 100% |
+| 1,600 yd (3.3 s) | 26% → 10% | 89% → 62% | 100% → 98% |
+
+With only the ordinary 2.5 s wait, a practised shooter's rounds against such a
+man fell to 13% at 1,200 yd and 5% at 1,600 yd, which is why the wait is long.
+Two new shooters far out now often finish on time with few points.
+
+### Mojave PRS course
+
+Hits out of 18 with a .308:
+
+| Shooter | Mojave, before → after | Prairie | Canyon | Alpine |
+|---|---|---|---|---|
+| New | 9.5 → 6.4 | 5.8 | 4.5 | 3.4 |
+| Practised | 13.6 → 9.9 | 10.3 | 8.5 | 6.5 |
+| Expert | 15.6 → 12.2 | 13.5 | 11.4 | 9.1 |
+
+With a 6.5 Creedmoor a practised shooter gets 12.2 (Prairie 13.1, Canyon 11.0,
+Alpine 9.0). The Off the Props badge stays at 12.
+
+### Season help
+
+Average finishing place of the modelled shooters over 30 seasons with a .308,
+and how often they win the season:
+
+| Wobble | New | Practised | Expert |
+|---|---|---|---|
+| Realistic | 5.6 (0%) | 3.7 (10%) | 1.5 (73%) |
+| Low | 5.7 (0%) | 3.7 (10%) | 1.4 (80%) |
+| Off | 5.8 (0%) | 3.8 (10%) | 1.3 (80%) |
+| Off, as it was in 0.17.0 | 5.6 (0%) | 2.8 (30%) | 1.1 (93%) |
+
+Forgiving plates make the rivals' targets 30% bigger too.

@@ -17,6 +17,9 @@ local MPH = B.MPS_PER_MPH
 Season.POINTS = { 10, 7, 5, 3, 2, 1 } -- championship points by finishing place
 Season.BONUS = { 30, 15, 8 }          -- career points for a season's top three
 Season.MIN_FPS = 1800                 -- slower rifles are not allowed in
+-- The rivals get the same help you do. For each wobble setting: k is the
+-- share of the wobble and tilt that is left, hold what it does to a hold.
+Season.WOBBLE = { real = { k = 1, hold = 1 }, low = { k = 0.5, hold = 0.95 }, off = { k = 0, hold = 0.8 } }
 
 -- hold: how far (mil, per axis) a shot strays from where they meant it, lying
 -- down; wind: their wind call error (mph); props: how much a bad position adds
@@ -147,6 +150,19 @@ function Season.ordinal(p) return ORDINAL[p] or (tostring(p) .. "th") end
 -- The rivals' shooting.
 ---------------------------------------------------------------------------
 
+-- The help in the settings, as { wobble =, forgiving = }. Given what an event
+-- has already had, keeps whichever helps more, so switching part way through
+-- gains nothing.
+function Season.help(settings, had)
+  local w = Season.WOBBLE[settings.sway] and settings.sway or "real"
+  local f = settings.forgiving == true
+  if had then
+    if Season.WOBBLE[had.wobble].k < Season.WOBBLE[w].k then w = had.wobble end
+    f = f or had.forgiving
+  end
+  return { wobble = w, forgiving = f }
+end
+
 -- What each error does at one target (all angles in mil).
 local function sensitivity(range, tg)
   local rifle, world, settings = range.rifle, range.world, range.settings
@@ -166,8 +182,11 @@ local function sensitivity(range, tg)
 end
 
 -- Each rival's score in event k, shot on this range's targets: points (one a
--- hit on a PRS course). The same season and rifle give the same scores.
-function Season.field(range, k)
+-- hit on a PRS course). The same season, rifle and help give the same scores.
+function Season.field(range, k, help)
+  help = help or Season.help(range.settings)
+  local wob = Season.WOBBLE[help.wobble]
+  local grow = help.forgiving and 1.3 or 1
   local st_list = range.match.stages
   local prs = range.mode == "prs"
   local rifle = range.rifle
@@ -188,16 +207,16 @@ function Season.field(range, k)
         if seen[t] == nil then seen[t] = sensitivity(range, tg) end
         local s = seen[t]
         local pos = D.position_by_id(st.legs and st.legs[Prs.leg_of(st, n)].pos or st.pos)
-        local hold = rv.hold * day * (1 + (pos.sway - 1) * 0.35 * rv.props)
+        local hold = rv.hold * wob.hold * day * (1 + (pos.sway - 1) * 0.35 * rv.props * wob.k)
         local up = g() * hold + g() * prec
         local right = g() * hold + g() * prec
-        local lean = math.rad((pos.tilt or 0) * rv.tilt + g() * 0.25 * pos.cant)
+        local lean = math.rad((pos.tilt or 0) * rv.tilt + g() * 0.25 * pos.cant) * wob.k
         local gust = g()
         if s then
           up = up + g() * rifle.mv_sd * s.mv
           right = right + gust * wind / 10 * s.wind10 + s.elev * math.sin(lean)
           if tg.motion then right = right + g() * tg.motion.speed * 0.2 / tg.dist * 1000 end
-          local hit = Targets.test(tg, right * tg.dist / 1000, up * tg.dist / 1000, 1)
+          local hit = Targets.test(tg, right * tg.dist / 1000, up * tg.dist / 1000, grow)
           if hit and hit.counts ~= false then
             score = score + (prs and 1 or Targets.points(tg.dist, hit.zone))
           end

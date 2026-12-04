@@ -2830,9 +2830,9 @@ function scripts.duel()
   app.settings.slowmo = "off"
 
   local hubs
-  local function linked()
+  local function linked(seed)
     local h = Net.hub()
-    local a = Net.new(h:endpoint("a"), "host", "0001", "Host", { seed = 321, rifle = "308", venue = "prairie", mode = "duel", swap = false })
+    local a = Net.new(h:endpoint("a"), "host", "0001", "Host", { seed = seed or 321, rifle = "308", venue = "prairie", mode = "duel", swap = false })
     local b = Net.new(h:endpoint("b"), "join", "0001", "Guest")
     for _ = 1, 10 do a:update(0.1); b:update(0.1) end
     a:start()
@@ -3043,6 +3043,125 @@ function scripts.duel()
   lm.vs.mode = 3; lm:vs_host()
   app.scene = lm; capture("157_duel_lobby")
   Menu.net_transport = function() return Net.udp_transport() end
+
+  -- 13. Up close the silhouette is small, with its foot where it was.
+  local low, wrong, others = 0, 0, 0
+  for _, v in ipairs(D.venues) do
+    for _, t0 in ipairs(W.new(v, 1).targets) do
+      if t0.kind == "ipsc" then
+        local w = W.new(v, 1)
+        local tg = w.targets[t0.n]
+        tg.motion, w.targets = nil, { tg }
+        local foot, wide, tall = tg.y - tg.h / 2, tg.w, tg.h
+        local d = Duel.new(w, tg)
+        if tg.dist / 0.9144 < Duel.NEAR_YD then
+          low = low + 1
+          if not (d.small and math.abs(tg.h / tg.dist * 1000 - Duel.NEAR_MIL) < 1e-6 and math.abs(tg.y - tg.h / 2 - foot) < 1e-9
+            and math.abs(tg.w / tg.h - wide / tall) < 1e-9 and math.abs(d.places[0].y - tg.y) < 1e-9) then wrong = wrong + 1 end
+        else
+          others = others + 1
+          if d.small or tg.w ~= wide or tg.h ~= tall then wrong = wrong + 1 end
+        end
+      end
+    end
+  end
+  check(low >= 3 and others >= 3 and wrong == 0, string.format("near silhouettes are small, others as they were (%d near, %d not)", low, others))
+
+  -- 14. Far off, a dive in time beats a round already fired.
+  local function far(seed)
+    local sa, sb = linked(seed)
+    ra, rb = new_range(sa), new_range(sb)
+    calm(ra); calm(rb)
+    ra.duel.target, rb.duel.target = 99, 99
+    app.scene = ra
+    live()
+  end
+  app.settings.slowmo = "slow"
+  far(325)
+  local yd = ra.world.targets[1].dist / 0.9144
+  local flight = S.tof(ra.rifle, ra.world.targets[1].dist)
+  check(yd > Duel.FAR_YD and flight > 2 and ra.world.targets[1].dist == rb.world.targets[1].dist and ra.world.targets[1].h == rb.world.targets[1].h,
+    string.format("a far duel on both devices (%.0f yd, %.1f s of flight)", yd, flight))
+  local function shoot(sc) aim(sc); sc:fire() end
+  local function until_landed(sc)
+    local n = 0
+    while #sc.flights > 0 and not sc.flights[1].done and n < 900 do both(1); n = n + 1 end
+    return n * DT
+  end
+  shoot(ra)
+  local took = until_landed(ra)
+  both(15)
+  check(ra.match.stage_points == 4 and math.abs(took - ra._last_res.tof) < 3 * DT,
+    string.format("it lands in real time, slow motion or not (%.2f s for %.2f)", took, ra._last_res.tof))
+  for _ = 1, 400 do both(1) end
+  local pts, hits, shots = ra.match.stage_points, ra.hits, ra.shots
+  rb.cover_cd, rb.cover_t = 0, 0
+  shoot(ra); both(12)
+  check(rb:take_cover() and rb.dived and rb.cover_t > flight - 0.5, "taking cover with a round on its way is a dive")
+  app.scene = rb; capture("212_duel_dive")
+  until_landed(ra); both(10)
+  check(ra.match.stage_points == pts and ra.hits == hits and ra.shots == shots + 1 and rb.duel.taken == pts, "the round goes over him")
+  local db = ra.debriefs[#ra.debriefs]
+  check(db.gone and db.an and db.an.hit and ra.msg:find("gone") and rb.msg:find("cracks past"), "both are told")
+  local up, right, sv, sh = db.an.up, db.an.right, 0, 0
+  for _, r in ipairs(db.an.rows) do sv, sh = sv + r.v, sh + r.h end
+  check(math.abs(sv - up) < 1e-6 and math.abs(sh - right) < 1e-6, "the debrief rows still add up")
+  check(app.logbook[#app.logbook].hit == false, "the logbook does not count it as a hit")
+  app.scene = ra; capture("213_duel_gone")
+  ra.overlay, ra.db_i = "debrief", #ra.debriefs
+  capture("214_duel_gone_debrief")
+  ra.overlay = nil
+  secs(3)
+  check(rb.cover_t <= 0 and rb.cover_cd > Duel.DIVE_REST - 5 and not ra.world.targets[1].hidden, "he is up again, with a long wait for cover")
+  check(not rb:take_cover(), "so the next round cannot be dodged")
+  app.scene = rb; capture("215_duel_dive_rest")
+  local left = rb.cover_cd
+  shoot(ra); until_landed(ra); both(15)
+  check(ra.match.stage_points == pts + 4 and rb.duel.taken == pts + 4, "and it hits")
+  secs(3.5)
+  check(rb.cover_t <= 0 and rb.cover_cd > left - 8, "being hit does not shorten the wait")
+
+  -- 15. Too late is too late; crawling away works; a new round forgets it all.
+  far(325)
+  shoot(ra)
+  local n = 0
+  while ra.flights[1].res.tof - ra.flights[1].t > Duel.DROP - 0.3 and n < 900 do both(1); n = n + 1 end
+  check(rb:take_cover() and not rb.dived, "a duck at the last moment is no dive")
+  until_landed(ra); both(15)
+  check(ra.match.stage_points == 4 and not ra.debriefs[#ra.debriefs].gone, "and the round still finds him")
+  far(325)
+  shoot(ra); both(3)
+  rb:take_cover(); rb:crawl(1); both(5)
+  until_landed(ra); both(15)
+  check(ra.match.stage_points == 0 and ra.debriefs[#ra.debriefs].gone and rb.duel.mine == 1, "crawling away from a far round works")
+  local fake = { theirs = 1 }
+  check(Duel.gone(fake, { hidden = false }, 0, 10) and not Duel.gone(fake, { hidden = false }, 1, 10)
+    and not Duel.gone(fake, { hidden = true }, 1, 10) and Duel.gone({ theirs = 0, down_at = 9 }, { hidden = true }, 0, 10)
+    and not Duel.gone({ theirs = 0, down_at = 9.8 }, { hidden = true }, 0, 10), "gone means down long enough, or up somewhere else")
+  rb.cover_t, rb.cover_cd, rb.dived, rb.incoming = 1, 20, true, rb.duel_t + 3
+  rb:duel_round_over(0, 0)
+  check(rb.cover_cd == 0 and not rb.dived and rb.incoming == nil, "a new round forgets the dive")
+
+  -- 16. Up close there is no time to dive, and the mark is small.
+  far(321)
+  check(ra.duel.small and ra.match.stages[1].info:find("small silhouette"), "the near duel says the silhouette is small")
+  ra.match.state, rb.match.state = "brief", "brief"
+  app.scene = ra; capture("216_duel_low_brief")
+  ra.match.state, rb.match.state = "live", "live"
+  ra.mag = 12
+  local yaw0 = ra.yaw
+  ra.yaw = ra.yaw + 0.003
+  both(3)
+  app.scene = ra; capture("217_duel_low_view")
+  ra.mag = 20; both(2)
+  capture("218_duel_low_zoomed")
+  ra.yaw = yaw0
+  shoot(ra); both(2)
+  check(rb:take_cover() and not rb.dived, "taking cover against a near shot is no dive")
+  secs(3.8)
+  check(ra.match.stage_points >= 2, "so the near round still scores")
+  check(rb.cover_cd > 0 and rb.cover_cd <= Duel.REST, "and cover is soon ready again")
+  app.settings.slowmo = "off"
 
   print(fails == 0 and "duel checks passed" or (fails .. " checks FAILED"))
 end
@@ -3670,16 +3789,32 @@ function scripts.season()
   check(pcall(function() app:new_season("308"); app:go_season(); step(2) end), "and the season screen still works")
   app.career.season, app.career.titles = nil, "lots"
   check(pcall(function() app:save(); app:load_save(); app:go_season(); step(2) end), "even with odd title counts")
-  app.settings.career_locks, app.settings.sway, app.settings.slowmo = false, "off", "off"
+  app.settings.career_locks, app.settings.sway, app.settings.slowmo = false, "real", "off"
 
   -- 12. Are the rivals a fair match? Thirty seasons of a modelled shooter
   -- with the .308 (see tests/balance.lua).
   local preset = D.rifle_by_id("308")
   local cache = {}
-  local function holds(sk, pos, k, prs)
-    local key = sk.id .. pos .. (prs and k or "")
-    cache[key] = cache[key] or Bal.holds(pos, preset, sk, 200, prs and (4 + (k - 1) * 7) or nil, prs and 300 + k or 900)
+  local function holds(sk, pos, k, prs, wobble)
+    local key = sk.id .. pos .. (prs and k or "") .. wobble
+    cache[key] = cache[key] or Bal.holds(pos, preset, sk, 200, prs and (4 + (k - 1) * 7) or nil, prs and 300 + k or 900, wobble)
     return cache[key]
+  end
+  -- The modelled shooter's score in the event on the range q.
+  local function model(q, ev, sk, rng, wobble)
+    for _ = 1, 8 do rng.next() end
+    local c = { world = q.world, rifle = q.rifle, preset = q.preset, sens = {} }
+    local score = 0
+    for _, st in ipairs(q.match.stages) do
+      for n, tn in ipairs(st.seq) do
+        local leg = st.legs and Prs.leg_of(st, n)
+        local all = holds(sk, leg and st.legs[leg].pos or st.pos, leg and (n - st.legs[leg].from + 1) or 1, leg ~= nil, wobble)
+        local h = all[1 + math.floor(rng.next() * #all) % #all]
+        local hit, _, points = Bal.shoot(c, tn, sk, { h }, 1, rng, function(tg, z) return Targets.points(tg.dist, z) end, wobble)
+        score = score + (ev.prs and hit or points)
+      end
+    end
+    return math.floor(score + 0.5)
   end
   local N = 30
   local stat = {}
@@ -3693,20 +3828,8 @@ function scripts.season()
       app:start_season_event()
       local q = app.scene
       for _, sk in ipairs(Bal.SKILLS) do
-        local rng = U.rng(seed * 313 + k * 17 + #sk.name)
-        for _ = 1, 8 do rng.next() end
-        local c = { world = q.world, rifle = q.rifle, preset = q.preset, sens = {} }
-        local score = 0
-        for _, st in ipairs(q.match.stages) do
-          for n, tn in ipairs(st.seq) do
-            local leg = st.legs and Prs.leg_of(st, n)
-            local all = holds(sk, leg and st.legs[leg].pos or st.pos, leg and (n - st.legs[leg].from + 1) or 1, leg ~= nil)
-            local h = all[1 + math.floor(rng.next() * #all) % #all]
-            local hit, _, points = Bal.shoot(c, tn, sk, { h }, 1, rng, function(tg, z) return Targets.points(tg.dist, z) end)
-            score = score + (ev.prs and hit or points)
-          end
-        end
-        Season.add(mine[sk.id], k, math.floor(score + 0.5), q.rivals)
+        local score = model(q, ev, sk, U.rng(seed * 313 + k * 17 + #sk.name), "real")
+        Season.add(mine[sk.id], k, score, q.rivals)
       end
       Season.add(base, k, 0, q.rivals)
     end
@@ -3727,6 +3850,71 @@ function scripts.season()
   check(stat.ok.champ < 0.35 and stat.good.champ > 0.55, "an expert usually wins, a practised shooter sometimes")
   check(stat.new.place > 4.5, "a new shooter starts near the back")
   check(wins[1] > wins[5] * 1.5, "the veteran is well ahead of the first-season rival")
+
+  -- 13. The rivals get the help you do.
+  app.career.season, app.career.titles, app.career.seasons = nil, nil, nil
+  app.settings.forgiving = false
+  local function field(sway, forgiving, seed)
+    app.settings.sway, app.settings.forgiving = sway, forgiving
+    app.career.season = Season.new("308", seed, 1)
+    for k = 1, 2 do Season.add(app.career.season, k, 0, { 0, 0, 0, 0, 0 }) end
+    app:start_season_event() -- the props
+    local sum = 0
+    for _, v in ipairs(app.scene.rivals) do sum = sum + v end
+    return sum, app.scene
+  end
+  local real, low, off, wide = 0, 0, 0, 0
+  for seed = 1, 6 do
+    real = real + field("real", false, seed * 7717)
+    low = low + field("low", false, seed * 7717)
+    off = off + field("off", false, seed * 7717)
+    wide = wide + field("real", true, seed * 7717)
+  end
+  check(low > real and off > low and wide > real, string.format("less wobble or bigger plates help them too (%d, %d low, %d off, %d forgiving)", real, low, off, wide))
+  local function same_scores(a, b) for i = 1, #a do if a[i] ~= b[i] then return false end end return #a == #b end
+  local _, q = field("real", false, 424242)
+  local hard = {}
+  for i, v in ipairs(q.rivals) do hard[i] = v end
+  local _, q2 = field("off", false, 424242)
+  local easy = {}
+  for i, v in ipairs(q2.rivals) do easy[i] = v end
+  check(not same_scores(hard, easy), "the two fields differ")
+  local _, q3 = field("real", false, 424242)
+  local function change(sway) app.settings.sway = sway; q3:settings_changed() end
+  change("off")
+  check(same_scores(q3.rivals, easy), "changed before the clock, the field follows")
+  change("real")
+  check(same_scores(q3.rivals, hard), "and follows back")
+  q3:go_live()
+  change("off")
+  check(same_scores(q3.rivals, easy), "turned down mid-event, the field gets the help too")
+  change("real")
+  check(same_scores(q3.rivals, easy) and q3.help.wobble == "off", "and keeps it if you turn it up again")
+  local h = Season.help({ sway = "odd" }, { wobble = "low", forgiving = true })
+  check(h.wobble == "low" and h.forgiving and Season.help({}).wobble == "real", "odd settings read as realistic")
+  app.settings.sway, app.settings.forgiving = "off", false
+
+  -- 14. With the wobble off, a practised shooter is still nobody's certainty.
+  local places = {}
+  for _, w in ipairs({ "real", "off" }) do
+    app.settings.sway = w
+    local mean = 0
+    for seed = 1, 20 do
+      local s = Season.new("308", seed * 99991, 1)
+      local base = Season.new("308", seed * 99991, 1)
+      for k, ev in ipairs(Season.EVENTS) do
+        app.career.season = base
+        app:start_season_event()
+        local q = app.scene
+        Season.add(s, k, model(q, ev, Bal.SKILLS[2], U.rng(seed * 313 + k * 17), w), q.rivals)
+        Season.add(base, k, 0, q.rivals)
+      end
+      mean = mean + Season.place(s) / 20
+    end
+    places[w] = mean
+  end
+  check(math.abs(places.off - places.real) < 0.8, string.format("turning wobble off barely moves your place (%.1f, was %.1f)", places.off, places.real))
+  app.settings.sway = "off"
 
   print(fails == 0 and "season checks passed" or (fails .. " checks FAILED"))
 end
@@ -4155,6 +4343,22 @@ function scripts.balance()
   check(sums[1] < sums[2] and sums[2] < Prs.BADGE_HITS and sums[3] > Prs.BADGE_HITS,
     string.format("the PRS badge takes an expert on Prairie with a .308 (%.1f, %.1f, %.1f hits)", sums[1], sums[2], sums[3]))
 
+  -- Mojave is no longer a walk.
+  local by = {}
+  for _, v in ipairs(D.venues) do local _, sum = Bal.prs_legs("308", v, ok, 2, 600); by[v.id] = sum end
+  check(by.desert < by.prairie + 0.8 and by.desert > by.canyon,
+    string.format("Mojave's course sits with the others (%.1f hits; prairie %.1f, canyon %.1f, alpine %.1f)", by.desert, by.prairie, by.canyon, by.alpine))
+  local mine = Bal.setup(D.rifle_by_id("308"), D.venue_by_id("desert"), 5)
+  local seen, yds = {}, {}
+  for _, st in ipairs(Prs.stages(mine.world, mine.reach)) do
+    for _, n in ipairs(st.seq) do
+      local y = math.floor(mine.world.targets[n].dist / B.M_PER_YD + 0.5)
+      if not seen[y] then seen[y] = true; yds[#yds + 1] = y end
+    end
+  end
+  table.sort(yds)
+  check(#yds == 4 and yds[4] <= Prs.MAX_YD, "Mojave shoots four distances: " .. table.concat(yds, ", ") .. " yd")
+
   -- Duel rules follow the range.
   local yd = B.M_PER_YD
   local a, b = Duel.rules(300 * yd)
@@ -4200,6 +4404,21 @@ function scripts.balance()
   local was = Bal.duel_rounds(weak, new, 3000, { TARGET = 8, TIME = 120 })
   local now = Bal.duel_rounds(weak, new, 3000, { TARGET = 8, TIME = 180 })
   check(now > was * 1.6, string.format("far rounds are more often won on points (%.0f%%, was %.0f%%)", now * 100, was * 100))
+
+  local mid = { A = 0.1, C = 0.2, D = 0.1 }
+  local rules = { TARGET = 8, TIME = 180 }
+  local free = Bal.duel_rounds(mid, ok, 3000, rules)
+  local often = Bal.duel_rounds(mid, ok, 3000, rules, nil, { tof = 2.3, notice = 0.8, rest = Duel.REST })
+  local seldom = Bal.duel_rounds(mid, ok, 3000, rules, nil, { tof = 2.3, notice = 0.8 })
+  check(seldom > often * 2 and seldom > free * 0.6, string.format(
+    "the long rest keeps dives from stalling a far round (won on points %.0f%%; %.0f%% without it, %.0f%% without dives)",
+    seldom * 100, often * 100, free * 100))
+  local near_hit, near_n = 0, 0
+  for _, row in ipairs(Bal.duel_table("308", ok, 3, 300)) do
+    if row.yd < Duel.NEAR_YD then near_hit, near_n = near_hit + row.p, near_n + 1 end
+  end
+  check(near_n > 0 and near_hit / near_n > 0.75 and near_hit / near_n < 0.93,
+    string.format("a near silhouette can be missed (%.0f%% hits, practised)", near_hit / near_n * 100))
 
   if os.getenv("BALANCE") == "full" then Bal.report(true) end
   print(fails == 0 and "balance checks passed" or (fails .. " checks FAILED"))

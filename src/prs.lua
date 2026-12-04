@@ -22,8 +22,23 @@ Prs.course = {
     legs = { { pos = "tires", at = { 0.4, 0.4 } }, { pos = "rope", at = { 0.2, 0.2 } }, { pos = "prone", at = { 0.8, 0.8 } } } },
 }
 
+-- Mojave has few plates near enough to shoot off a prop, and its nearest is a
+-- big one, so spread over the course as above it was far the easiest. It gets
+-- its own targets: leg by leg as above, and a smaller plate let in.
+Prs.venues = {
+  desert = {
+    min_mil = 0.34, -- lets in the 10 in plate at 800 yd
+    at = {
+      { { 0, 0 }, { 0.33, 0.33 }, { 0.67, 0.67 } },
+      { { 0.33, 0.33, 0.67, 0.67 }, { 0.33, 0.33 } },
+      { { 0.67, 0.67 }, { 0.33, 0.33 }, { 1, 1 } },
+    },
+  },
+}
+
 -- Targets fit for shooting off a prop: still, in reach, not too small.
 function Prs.pool(world, reach)
+  local own = Prs.venues[world.venue.id]
   local function collect(min_mil)
     local pool = {}
     for i, tg in ipairs(world.targets) do
@@ -33,7 +48,7 @@ function Prs.pool(world, reach)
     table.sort(pool, function(a, b) return world.targets[a].dist < world.targets[b].dist end)
     return pool
   end
-  local pool = collect(0.35)
+  local pool = collect(own and own.min_mil or 0.35)
   if #pool < 3 then pool = collect(0) end
   if #pool == 0 then pool = { 1 } end
   return pool
@@ -43,12 +58,13 @@ end
 -- firing order; legs = { { pos =, from = first round } }.
 function Prs.stages(world, reach)
   local pool = Prs.pool(world, reach)
+  local own = Prs.venues[world.venue.id]
   local out = {}
-  for _, c in ipairs(Prs.course) do
+  for ci, c in ipairs(Prs.course) do
     local st = { name = c.name, time = c.time, info = c.info, where = c.where, pos = c.legs[1].pos, seq = {}, legs = {} }
-    for _, leg in ipairs(c.legs) do
+    for li, leg in ipairs(c.legs) do
       st.legs[#st.legs + 1] = { pos = leg.pos, from = #st.seq + 1 }
-      for _, at in ipairs(leg.at) do st.seq[#st.seq + 1] = pool[1 + math.floor(at * (#pool - 1) + 0.5)] end
+      for _, at in ipairs(own and own.at[ci][li] or leg.at) do st.seq[#st.seq + 1] = pool[1 + math.floor(at * (#pool - 1) + 0.5)] end
     end
     out[#out + 1] = st
   end

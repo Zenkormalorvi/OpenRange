@@ -91,13 +91,16 @@ cosine of the angle, or just watch your first round.
   unsettled for a few seconds when you arrive. The rope swings sideways, the
   tires bounce, and the roof and tank trap tip the rifle over: watch the
   bubble level and hold your breath (L2) to bring it back. No target is
-  farther than 1,350 yd. One point a hit,
+  farther than 1,350 yd. Mojave has few near plates, so its course picks its
+  own and takes in the 10 in plate at 800 yd. One point a hit,
   two career points each; twelve hits earn the Off the Props badge.
 - **Season**: six events against five named rivals with one rifle you pick at
   the start (1,800 fps or faster): four single stages of eight rounds and two
   PRS courses, across all four venues, locked or not. The rivals shoot your
   rifle at your targets in your weather; they differ in how steady they hold,
-  how they read wind and how they cope off a prop. Places score 10, 7, 5, 3, 2
+  how they read wind and how they cope off a prop. They also get your wobble
+  setting and forgiving plates; switching part way through an event gives them
+  whichever helps more. Places score 10, 7, 5, 3, 2
   and 1. Once an event's clock starts it counts: quitting from the pause menu
   keeps the points you had. The season is saved between sessions. The top
   three earn 30, 15 and 8 career points, and the winner the Champion badge.
@@ -141,8 +144,12 @@ it shows "Lost contact".
   the round, or 12 when the silhouette is closer than 600 yd; otherwise the
   most points in two minutes (three beyond 1,100 yd). Best of three rounds, and if
   rounds are level the total points decide (Duelist badge). Seven seconds
-  separate rounds. X puts you behind cover for two seconds, then there is a
-  cooldown. While you are down, D-pad left or right **crawls** you to the next
+  separate rounds. A silhouette closer than 600 yd is a small one. X puts you
+  behind cover for two seconds, ready again 2.5 s after. A round already fired
+  misses if you get down at least 0.7 s before it lands: a **dive**. You stay
+  down until it has passed, and cover then takes 30 s to be ready again. Only
+  long shots give much time for it: with a .308, about 1,000 yd and beyond. A duel has no
+  slow motion. While you are down, D-pad left or right **crawls** you to the next
   spot (left, centre, right), one move each time, and the other shooter has to
   find you again. You cannot shoot from behind cover. A hit forces you into
   cover for three seconds. When the other shooter fires you see the flash at
@@ -420,7 +427,7 @@ texlua tests/headless.lua . /tmp/shots handload                                 
 texlua tests/headless.lua . /tmp/shots wind                                         # gust fronts, mirage, spotter view, No Meter
 texlua tests/headless.lua . /tmp/shots delay                                        # sound travel time, duel reports, spotter audio
 texlua tests/headless.lua . /tmp/shots versus                                       # Wi-Fi protocol (with packet loss), lobby, three modes
-texlua tests/headless.lua . /tmp/shots duel                                         # crawling between spots, best of three, lost link
+texlua tests/headless.lua . /tmp/shots duel                                         # crawling between spots, best of three, dives, near targets, lost link
 texlua tests/headless.lua . /tmp/shots netver                                       # Wi-Fi version check, old builds, lobby messages
 texlua tests/headless.lua . /tmp/shots balance                                      # money pace, node finding, PRS and duel difficulty
 texlua tests/headless.lua . /tmp/shots prs                                          # PRS course: props, moving, scoring, records

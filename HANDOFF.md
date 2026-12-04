@@ -18,7 +18,9 @@ the cost of drawing the mirage, how loud and well timed the delayed sounds are,
 and the new duel messages between two real handhelds. Since 0.13.0 also: the
 version check between two real handhelds, the cost of drawing the PRS props
 (`stress` does not cover it), the pause while a season event works out the
-rivals' scores, and typing a rifle code on the D-pad. `NOTES-FOR-OWNER.md` has
+rivals' scores, and typing a rifle code on the D-pad. Since 0.18.0 also: dives
+between two real handhelds, and how visible a small duel silhouette is on the
+real screen. `NOTES-FOR-OWNER.md` has
 the checklist.
 
 ## Layout
@@ -118,17 +120,25 @@ the checklist.
   understand the goodbye.
 - Balance knobs: `Shop.PER_POINT`; `Load.FLAT_V`, `FLAT_Y`, `PAPER_IN`,
   `SEAT_BASE`, `SEAT_GAIN`; the sway numbers in `D.awkward`; `Prs.MAX_YD`;
-  `Duel.NEAR_YD`, `NEAR_TARGET`, `FAR_YD`, `FAR_TIME`. Re-run `balance` after
+  `Duel.NEAR_YD`, `NEAR_TARGET`, `FAR_YD`, `FAR_TIME`, `NEAR_MIL`, `DROP`,
+  `DIVE_REST`; `Prs.venues`; `Season.WOBBLE`. Re-run `balance` after
   changing any. A duel's own target and time are `duel.target` / `duel.time`.
 - Sniper duel (`src/duel.lua`): each shooter has a spot -1/0/1; the single
   silhouette stands at `places[-(mine + theirs)]`, with a shooting lane cut
   to each. The host decides rounds from its own points and the `hit` events,
   and sends `round`; the guest never ends one on its own unless the link is
   lost. Flights and `hit` events carry the round number, so leftovers are
-  ignored. New events: `pos`, `round`.
+  ignored. Events: `pos`, `round`.
+- Duel timing: `duel_t` runs through the pause menu, unlike `self.time`. The
+  shooter's device decides: `Duel.gone` turns a hit into `R:resolve_gone`
+  (the debrief rows are unchanged; `db.gone` relabels it). The other device
+  only works out whether its own cover was a dive (`Duel.beats`, using its own
+  rifle's flight time, since both use the same rifle) and so how long the wait
+  is. `Duel.trim` shrinks a near silhouette before the places are laid out.
 - PRS (`mode = "prs"`): match stages with `legs`; `self.moving` runs between
   them. Prop positions are `D.awkward` (not in the pause menu's cycle) with
-  `swayx`, `swayy` and `tilt`. Best hits are stored in `scores` under
+  `swayx`, `swayy` and `tilt`. `Prs.venues` overrides which targets a venue's
+  legs use (Mojave). Best hits are stored in `scores` under
   `"prs:venue:rifle"`.
 - Props in view (`src/props.lua`): shape lists in screen pixels, built once at
   load, drawn by `Scope.draw` before the reticle and the mask. `above = true`
@@ -141,7 +151,9 @@ the checklist.
   `range.season` and `range.event`. The rivals' scores are worked out when
   the event is set up (`Season.field`) and stored with the result, so tuning
   them never rewrites old results. `R:season_open()` says whether leaving
-  now records the event. `Season.sanitize` guards loading. After changing
+  now records the event. `Season.help` is the wobble and forgiving-plate help
+  the rivals get; `R:settings_changed` works them out again if it changes.
+  `Season.sanitize` guards loading. After changing
   `Season.RIVALS` or `EVENTS`, run `season`: it checks where modelled
   shooters finish.
 - Rifle codes (`src/share.lua`): bit fields against the nearest preset, then
@@ -168,9 +180,10 @@ the checklist.
   temperature test.
 - Season: harder or easier fields, a season record book, rivals who talk,
   courses of your own.
-- More PRS: courses made for each venue, choosing the order of targets,
+- More PRS: more venues with courses of their own, choosing the order of targets,
   skipping ahead to the next prop.
-- Duel: swapping ends, cover at different heights.
+- Duel: swapping ends, cover at different heights, a bank of earth drawn
+  under a small near silhouette.
 - Rifle codes for old saved loads; sending a code over Wi-Fi.
 
 ## Origin

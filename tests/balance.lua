@@ -39,7 +39,10 @@ local SETTINGS = { sway = "real", coriolis = true, spin = true, units = "yd_mil"
 -- sway code. Returns a list of samples { x, y (mil), cant (rad) }.
 ---------------------------------------------------------------------------
 
-function Bal.holds(pos_id, preset, skill, n, settle_at, seed)
+-- wobble: the setting ("real" unless given).
+function Bal.holds(pos_id, preset, skill, n, settle_at, seed, wobble)
+  local settings = SETTINGS
+  if wobble then settings = { sway = wobble, coriolis = true, spin = true, units = "yd_mil" } end
   local rng = U.rng(seed or 4242)
   local pos = D.position_by_id(pos_id)
   local holding = false
@@ -48,7 +51,7 @@ function Bal.holds(pos_id, preset, skill, n, settle_at, seed)
   local out = {}
   for k = 1, n do
     local me = setmetatable({
-      settings = SETTINGS, preset = preset, pos = pos, time = rng.range(0, 900), cant = math.rad(pos.tilt or 0),
+      settings = settings, preset = preset, pos = pos, time = rng.range(0, 900), cant = math.rad(pos.tilt or 0),
       cant_rng = U.rng(seed and (seed + k * 17) or (k * 131 + 7)),
       breath = { state = "breathe", t = 0, held = 0, recover = 0, meter = 1, phase = rng.range(0, 6.28) },
       message = function() end,
@@ -112,13 +115,13 @@ end
 
 -- Shots at target n from the given holds. Returns hit share, share of each
 -- zone, and the mean of `score(zone)` over all shots.
-function Bal.shoot(c, n, skill, holds, rounds, rng, score)
+function Bal.shoot(c, n, skill, holds, rounds, rng, score, wobble)
   local tg = c.world.targets[n]
   local s = Bal.sens(c, n)
   if not s then return 0, {}, 0 end
   local r = c.rifle
   local prec = r.precision * (r.stab_k or 1) * (1 + 0.7 * 0.15) * 1000 -- mil, a warm barrel
-  local jerk = 0.04 * (c.preset.trigger_k or 1)
+  local jerk = (wobble == "off") and 0 or 0.04 * (c.preset.trigger_k or 1)
   local hits, total, zones = 0, 0, {}
   for i = 1, rounds do
     local h = holds[1 + (i - 1) % #holds]
@@ -415,8 +418,11 @@ local DUEL_POINTS = { A = 4, C = 2, D = 1 }
 -- Two equal shooters, one silhouette each. A shot comes every cycle seconds
 -- (give or take a third). Returns the share of rounds somebody wins by
 -- reaching the target score, the mean length (s), the share of rounds
--- without a hit, the share drawn, and the mean points per shot.
-function Bal.duel_rounds(zones, skill, n, rules, seed)
+-- without a hit, the share drawn, the mean points per shot and the share of
+-- rounds dived from.
+-- dive = { tof =, notice =, rest = }: the other man sees a shot with that
+-- chance, takes 0.3 to 1 s to react, and dives if cover is ready.
+function Bal.duel_rounds(zones, skill, n, rules, seed, dive)
   rules = rules or Duel
   local rng = U.rng(seed or 3)
   local pa, pc, pd = zones.A or 0, zones.C or 0, zones.D or 0
@@ -426,8 +432,9 @@ function Bal.duel_rounds(zones, skill, n, rules, seed)
     elseif u < pa + pc + pd then return DUEL_POINTS.D end
     return 0
   end
-  local decided, length, blank, drawn = 0, 0, 0, 0
+  local decided, length, blank, drawn, shots, dived = 0, 0, 0, 0, 0, 0
   for _ = 1, n do
+    local ready = { 0, 0 }
     local score = { 0, 0 }
     local next_at = { skill.cycle * rng.range(0.4, 1.2), skill.cycle * rng.range(0.4, 1.2) }
     local t, won = 0, false
@@ -435,7 +442,18 @@ function Bal.duel_rounds(zones, skill, n, rules, seed)
       local who = (next_at[1] <= next_at[2]) and 1 or 2
       t = next_at[who]
       if t > rules.TIME then t = rules.TIME; break end
-      score[who] = score[who] + shot()
+      shots = shots + 1
+      local other, gone = 3 - who, false
+      if dive and rng.next() < dive.notice then
+        local react = rng.range(0.3, 1.0)
+        if ready[other] <= t + react and Duel.beats(react, dive.tof) then
+          gone, dived = true, dived + 1
+          local up = t + dive.tof + 0.4
+          ready[other] = up + (dive.rest or Duel.DIVE_REST)
+          next_at[other] = math.max(next_at[other], up + 2) -- and has to find his aim again
+        end
+      end
+      if not gone then score[who] = score[who] + shot() end
       if score[who] >= rules.TARGET then won = true; break end
       next_at[who] = t + skill.cycle * rng.range(0.67, 1.33)
     end
@@ -444,11 +462,12 @@ function Bal.duel_rounds(zones, skill, n, rules, seed)
     if score[1] == 0 and score[2] == 0 then blank = blank + 1 end
     if score[1] == score[2] then drawn = drawn + 1 end
   end
-  return decided / n, length / n, blank / n, drawn / n, pa * 4 + pc * 2 + pd
+  return decided / n, length / n, blank / n, drawn / n, pa * 4 + pc * 2 + pd, dived / math.max(1, shots)
 end
 
 -- flat = true measures the old rule everywhere: first to 8 in 120 s.
-function Bal.duel_table(rifle_id, skill, seeds, rounds, flat)
+-- whole = true leaves near silhouettes full size, as they were before 0.18.0.
+function Bal.duel_table(rifle_id, skill, seeds, rounds, flat, whole)
   local preset = D.rifle_by_id(rifle_id)
   local rng = U.rng(13)
   local out = {}
@@ -458,23 +477,29 @@ function Bal.duel_table(rifle_id, skill, seeds, rounds, flat)
     for seed = 1, seeds do
       local c = Bal.setup(preset, venue, seed * 307)
       for k, n in ipairs(Bal.duel_targets(c)) do
-        local row = rows[k] or { venue = venue.id, yd = 0, zones = {}, p = 0, n = 0 }
+        local row = rows[k] or { venue = venue.id, yd = 0, zones = {}, p = 0, n = 0, tof = 0 }
         rows[k] = row
         -- Duels are shot prone, off a barricade or kneeling, in turn.
         local pos = D.positions[1 + (seed - 1) % 3].id
         holds[pos] = holds[pos] or Bal.holds(pos, preset, skill, 200, nil, 500)
+        if not whole then Duel.trim(c.world.targets[n]) end
         local p, zones = Bal.shoot(c, n, skill, holds[pos], rounds, rng)
         row.p, row.n, row.yd = row.p + p, row.n + 1, row.yd + c.world.targets[n].dist / B.M_PER_YD
+        row.tof = row.tof + Bal.sens(c, n).tof
         for z, v in pairs(zones) do row.zones[z] = (row.zones[z] or 0) + v end
       end
     end
     for _, row in ipairs(rows) do
-      row.p, row.yd = row.p / row.n, row.yd / row.n
+      row.p, row.yd, row.tof = row.p / row.n, row.yd / row.n, row.tof / row.n
       for z, v in pairs(row.zones) do row.zones[z] = v / row.n end
       local target, time = Duel.TARGET, Duel.TIME
       if not flat then target, time = Duel.rules(row.yd * B.M_PER_YD) end
       row.target, row.time = target, time
-      row.decided, row.length, row.blank, row.drawn, row.per_shot = Bal.duel_rounds(row.zones, skill, 4000, { TARGET = target, TIME = time })
+      local rules = { TARGET = target, TIME = time }
+      row.decided, row.length, row.blank, row.drawn, row.per_shot = Bal.duel_rounds(row.zones, skill, 4000, rules)
+      -- The same round against a man who watches for the shot and dives.
+      local d = { Bal.duel_rounds(row.zones, skill, 4000, rules, nil, { tof = row.tof, notice = 0.8 }) }
+      row.dive = { decided = d[1], length = d[2], drawn = d[4], dived = d[6] }
       out[#out + 1] = row
     end
   end
@@ -554,6 +579,10 @@ function Bal.report(full)
       print(string.format("  %-9s %-8s %5.0f yd to %2d/%3ds: hit %s (A %s) %.2f pts/shot; won on points %s, %3.0f s, no hits %s, drawn %s",
         sk.name, r.venue, r.yd, r.target, r.time, pct(r.p), pct(r.zones.A or 0), r.per_shot,
         pct(r.decided), r.length, pct(r.blank), pct(r.drawn)))
+      if r.dive.dived > 0 then
+        print(string.format("            against dives (%.1f s of flight): dived %s, won on points %s, %3.0f s, drawn %s",
+          r.tof, pct(r.dive.dived), pct(r.dive.decided), r.dive.length, pct(r.dive.drawn)))
+      end
     end
   end
 end
