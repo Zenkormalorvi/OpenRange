@@ -12,6 +12,7 @@ local Targets = require("src.targets")
 local Spotter = require("src.spotter")
 local Duel = require("src.duel")
 local Prs = require("src.prs")
+local Props = require("src.props")
 
 local G = love.graphics
 local atan2 = math.atan2 or math.atan
@@ -420,6 +421,21 @@ function R:fire()
       if leg ~= self.leg then self.moving = { t = Prs.MOVE, leg = leg } end
     end
   end
+end
+
+-- PRS: the prop to draw, where, and how far out of the way, or nil. As you
+-- leave it slides out of the picture, and the next one slides in.
+function R:prop_view()
+  if self.mode ~= "prs" or not self.match or self.match.state == "summary" then return nil end
+  local id, away = self.pos.id, 0
+  local mv = self.moving
+  if mv then
+    local st = self.match.stages[self.match.i]
+    id, away = Props.moving(id, st.legs[mv.leg].pos, mv.t, Prs.MOVE)
+    if not id then return nil end
+  end
+  local dx, dy = Props.offset(id, self.sway_x, self.sway_y)
+  return id, dx, dy, away
 end
 
 -- PRS: on the way to the next prop. The clock keeps running.
@@ -2214,7 +2230,10 @@ function R:draw()
     mag = math.exp(math.log(mag) + (math.log(mt) - math.log(mag)) * e)
     no_reticle = e > 0.35
   end
+  local prop, prop_x, prop_y, prop_away
+  if not no_reticle then prop, prop_x, prop_y, prop_away = self:prop_view() end
   Scope.draw(self.world, {
+    prop = prop, prop_x = prop_x, prop_y = prop_y, prop_away = prop_away,
     yaw = yaw, pitch = pitch, mag = mag, time = self.time, reticle = self.preset.reticle,
     flights = self.flights, dust = self.dust, settings = self.settings,
     focus = self.lase and self.lase.d or (called and called.dist), called = called,
@@ -2253,6 +2272,8 @@ function R:draw()
   if self.moving and self.match.state == "live" then
     local st = self.match.stages[self.match.i]
     G.setFont(Fonts.big)
+    G.setColor(0, 0, 0, 0.6)
+    G.rectangle("fill", 140, 56, 360, 32, 4, 4)
     G.setColor(1, 0.85, 0.3, 0.95)
     G.printf(string.format("Moving to %s  %d", Prs.pos_name(st.legs[self.moving.leg].pos):lower(), math.ceil(self.moving.t)), 0, 60, 640, "center")
   end

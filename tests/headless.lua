@@ -3284,6 +3284,171 @@ function scripts.prs()
   print(fails == 0 and "prs checks passed" or (fails .. " checks FAILED"))
 end
 
+-- PRS props: every position has its own, it stays out of the middle of the
+-- picture, rides the wobble, and slides out and in as you move.
+function scripts.props()
+  local D = require("src.data")
+  local Range = require("src.range")
+  local Scope = require("src.scope")
+  local Props = require("src.props")
+  local Prs = require("src.prs")
+  local fails = 0
+  local function check(cond, msg) if not cond then fails = fails + 1; print("FAIL: " .. msg) else print("ok:   " .. msg) end end
+  app.settings.career_locks = false
+  app.settings.slowmo = "off"
+  app.settings.sway = "off"
+
+  local ids = { "prone" }
+  for _, p in ipairs(D.awkward) do ids[#ids + 1] = p.id end
+
+  -- 1. A prop for every position a course can ask for.
+  local missing = {}
+  for _, id in ipairs(ids) do if not Props.has(id) then missing[#missing + 1] = id end end
+  check(#ids == 8 and #missing == 0, "all " .. #ids .. " PRS positions have a prop " .. table.concat(missing, " "))
+
+  -- 2. Each looks different: the picture of what is covered differs.
+  local function cover(id)
+    local t = {}
+    for y = 36, 452, 8 do
+      for x = 112, 528, 8 do
+        if (x - Scope.cx) ^ 2 + (y - Scope.cy) ^ 2 < Scope.r ^ 2 then
+          t[#t + 1] = Props.covers(id, 0, 0, x, y) and "1" or "0"
+        end
+      end
+    end
+    return table.concat(t)
+  end
+  local maps, closest, pair = {}, 1e9, ""
+  for _, id in ipairs(ids) do maps[id] = cover(id) end
+  for i = 1, #ids do
+    for j = i + 1, #ids do
+      local a, b, n = maps[ids[i]], maps[ids[j]], 0
+      for k = 1, #a do if a:byte(k) ~= b:byte(k) then n = n + 1 end end
+      if n < closest then closest, pair = n, ids[i] .. "/" .. ids[j] end
+    end
+  end
+  check(closest >= 80, "no two cover the same part of the picture (closest " .. pair .. ", " .. closest .. " squares)")
+
+  -- 3. The middle of the picture stays clear however the rifle wobbles.
+  local blocked = {}
+  for _, id in ipairs(ids) do
+    for _, sx in ipairs({ -5, 0, 5 }) do
+      for _, sy in ipairs({ -5, 0, 5 }) do
+        local dx, dy = Props.offset(id, sx, sy)
+        for y = Scope.cy - 90, Scope.cy + 90, 3 do
+          for x = Scope.cx - 90, Scope.cx + 90, 3 do
+            if (x - Scope.cx) ^ 2 + (y - Scope.cy) ^ 2 <= 90 * 90 and Props.covers(id, dx, dy, x, y) then blocked[id] = true end
+          end
+        end
+      end
+    end
+  end
+  check(next(blocked) == nil, "nothing within 90 pixels of the crosshair " .. tostring(next(blocked) or ""))
+
+  -- 4. They ride the wobble: the rope swings sideways, the tires bounce.
+  local ax = Props.offset("bar_high", 0.5, 0)
+  local rx = Props.offset("rope", 0.5, 0)
+  local _, by = Props.offset("bar_high", 0, 0.5)
+  local _, ty = Props.offset("tires", 0, 0.5)
+  check(ax < 0 and by > 0, "a prop moves against the wobble")
+  check(math.abs(rx) > math.abs(ax) and ty > by, "the rope swings and the tires bounce more than a barricade")
+  local bigx, bigy = Props.offset("rope", 100, -100)
+  check(math.abs(bigx) <= 28 and math.abs(bigy) <= 28 and Props.offset("rope", nil, nil) == 0, "and never far, whatever the wobble")
+
+  -- 5. In a PRS stage: the prop of where you are, and nowhere else.
+  local function new(mode, venue)
+    local r = Range.new({ app = app, mode = mode or "prs", rifle = D.rifle_by_id("308"), venue = D.venue_by_id(venue or "prairie"), seed = 5 })
+    app.scene = r
+    r.world:update_wind(0)
+    return r
+  end
+  local r = new("free")
+  check(r:prop_view() == nil, "no prop on Range Day")
+  r = new()
+  press("a")
+  local id, dx, dy, away = r:prop_view()
+  check(id == "bar_high" and dx == 0 and dy == 0 and away == 0, "the stage opens behind the first prop")
+  r.sway_x, r.sway_y = 0.4, -0.3
+  local _, mx, my = r:prop_view()
+  check(mx < 0 and my < 0, "and it shifts as the rifle wobbles")
+  r.sway_x, r.sway_y = 0, 0
+
+  local function at(left) r.moving = { t = left, leg = 2 }; return r:prop_view() end
+  local i0, _, _, a0 = at(Prs.MOVE)
+  local i1, _, _, a1 = at(Prs.MOVE - 0.5)
+  local i2 = at(2.5)
+  local i3, _, _, a3 = at(0.6)
+  local i4, _, _, a4 = at(0)
+  local nxt = r.match.stages[1].legs[2].pos
+  check(i0 == "bar_high" and a0 == 0 and i1 == "bar_high" and a1 > 100, "setting off, the old prop slides away")
+  check(i2 == nil, "halfway there is nothing in front of you")
+  check(i3 == nxt and a3 > 0 and i4 == nxt and a4 == 0, "the next one slides into place (" .. nxt .. ")")
+  local gone = true
+  for _, pid in ipairs(ids) do
+    for y = 36, 452, 4 do
+      for x = 112, 528, 4 do
+        if (x - Scope.cx) ^ 2 + (y - Scope.cy) ^ 2 < Scope.r ^ 2 then
+          -- Fully away: lower parts have dropped, upper parts have risen.
+          if Props.covers(pid, 0, Props.DROP, x, y) and Props.covers(pid, 0, -Props.DROP, x, y) then gone = false end
+        end
+      end
+    end
+  end
+  check(gone, "and out of the way means out of the picture")
+  r.moving = nil
+  r.match.state = "summary"
+  check(r:prop_view() == nil, "nothing on the results screen")
+
+  -- 6. Drawing a prop makes no garbage.
+  local G = love.graphics
+  local keep = {}
+  for _, f in ipairs({ "push", "pop", "translate", "setColor", "setLineWidth", "polygon", "line", "ellipse" }) do
+    keep[f] = G[f]; G[f] = function() end
+  end
+  local light = { 1, 0.9, 0.8 }
+  local function churn(n)
+    for i = 1, n do
+      local pid = ids[1 + i % #ids]
+      local ox, oy = Props.offset(pid, 0.3, 0.2)
+      Props.draw(pid, ox, oy, light, i % 50)
+    end
+  end
+  churn(200)
+  collectgarbage("collect"); collectgarbage("stop")
+  local before = collectgarbage("count")
+  churn(4000)
+  local grew = collectgarbage("count") - before
+  collectgarbage("restart")
+  for f, v in pairs(keep) do G[f] = v end
+  check(grew < 1, string.format("4,000 props drawn made %.2f KB of garbage", grew))
+
+  -- 7. Look at them all, then a move.
+  local n = 178
+  for _, pid in ipairs(ids) do
+    r = new()
+    press("a")
+    r.pos = D.position_by_id(pid)
+    step(30)
+    capture(n .. "_prop_" .. pid)
+    n = n + 1
+  end
+  r = new()
+  press("a")
+  r.moving = { t = Prs.MOVE - 0.55, leg = 2 }
+  capture("186_prop_leaving")
+  r.moving = { t = 0.55, leg = 2 }
+  capture("187_prop_arriving")
+  -- Dim light, high magnification and a canyon behind it.
+  r = new("prs", "canyon")
+  press("a")
+  r.pos = D.position_by_id("tank")
+  r.mag = 18
+  step(5)
+  capture("188_prop_canyon")
+
+  print(fails == 0 and "props checks passed" or (fails .. " checks FAILED"))
+end
+
 -- Wi-Fi version check: matching versions link, others are refused with a
 -- message on both screens.
 function scripts.netver()

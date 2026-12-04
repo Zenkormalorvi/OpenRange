@@ -5,6 +5,7 @@
 -- degrees). Field of view ~ 370 mil / magnification, a typical 5-25x.
 local U = require("src.util")
 local Mirage = require("src.mirage")
+local Props = require("src.props")
 local GroundTex = require("src.groundtex")
 local G = love.graphics
 
@@ -730,6 +731,8 @@ function Scope.draw(world, view)
   end
 
   if not view.no_mirage then draw_mirage(world, view.time or 0, view.focus, view.heat) end
+  -- The prop you are resting on is nearer than anything but the reticle.
+  if view.prop then Props.draw(view.prop, view.prop_x, view.prop_y, cam.light, view.prop_away) end
   if not view.no_reticle then draw_reticle(view.mag, view.reticle) end
   draw_mask()
   if view.slowing then

@@ -85,7 +85,8 @@ cosine of the angle, or just watch your first round.
 - **PRS course** (Match → rifle → venue, then D-pad left or right): three
   timed stages of six rounds shot off awkward props: a barricade at three
   heights, a pitched roof, a tank trap, a tire stack, a slung rope and finally
-  prone. After the last round at a prop you move to the next, which takes five
+  prone. You can see what you are resting on at the edges of the scope
+  picture. After the last round at a prop you move to the next, which takes five
   seconds of the clock; you can dial on the way but not shoot. The rifle is
   unsettled for a few seconds when you arrive. The rope swings sideways, the
   tires bounce, and the roof and tank trap tip the rifle over: watch the
@@ -401,6 +402,7 @@ texlua tests/headless.lua . /tmp/shots duel                                     
 texlua tests/headless.lua . /tmp/shots netver                                       # Wi-Fi version check, old builds, lobby messages
 texlua tests/headless.lua . /tmp/shots balance                                      # money pace, node finding, PRS and duel difficulty
 texlua tests/headless.lua . /tmp/shots prs                                          # PRS course: props, moving, scoring, records
+texlua tests/headless.lua . /tmp/shots props                                        # PRS props in the view, moving between them
 ```
 
 `texlua` is the plain Lua interpreter that ships with TeX Live. Any

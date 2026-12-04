@@ -2,6 +2,27 @@
 
 The version number lives in `src/version.lua`.
 
+## 0.15.0
+- PRS: you can now see what you are resting on, at the edges of the scope
+  picture. Three barricade heights, a tiled roof with a chimney, a rusty tank
+  trap, a stack of tires, a slung rope and the grass in front when prone all
+  look different.
+- The prop shifts a little as the rifle wobbles (the rope mostly sideways, the
+  tires up and down). When you move, it slides out of the picture and the next
+  one slides in.
+- The "Moving to" message has a dark backing so the reticle does not cross it
+  out.
+- Test: `props`.
+- Choices made while building this:
+  - Props are drawn on the PRS course only, not for the plain barricade,
+    kneeling and standing positions elsewhere.
+  - They are drawn slightly see-through and never come within 90 pixels of the
+    crosshair, so they do not hide a target you are aiming at. They are
+    scenery: they do not block bullets.
+  - They stay the same size at every magnification.
+  - A prop adds roughly 70 draw calls or fewer to a PRS frame; other modes are
+    unchanged.
+
 ## 0.14.0
 - Balance pass, from scripted measurements. The numbers, before and after, are
   in `BALANCE.md`.

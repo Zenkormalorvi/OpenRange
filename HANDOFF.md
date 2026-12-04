@@ -2,7 +2,7 @@
 
 A long range shooting sim for the Anbernic RG35XX Pro (muOS, 640x480), written
 in LÖVE 11. Ballistics come from a Lua port of the OpenBallistics point-mass
-solver. Version: `src/version.lua` (currently 0.14.0).
+solver. Version: `src/version.lua` (currently 0.15.0).
 
 ## State
 
@@ -32,7 +32,8 @@ the checklist.
   (cartridges, nodes, pressure, wear factor, saved-load checks), `bench.lua`
   (the load bench: groups and ladders), `mirage.lua` (heat shimmer for the
   scope and the spotter screen), `shop.lua` (the parts budget), `duel.lua` (sniper duel
-  spots and rounds), `prs.lua` (PRS course, picking its targets), `audio.lua`,
+  spots and rounds), `prs.lua` (PRS course, picking its targets), `props.lua`
+  (the PRS props seen in the scope), `audio.lua`,
   `input.lua`, `fonts.lua`, `util.lua`, `version.lua`.
 - `tests/`: headless harness and checks (see below); `balance.lua` holds the
   balance measurements, reported in `BALANCE.md`.
@@ -52,7 +53,7 @@ the checklist.
   - `texlua tests/visibility.lua .`
   - `mkdir -p /tmp/r_X; texlua tests/headless.lua . /tmp/r_X X` for X in
     `tour stress debrief features workshop gallery targets modes goals versus parts
-    handload wind delay shop duel prs netver balance`.
+    handload wind delay shop duel prs netver balance props`.
     A failed check prints `FAIL:` and `N checks FAILED` but the exit code is
     still 0, so search the output; do not rely on the exit code.
     `BALANCE=full` with `balance` prints the measurement report.
@@ -123,6 +124,11 @@ the checklist.
   them. Prop positions are `D.awkward` (not in the pause menu's cycle) with
   `swayx`, `swayy` and `tilt`. Best hits are stored in `scores` under
   `"prs:venue:rifle"`.
+- Props in view (`src/props.lua`): shape lists in screen pixels, built once at
+  load, drawn by `Scope.draw` before the reticle and the mask. `above = true`
+  marks shapes that leave upward during a move. Keep everything at least 90
+  pixels from the crosshair at full wobble (the `props` test checks it), and
+  add a prop for any new position.
 - Career locks (`settings.career_locks`): rifles, venues and parts unlock with
   career points; build-goal builds ignore the part locks.
 - Parts budget (`src/shop.lua`): `career.shop = { cash, owned }`. `add_points`
@@ -140,7 +146,7 @@ the checklist.
   temperature test.
 - A season with named rivals.
 - More PRS: courses made for each venue, choosing the order of targets,
-  skipping ahead to the next prop, the props drawn in the view.
+  skipping ahead to the next prop.
 - Duel: swapping ends, cover at different heights.
 - Sharing rifles as short codes.
 
