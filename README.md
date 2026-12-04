@@ -110,6 +110,11 @@ hotspot works). One hosts and shows a four-digit code; the other types the
 code to join. The host picks the rifle, venue and mode (career locks do not
 apply). Game data goes over UDP port 47810, so a firewall must allow it.
 
+Both handhelds need the **same version** of the game (shown at the bottom right
+of the title screen). A different one is refused when it tries to join, and
+both screens say so. A build older than 0.13.0 cannot name the reason itself:
+it shows "Lost contact".
+
 - **Score duel**: both shoot the same six targets in the same weather, and
   you see each other's score live. The higher score wins (Duelist badge).
 - **Spotter and shooter**: the shooter has only the DOPE card, no calculator
@@ -132,7 +137,7 @@ apply). Game data goes over UDP port 47810, so a firewall must allow it.
   cover for three seconds. When the other shooter fires you see the flash at
   once (unless the rifle is suppressed) and hear the report only after it has
   crossed the ground. A near miss cracks past first, and a hit lands before you
-  hear the shot. Both handhelds need the same version of the game.
+  hear the shot.
 
 If the LÖVE build has no `socket` library the screen says so instead of
 crashing.
@@ -391,6 +396,7 @@ texlua tests/headless.lua . /tmp/shots wind                                     
 texlua tests/headless.lua . /tmp/shots delay                                        # sound travel time, duel reports, spotter audio
 texlua tests/headless.lua . /tmp/shots versus                                       # Wi-Fi protocol (with packet loss), lobby, three modes
 texlua tests/headless.lua . /tmp/shots duel                                         # crawling between spots, best of three, lost link
+texlua tests/headless.lua . /tmp/shots netver                                       # Wi-Fi version check, old builds, lobby messages
 texlua tests/headless.lua . /tmp/shots prs                                          # PRS course: props, moving, scoring, records
 ```
 

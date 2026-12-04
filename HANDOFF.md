@@ -2,7 +2,7 @@
 
 A long range shooting sim for the Anbernic RG35XX Pro (muOS, 640x480), written
 in LÖVE 11. Ballistics come from a Lua port of the OpenBallistics point-mass
-solver. Version: `src/version.lua` (currently 0.12.0).
+solver. Version: `src/version.lua` (currently 0.13.0).
 
 ## State
 
@@ -51,7 +51,7 @@ the checklist.
   - `texlua tests/visibility.lua .`
   - `mkdir -p /tmp/r_X; texlua tests/headless.lua . /tmp/r_X X` for X in
     `tour stress debrief features workshop gallery targets modes goals versus parts
-    handload wind delay shop duel prs`.
+    handload wind delay shop duel prs netver`.
     Each prints `... checks passed` (tour, gallery, targets and stress just run and
     capture). Draw calls go to JSONL; `python3 tests/render.py /tmp/r_X` turns them
     into PNGs (needs Pillow).
@@ -99,6 +99,12 @@ the checklist.
   clock. Modes: score duel, spotter and shooter (`src/spot.lua` is the
   spotter's screen), sniper duel (one silhouette, cover button). The transport is
   a table (`send`, `recv`, `close`) so tests use `Net.hub()`.
+- Versions: `find` and `here` carry `Version.number` as their fifth field and
+  must match exactly (`Net.VERSION`; a session's `version` can be changed in
+  tests). The host turns others away with `here` then `bye` without taking
+  them as the peer; a guest that meets another version goes to `refused`.
+  Keep `N.TAG` and the first four fields as they are, so old builds still
+  understand the goodbye.
 - Sniper duel (`src/duel.lua`): each shooter has a spot -1/0/1; the single
   silhouette stands at `places[-(mine + theirs)]`, with a shooting lane cut
   to each. The host decides rounds from its own points and the `hit` events,
@@ -128,7 +134,6 @@ the checklist.
 - More PRS: courses made for each venue, choosing the order of targets,
   skipping ahead to the next prop, the props drawn in the view.
 - Duel: swapping ends, cover at different heights.
-- Wi-Fi play: send the version in the handshake and refuse a mismatch.
 - Sharing rifles as short codes.
 
 ## Origin

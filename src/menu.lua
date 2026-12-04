@@ -910,6 +910,10 @@ function M:draw()
       G.setFont(Fonts.small)
       G.setColor(0.8, 0.82, 0.85)
       G.printf(mode.info, 120, 300, 400)
+      if sess.refused and not linked then
+        line(string.format("Turned a handheld away: it has %s and you have version %s. Install the same version on both.",
+          Net.version_text(sess.refused.version), sess.version), 364, 1, 0.55, 0.45)
+      end
       G.setColor(0.6, 0.66, 0.7)
       G.print("A start   B cancel", 120, 420)
     elseif vs.stage == "join_code" then
@@ -935,6 +939,12 @@ function M:draw()
       elseif sess.state == "lost" then
         G.setColor(1, 0.55, 0.45)
         G.print("Lost contact.", 120, 100)
+      elseif sess.state == "refused" then
+        G.setColor(1, 0.55, 0.45)
+        G.print("Versions do not match.", 120, 100)
+        line("The host has " .. Net.version_text(sess.refused.version) .. ".", 140)
+        line("You have version " .. sess.version .. ".", 164)
+        line("Install the same version of Open Range on both handhelds, then join again.", 204, 1, 0.9, 0.5)
       else
         G.setColor(0.6, 1, 0.65)
         G.print("Connected to " .. (sess.peer_name or "Host") .. ".", 120, 100)

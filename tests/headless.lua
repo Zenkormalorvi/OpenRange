@@ -3279,6 +3279,153 @@ function scripts.prs()
   print(fails == 0 and "prs checks passed" or (fails .. " checks FAILED"))
 end
 
+-- Wi-Fi version check: matching versions link, others are refused with a
+-- message on both screens.
+function scripts.netver()
+  local Net = require("src.net")
+  local Menu = require("src.menu")
+  local Version = require("src.version")
+  local U = require("src.util")
+  local fails = 0
+  local function check(cond, msg) if not cond then fails = fails + 1; print("FAIL: " .. msg) else print("ok:   " .. msg) end end
+  local cfg = function() return { seed = 5, rifle = "308", venue = "prairie", mode = "score", swap = false } end
+  local function run(list, n) for _ = 1, n do for _, s in ipairs(list) do s:update(0.1) end end end
+
+  check(Net.VERSION == Version.number, "the session version is the game version (" .. Net.VERSION .. ")")
+
+  -- 1. The same version links and carries on as before.
+  do
+    local hub = Net.hub()
+    local seen = {}
+    hub.drop = function(m) seen[#seen + 1] = m; return false end
+    local h = Net.new(hub:endpoint("h"), "host", "1234", "Host", cfg())
+    local g = Net.new(hub:endpoint("g"), "join", "1234", "Guest")
+    run({ h, g }, 20)
+    check(h.state == "linked" and g.state == "linked", "same version: linked")
+    local find, here
+    for _, m in ipairs(seen) do
+      if m:find("|find|") then find = m elseif m:find("|here|") then here = m end
+    end
+    check(find and find:find(Version.number, 1, true) and here and here:find(Version.number, 1, true),
+      "both handshake messages carry the version")
+    h:start(); run({ h, g }, 20)
+    check(h.state == "playing" and g.go == true, "and the game starts")
+  end
+
+  -- 2. A different version, with every other packet lost.
+  do
+    local hub = Net.hub()
+    local lossy = U.rng(11)
+    hub.drop = function() return lossy.next() < 0.5 end
+    local h = Net.new(hub:endpoint("h"), "host", "2222", "Host", cfg())
+    local g = Net.new(hub:endpoint("g"), "join", "2222", "Guest")
+    g.version = "9.9.9"
+    run({ h, g }, 100)
+    check(g.state == "refused" and g.refused.version == Version.number, "other version: the guest is refused and told the host's")
+    check(h.state == "waiting" and not h.peer_ip, "the host does not take it on")
+    check(h.refused and h.refused.version == "9.9.9", "and knows which version knocked")
+    check(h:start() == false and not g.go, "the game cannot start")
+    run({ h, g }, 150)
+    check(g.state == "refused" and h.state == "waiting", "it stays that way, with no timeout")
+    hub.drop = nil
+    local g2 = Net.new(hub:endpoint("g2"), "join", "2222", "Guest")
+    run({ h, g, g2 }, 20)
+    check(h.state == "linked" and g2.state == "linked" and not h.refused, "a matching guest can still join afterwards")
+    g.state = "searching"; g.refused = nil
+    run({ h, g, g2 }, 100)
+    check(h.state == "linked" and h.peer_ip == "g2", "a stray other version does not disturb the pair")
+    local before = h.since_rx
+    g2:close()
+    g.state = "searching"
+    run({ h, g }, 100)
+    check(h.state == "lost", "and does not keep a dead link alive")
+  end
+
+  -- 3. A guest from before the check (sends no version).
+  do
+    local hub = Net.hub()
+    local old = hub:endpoint("old")
+    local h = Net.new(hub:endpoint("h"), "host", "3333", "Host", cfg())
+    old.send("h", Net.PORT, "ORV1|find|3333|Guest")
+    run({ h }, 3)
+    local got = {}
+    while true do local m = old.recv(); if not m then break end; got[#got + 1] = m end
+    check(h.state == "waiting" and not h.peer_ip, "a guest with no version is turned away")
+    check(h.refused and h.refused.version == nil, "the host notes it as an older one")
+    check(got[1] and got[1]:find("^ORV1|here|3333|") and got[2] == "ORV1|bye",
+      "it gets here then bye, which old builds show as lost contact")
+    old.send("h", Net.PORT, "ORV1|find|9999|Guest")
+    h.refused = nil; run({ h }, 3)
+    check(not h.refused, "a wrong code is still just ignored")
+  end
+
+  -- 4. A host from before the check: it takes the guest on and keeps talking.
+  do
+    local hub = Net.hub()
+    local old = hub:endpoint("old")
+    local g = Net.new(hub:endpoint("g"), "join", "4444", "Guest")
+    run({ g }, 3)
+    old.send("g", Net.PORT, "ORV1|here|4444|Host")
+    old.send("g", Net.PORT, "ORV1|cfg|5|308|prairie|score|0")
+    run({ g }, 3)
+    check(g.state == "refused" and g.refused.version == nil and not g.cfg, "a host with no version is refused")
+    while old.recv() do end
+    old.send("g", Net.PORT, "ORV1|go|5|308|prairie|score|0")
+    run({ g }, 3)
+    local m = old.recv()
+    check(m == "ORV1|bye" and not g.go, "its go gets a goodbye and starts nothing")
+    old.send("g", Net.PORT, "ORV1|bye")
+    run({ g }, 3)
+    check(not old.recv() and g.state == "refused", "a goodbye is not answered")
+  end
+
+  -- 5. Nonsense in the version field.
+  do
+    local hub = Net.hub()
+    local old = hub:endpoint("old")
+    local g = Net.new(hub:endpoint("g"), "join", "5555", "Guest")
+    old.send("g", Net.PORT, "ORV1|here|5555|Host|" .. string.rep("x", 400))
+    run({ g }, 3)
+    check(g.state == "refused" and g.refused.version == nil, "a garbled version is refused, not printed")
+  end
+
+  -- 6. The lobby screens.
+  do
+    local hub = Net.hub()
+    local ends = { hub:endpoint("h"), hub:endpoint("g") }
+    local ei = 0
+    Menu.net_transport = function() ei = ei + 1; return ends[ei] end
+    local hm, gm = Menu.new(app, "versus"), Menu.new(app, "versus")
+    hm:update(0.1); gm:update(0.1)
+    hm.vs.mode = 2
+    hm:vs_host()
+    gm.vs.digits = { tonumber(hm.vs.code:sub(1, 1)), tonumber(hm.vs.code:sub(2, 2)), tonumber(hm.vs.code:sub(3, 3)), tonumber(hm.vs.code:sub(4, 4)) }
+    gm:vs_join()
+    gm.vs.sess.version = "0.1.0"
+    for _ = 1, 20 do hm:update(0.1); gm:update(0.1) end
+    local function words()
+      rec = {}; love.draw(); local s = table.concat(rec, "\n"); rec = nil; return s
+    end
+    app.scene = gm
+    local gs = words()
+    check(gs:find("Versions do not match") and gs:find("host has version " .. Version.number, 1, true) and gs:find("You have version 0.1.0", 1, true),
+      "the join screen names both versions")
+    capture("171_version_join")
+    app.scene = hm
+    local hs = words()
+    check(hs:find("Turned a handheld away") and hs:find("version 0.1.0", 1, true), "the host screen says who was turned away")
+    capture("172_version_host")
+    gm.vs.sess.refused.version, hm.vs.sess.refused.version = nil, nil
+    capture("173_version_host_old")
+    app.scene = gm; capture("174_version_join_old")
+    press("b")
+    check(gm.vs.stage == "join_code" and not gm.vs.sess, "B goes back to the code")
+    Menu.net_transport = function() return Net.udp_transport() end
+  end
+
+  print(fails == 0 and "netver checks passed" or (fails .. " checks FAILED"))
+end
+
 local S = scripts[SCRIPT]
 assert(S, "no script " .. SCRIPT)
 S()

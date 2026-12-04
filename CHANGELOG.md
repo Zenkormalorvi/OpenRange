@@ -2,6 +2,20 @@
 
 The version number lives in `src/version.lua`.
 
+## 0.13.0
+- Wi-Fi play now checks versions. Both handhelds send theirs when they meet.
+  A different one is refused: the joining screen names both versions, and the
+  host says it turned a handheld away and stays open for a matching one.
+- Test: `netver`.
+- Choices made while building this:
+  - No notes from the device came with this work (the section was left as the
+    placeholder), so it was treated as "not tested" and nothing was changed on
+    that account.
+  - The version must match exactly, since stages, weather and messages all
+    follow the code.
+  - 0.12.0 and earlier send no version. A new build calls that "an older
+    version (0.12.0 or earlier)". The old build can only show "Lost contact".
+
 ## 0.12.0
 - PRS course: three timed stages shot off awkward props, moving between them
   against the clock. Pick it with left or right on the Match venue screen.

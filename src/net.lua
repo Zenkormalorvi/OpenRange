@@ -5,10 +5,25 @@
 -- a small table (send, recv, close) so tests can use an in-memory one.
 local N = {}
 local unpack = table.unpack or unpack
+local Version = require("src.version")
 
 N.PORT = 47810
 N.TAG = "ORV1"
 N.TIMEOUT = 8      -- seconds of silence before the link counts as lost
+-- Both devices must run the same version: the messages, the stages and the
+-- weather all follow the code. It travels in the handshake ("find", "here").
+N.VERSION = Version.number
+
+-- The version field of a handshake message, or nil if it is missing (0.12.0
+-- and earlier sent none) or does not look like a version.
+local function read_version(v)
+  if type(v) == "string" and #v <= 12 and v:match("^%d[%w%.%-]*$") then return v end
+end
+
+-- How to name a version in a message to the player.
+function N.version_text(v)
+  return v and ("version " .. v) or "an older version (0.12.0 or earlier)"
+end
 
 ---------------------------------------------------------------------------
 -- Transports
@@ -92,6 +107,7 @@ end
 function N.new(transport, role, code, name, cfg)
   local s = setmetatable({}, { __index = N })
   s.t, s.role, s.code, s.name = transport, role, tostring(code), name or "Shooter"
+  s.version = N.VERSION
   s.cfg = cfg                       -- host: set by the lobby; join: learned
   s.state = role == "host" and "waiting" or "searching"
   s.peer_name = nil
@@ -184,17 +200,36 @@ function N:take_ack(f)
   for i = #out, 1, -1 do if out[i].seq == seq then table.remove(out, i) end end
 end
 
+-- Host: someone with the right code but another version. Tell them ours (so
+-- they can say why) and drop them, without taking them on as the peer. Builds
+-- from before the check ignore the version field and show "Lost contact".
+function N:turn_away(ip, port, version)
+  self.refused = { version = version }
+  if not self.t then return end
+  self.t.send(ip, port, pack("here", self.code, self.name, self.version))
+  self.t.send(ip, port, pack("bye"))
+end
+
 function N:handle(msg, ip, port)
   local f = unpack_msg(msg)
   if not f then return end
   local kind = f[2]
+  if self.state == "refused" then
+    -- A host from before the check took us on: keep saying goodbye.
+    if ip == self.refused_ip and kind ~= "bye" then self.t.send(ip, port, pack("bye")) end
+    return
+  end
+  if self.role == "host" and kind == "find" and f[3] == self.code and read_version(f[5]) ~= self.version then
+    return self:turn_away(ip, port, read_version(f[5]))
+  end
   self.since_rx = 0
   if self.role == "host" then
     if kind == "find" and f[3] == self.code then
       if not self.peer_ip or self.peer_ip == ip then
         self.peer_ip, self.peer_port, self.peer_name = ip, port, f[4]
+        self.refused = nil
         if self.state == "waiting" then self.state = "linked" end
-        self:send(pack("here", self.code, self.name))
+        self:send(pack("here", self.code, self.name, self.version))
         if self.cfg then self:send(self:cfg_text()) end
       end
     elseif ip == self.peer_ip then
@@ -210,9 +245,16 @@ function N:handle(msg, ip, port)
     end
   else
     if kind == "here" and f[3] == self.code and not self.peer_ip then
+      local theirs = read_version(f[5])
+      if theirs ~= self.version then
+        self.state = "refused"
+        self.refused, self.refused_ip, self.peer_name = { version = theirs }, ip, f[4]
+        self.t.send(ip, port, pack("bye"))
+        return
+      end
       self.peer_ip, self.peer_port, self.peer_name = ip, port, f[4]
       self.state = "linked"
-      self:send(pack("find", self.code, self.name))
+      self:send(pack("find", self.code, self.name, self.version))
     elseif ip == self.peer_ip then
       if kind == "cfg" or kind == "go" then
         self.cfg = read_cfg(f)
@@ -247,13 +289,13 @@ function N:update(dt)
   if self.timer >= 0.5 or (self.dirty and self.timer >= 0.05) then
     self.timer = 0
     if self.role == "join" and self.state == "searching" then
-      self:send(pack("find", self.code, self.name))
+      self:send(pack("find", self.code, self.name, self.version))
     elseif self.role == "host" and self.state == "linked" and self.cfg then
       self:send(self:cfg_text())
     elseif self.role == "host" and self.state == "starting" then
       self:send(self:cfg_text("go"))
     elseif self.role == "join" and self.state == "linked" then
-      self:send(pack("find", self.code, self.name))
+      self:send(pack("find", self.code, self.name, self.version))
     end
     if self.state == "playing" or self.state == "starting" then
       local me = self.me
