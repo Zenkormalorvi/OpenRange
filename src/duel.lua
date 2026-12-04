@@ -5,8 +5,12 @@ local U = require("src.util")
 
 local Duel = {}
 Duel.ROUNDS = 3
-Duel.TARGET = 8    -- points that take a round
+Duel.TARGET = 8    -- points that take a round, at middle ranges
 Duel.TIME = 120    -- seconds in a round
+-- Up close nearly every shot hits, so a round takes more points; far out the
+-- shots are slow to come good, so it lasts longer.
+Duel.NEAR_YD, Duel.NEAR_TARGET = 600, 12
+Duel.FAR_YD, Duel.FAR_TIME = 1100, 180
 Duel.BREAK = 7     -- seconds between rounds
 Duel.CRAWL = 1.5   -- least time still down after crawling
 Duel.SPOT_NAME = { [-1] = "LEFT", [0] = "CENTRE", [1] = "RIGHT" }
@@ -15,6 +19,15 @@ local atan2 = math.atan2 or math.atan
 
 -- Spots are a hundredth of the range apart (about 10 mil), within reason.
 function Duel.spacing(dist) return U.clamp(dist * 0.01, 4, 12) end
+
+-- The points that take a round and its length, for a silhouette dist metres
+-- away. Both devices see the same distance, so they agree.
+function Duel.rules(dist)
+  local yd = dist / 0.9144
+  if yd < Duel.NEAR_YD then return Duel.NEAR_TARGET, Duel.TIME end
+  if yd > Duel.FAR_YD then return Duel.TARGET, Duel.FAR_TIME end
+  return Duel.TARGET, Duel.TIME
+end
 
 -- Lays out the places the other silhouette can appear: its own shift and
 -- ours add up, so there are five, two to each side of the middle. Cuts a
@@ -36,8 +49,9 @@ function Duel.new(world, tg)
       world.lanes[#world.lanes + 1] = { bx = x / along, bz = z / along, dist = along, y = y - tg.h / 2 }
     end
   end
+  local target, time = Duel.rules(tg.dist)
   return {
-    places = places, step = step,
+    places = places, step = step, target = target, time = time,
     round = 1, mine = 0, theirs = 0, moved = false,
     taken = 0,                       -- points against us this round
     wins = { me = 0, them = 0 }, total = { me = 0, them = 0 },

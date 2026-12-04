@@ -20,6 +20,11 @@ Load.STEP = 0.01           -- powder per charge step, share of the middle load
 Load.SEAT_MAX, Load.SEAT_STEP = 0.120, 0.005
 Load.DEFAULT_SEAT = 0.020
 Load.MAX_TESTS = 8
+-- How clearly a load shows its nodes and seating depth at the bench.
+Load.FLAT_V = 0.90         -- how much of the velocity slope a node takes out
+Load.FLAT_Y = 0.95         -- the same for the height on paper
+Load.PAPER_IN = 0.34       -- inches of height at 100 yd per charge step
+Load.SEAT_BASE, Load.SEAT_GAIN = 1.11, 0.26 -- group factor: far from / at the sweet spot
 
 -- c = middle charge (gr) with a bullet of m grains and bore d (in), which
 -- leaves at v fps from a 24 in barrel; sd = velocity spread at a node.
@@ -132,13 +137,13 @@ function Load.curve(r)
   local slope = Load.book(case, r.mass, r.dia, c + 0.5) - Load.book(case, r.mass, r.dia, c - 0.5)
   for i = 1, 2 do
     local x = c - nodes[i]
-    v = v - 0.75 * slope * x * math.exp(-(x / 1.3) ^ 2)
+    v = v - Load.FLAT_V * slope * x * math.exp(-(x / 1.3) ^ 2)
   end
   local node, seat = Load.node_closeness(nodes, c), Load.seat_closeness(nodes, h.seat)
   local p = Load.pressure_steps(h)
   local over = math.max(0, p - 4)
   local sd = case.sd * (1 + 1.1 * (1 - node)) * (1 + 0.15 * (1 - seat)) + 2 * over
-  local k = (1.10 - 0.16 * node) * (1.08 - 0.20 * seat) * (1 + 0.1 * over)
+  local k = (1.10 - 0.16 * node) * (Load.SEAT_BASE - Load.SEAT_GAIN * seat) * (1 + 0.1 * over)
   return clamp(v, 500, 4000), sd, k
 end
 
@@ -149,9 +154,9 @@ function Load.paper_height(r, step)
   local y = step
   for i = 1, 2 do
     local x = step - nodes[i]
-    y = y - 0.85 * x * math.exp(-(x / 1.3) ^ 2)
+    y = y - Load.FLAT_Y * x * math.exp(-(x / 1.3) ^ 2)
   end
-  return 0.26 * y
+  return Load.PAPER_IN * y
 end
 
 -- Hot loads burn the throat: multiplies barrel life.

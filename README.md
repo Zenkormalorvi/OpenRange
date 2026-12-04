@@ -89,7 +89,8 @@ cosine of the angle, or just watch your first round.
   seconds of the clock; you can dial on the way but not shoot. The rifle is
   unsettled for a few seconds when you arrive. The rope swings sideways, the
   tires bounce, and the roof and tank trap tip the rifle over: watch the
-  bubble level and hold your breath (L2) to bring it back. One point a hit,
+  bubble level and hold your breath (L2) to bring it back. No target is
+  farther than 1,350 yd. One point a hit,
   two career points each; twelve hits earn the Off the Props badge.
 - **Wind Drill**: ten rounds at far plates, with a wind call before each.
 - **Field Stage**: five targets at unknown ranges. The DOPE card is yours, the
@@ -128,7 +129,8 @@ it shows "Lost contact".
   which sharpens the wind reading. Four hits earn the Good Team badge.
 - **Sniper duel**: each of you is the other's target, one silhouette at a
   range both rifles reach. A hit scores 4, C 2, D 1. First to 8 points takes
-  the round (or the most points in two minutes); best of three rounds, and if
+  the round, or 12 when the silhouette is closer than 600 yd; otherwise the
+  most points in two minutes (three beyond 1,100 yd). Best of three rounds, and if
   rounds are level the total points decide (Duelist badge). Seven seconds
   separate rounds. X puts you behind cover for two seconds, then there is a
   cooldown. While you are down, D-pad left or right **crawls** you to the next
@@ -202,7 +204,7 @@ Settings → Forgiving plates makes targets 30% larger.
 ## Career, drill and logbook
 
 - **Career points** come from matches (your score), Wind Drills, challenges
-  and badges. Each also pays $15 for parts (see Rifle Workshop). Points
+  and badges. Each also pays $20 for parts (see Rifle Workshop). Points
   unlock rifles and venues and raise your rank. Settings → Career locks turns
   the locks off.
 - **Wind Drill:** ten rounds at far plates. Call the wind in the calculator
@@ -251,7 +253,7 @@ Start takes the selected rifle to the bench.
 
 ### Money and parts
 
-Every career point you earn also pays $15. Points still decide what is on
+Every career point you earn also pays $20. Points still decide what is on
 sale; money buys it. In the builder a part you do not have shows its price,
 and the **Save rifle** row shows what saving will cost. Nothing is spent
 while you browse or bench test.
@@ -397,13 +399,15 @@ texlua tests/headless.lua . /tmp/shots delay                                    
 texlua tests/headless.lua . /tmp/shots versus                                       # Wi-Fi protocol (with packet loss), lobby, three modes
 texlua tests/headless.lua . /tmp/shots duel                                         # crawling between spots, best of three, lost link
 texlua tests/headless.lua . /tmp/shots netver                                       # Wi-Fi version check, old builds, lobby messages
+texlua tests/headless.lua . /tmp/shots balance                                      # money pace, node finding, PRS and duel difficulty
 texlua tests/headless.lua . /tmp/shots prs                                          # PRS course: props, moving, scoring, records
 ```
 
 `texlua` is the plain Lua interpreter that ships with TeX Live. Any
 Lua 5.1–5.4 or LuaJIT works. The headless harness mocks LÖVE, drives the game
 with scripted button presses, and writes its draw calls. `render.py` (Pillow)
-turns those into PNG screenshots.
+turns those into PNG screenshots. `BALANCE=full` with the `balance` script
+prints the full measurement report (see `BALANCE.md`).
 
 Layout: `main.lua`, `conf.lua`, `ob/` (solver and tables), `src/` (game),
 `port/` (muOS launcher), `tools/build.sh`, `tests/`.

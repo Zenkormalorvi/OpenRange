@@ -6,6 +6,7 @@ local Prs = {}
 Prs.MOVE = 5       -- seconds to get from one position to the next
 Prs.SETTLE = 4     -- seconds for the extra wobble of arriving to die away
 Prs.BADGE_HITS = 12
+Prs.MAX_YD = 1350  -- nobody shoots a prop stage much farther than this
 
 -- Each leg: a position and, round by round, how far out the target is as a
 -- share of the targets this rifle can reach (0 nearest, 1 farthest).
@@ -26,7 +27,7 @@ function Prs.pool(world, reach)
   local function collect(min_mil)
     local pool = {}
     for i, tg in ipairs(world.targets) do
-      if tg.dist <= reach * 0.97 and not tg.motion and tg.kind ~= "popper"
+      if tg.dist <= reach * 0.97 and tg.dist <= Prs.MAX_YD * 0.9144 and not tg.motion and tg.kind ~= "popper"
         and math.min(tg.w, tg.h) / tg.dist * 1000 >= min_mil then pool[#pool + 1] = i end
     end
     table.sort(pool, function(a, b) return world.targets[a].dist < world.targets[b].dist end)

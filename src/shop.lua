@@ -7,7 +7,7 @@
 local D = require("src.data")
 
 local Shop = {}
-Shop.PER_POINT = 15 -- dollars earned with each career point
+Shop.PER_POINT = 20 -- dollars earned with each career point
 
 function Shop.key(kind, id) return kind .. ":" .. id end
 function Shop.free(part) return (part.unlock or 0) <= 0 end

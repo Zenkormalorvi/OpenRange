@@ -2,6 +2,32 @@
 
 The version number lives in `src/version.lua`.
 
+## 0.14.0
+- Balance pass, from scripted measurements. The numbers, before and after, are
+  in `BALANCE.md`.
+- Money: $20 a career point (was $15). A practised shooter now earns a good
+  competition build in about 4 matches with the .308 (was 5).
+- Handloading: nodes and seating depth show more clearly at the bench. Height
+  on paper climbs 0.34 in a step (was 0.26), nodes are flatter, and seating
+  depth changes group size more. Three ladder passes now find a node within a
+  step 84% of the time (was 75%).
+- PRS: every prop wobbles more, and no target past 1,350 yd is used.
+- Sniper duel: first to 12 when the silhouette is under 600 yd; rounds last
+  180 s beyond 1,100 yd.
+- Test: `balance`.
+- Choices made while building this:
+  - Part prices and unlock levels are unchanged, so build goals are too. Money
+    already earned stays as it is.
+  - Saved handloads keep their settings; their true velocity moves by a few
+    fps at most, and group size now runs from about 0.80x to 1.22x of rated
+    accuracy (was 0.83x to 1.19x).
+  - PRS best scores from earlier versions are kept, though some courses
+    (Mojave most of all) are easier now.
+  - The 12-hit badge is unchanged. With a .308 the measurements give it to a
+    practised shooter only at Mojave, and to an expert also at Prairie.
+  - The shooter in the measurements is a model, so treat the exact figures with
+    care.
+
 ## 0.13.0
 - Wi-Fi play now checks versions. Both handhelds send theirs when they meet.
   A different one is refused: the joining screen names both versions, and the

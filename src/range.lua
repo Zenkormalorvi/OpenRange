@@ -137,8 +137,8 @@ function R.new(opts)
       if self.vmode == "duel" then
         local seq = {}
         for i = 1, 60 do seq[i] = 1 end
-        st = { name = "Duel", pos = pos, time = Duel.TIME, seq = seq,
-          info = string.format("The silhouette is the other shooter.\nA zone 4, C 2, D 1.\nFirst to %d takes the round. Best of %d.", Duel.TARGET, Duel.ROUNDS) }
+        st = { name = "Duel", pos = pos, time = self.duel.time, seq = seq,
+          info = string.format("The silhouette is the other shooter.\nA zone 4, C 2, D 1.\nFirst to %d takes the round. Best of %d.", self.duel.target, Duel.ROUNDS) }
         self.cover_t, self.cover_cd, self.hit_flash, self.taken = 0, 0, 0, 0
       elseif self.vmode == "spotter" then
         st = { name = "Spotter team", pos = pos, time = 240, seq = self:pick_targets(6, true),
@@ -814,7 +814,7 @@ function R:duel_next_round()
   end
   d.round = d.round + 1
   m.state = "live"
-  m.seq_i, m.time_left = 1, Duel.TIME
+  m.seq_i, m.time_left = 1, d.time
   m.stage_hits = 0
   self.world.targets[1].marks = {}
   A.play("beep", 0.8)
@@ -834,7 +834,7 @@ function R:duel_rules()
   end
   if v.role ~= "host" or (m.state ~= "live" and m.state ~= "brief") then return end
   local me, them = m.stage_points, d.taken
-  if me >= Duel.TARGET or them >= Duel.TARGET or (m.state == "live" and m.time_left <= 0) then
+  if me >= d.target or them >= d.target or (m.state == "live" and m.time_left <= 0) then
     v:event("round", d.round, me, them)
     self:duel_round_over(me, them)
   end
@@ -1439,7 +1439,7 @@ function R:draw_hud()
     label(d and "AMMO" or "ROUNDS", RX, 260)
     value(string.format("%d", math.max(0, #st.seq - m.seq_i + 1)), RX, 274)
     if d then
-      label("YOU / " .. Duel.TARGET, RX, 310)
+      label("YOU / " .. self.duel.target, RX, 310)
       value(tostring(m.stage_points), RX, 324)
     else
       label("SCORE", RX, 310)

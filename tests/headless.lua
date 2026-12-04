@@ -1503,6 +1503,8 @@ function scripts.versus()
     check(#ra.world.targets == 1 and #rb.world.targets == 1 and ra.world.targets[1].x == rb.world.targets[1].x,
       "both devices have one silhouette at the same range")
     calm(ra); calm(rb)
+    -- A near silhouette plays to 12; the steps below count to 8.
+    ra.duel.target, rb.duel.target = 8, 8
     ra.match.state, rb.match.state = "live", "live"
     local ta, tb = ra.world.targets[1], rb.world.targets[1]
     check(ra:take_cover(), "A takes cover")
@@ -2628,7 +2630,7 @@ function scripts.shop()
   fresh(0)
   app:add_points(20, "test")
   check(Shop.cash(app) == 20 * Shop.PER_POINT and app:points() == 20, "20 points also pay " .. Shop.money(20 * Shop.PER_POINT))
-  check(app.career_msg.text:find(Shop.money(300), 1, true) ~= nil, "the message says so")
+  check(app.career_msg.text:find(Shop.money(20 * Shop.PER_POINT), 1, true) ~= nil, "the message says so")
 
   -- 3. A part on sale but not owned shows its price and is bought on saving.
   fresh(100)
@@ -2853,6 +2855,9 @@ function scripts.duel()
     local sa, sb = linked()
     ra, rb = new_range(sa), new_range(sb)
     calm(ra); calm(rb)
+    -- This seed's silhouette is a near one (first to 12). The flow below is
+    -- written for the middle-range rules; `balance` covers the choosing.
+    ra.duel.target, rb.duel.target = Duel.TARGET, Duel.TARGET
     app.scene = ra
   end
   local function live() ra:go_live(); rb:go_live(); both(5) end
@@ -3424,6 +3429,114 @@ function scripts.netver()
   end
 
   print(fails == 0 and "netver checks passed" or (fails .. " checks FAILED"))
+end
+
+-- Balance: checks on the measurements in tests/balance.lua. BALANCE=full
+-- also prints the whole report.
+function scripts.balance()
+  local Bal = dofile(GAME .. "/tests/balance.lua")
+  local D = require("src.data")
+  local B = require("ob.ballistics")
+  local U = require("src.util")
+  local Shop = require("src.shop")
+  local Prs = require("src.prs")
+  local Duel = require("src.duel")
+  local Net = require("src.net")
+  local Range = require("src.range")
+  local fails = 0
+  local function check(cond, msg) if not cond then fails = fails + 1; print("FAIL: " .. msg) else print("ok:   " .. msg) end end
+  local new, ok = Bal.SKILLS[1], Bal.SKILLS[2]
+
+  -- Money.
+  local pn = Bal.match_points("308", D.venues[1], new, 2, 600)
+  local po = Bal.match_points("308", D.venues[1], ok, 2, 600)
+  check(pn * Shop.PER_POINT >= D.part("trigger", "mat").price + D.part("stock", "chas").price * 0.5,
+    string.format("a new player's first match buys an upgrade (%s)", Shop.money(pn * Shop.PER_POINT)))
+  local mn, mo = Bal.build_price() / (pn * Shop.PER_POINT), Bal.build_price() / (po * Shop.PER_POINT)
+  check(mo > 2 and mo < 5 and mn < 8, string.format("a competition build takes a few matches (%.1f practised, %.1f new)", mo, mn))
+
+  -- Nodes and seating can be found.
+  local builds = Bal.builds()
+  local _, one = Bal.find_nodes(builds, 1, 6)
+  local _, three = Bal.find_nodes(builds, 3, 6)
+  check(one > 0.66 and three > 0.79 and three > one, string.format("ladders find nodes within a step (%.0f%% one pass, %.0f%% three)", one * 100, three * 100))
+  local g, s = Bal.node_contrast(builds, 8)
+  check(g > 0.6 and s > 0.85, string.format("a node shows in groups and on the chronograph (%.0f%%, %.0f%%)", g * 100, s * 100))
+  local seat = Bal.find_seat(builds, 4, 6)
+  check(seat > 0.62, string.format("seating depth can be found with enough shooting (%.0f%%)", seat * 100))
+
+  -- PRS.
+  local far = 0
+  for _, v in ipairs(D.venues) do
+    for _, r in ipairs(D.rifles) do
+      local c = Bal.setup(r, v, 5)
+      for _, st in ipairs(Prs.stages(c.world, c.reach)) do
+        for _, n in ipairs(st.seq) do
+          if c.world.targets[n].dist / B.M_PER_YD > Prs.MAX_YD then far = far + 1 end
+        end
+      end
+    end
+  end
+  check(far == 0, "no prop stage reaches past " .. Prs.MAX_YD .. " yd, any rifle, any venue")
+  local pos = {}
+  for _, row in ipairs(Bal.position_table("308", ok, 300, 8000)) do pos[row.pos] = row end
+  check(pos.rope.near < pos.prone.near and pos.tank.near < pos.prone.near - 0.04 and pos.rooftop.mid < pos.prone.mid - 0.06,
+    "the rope, tank trap and roof are measurably harder than prone")
+  check(pos.rope.x > pos.bar_high.x and pos.bar_high.x > pos.bar_mid.x and pos.bar_mid.x > pos.bar_low.x and pos.bar_low.x > pos.prone.x,
+    "sideways wobble orders the props")
+  local sums = {}
+  for i, sk in ipairs(Bal.SKILLS) do local _, sum = Bal.prs_legs("308", D.venues[1], sk, 2, 600); sums[i] = sum end
+  check(sums[1] < sums[2] and sums[2] < Prs.BADGE_HITS and sums[3] > Prs.BADGE_HITS,
+    string.format("the PRS badge takes an expert on Prairie with a .308 (%.1f, %.1f, %.1f hits)", sums[1], sums[2], sums[3]))
+
+  -- Duel rules follow the range.
+  local yd = B.M_PER_YD
+  local a, b = Duel.rules(300 * yd)
+  local c, d = Duel.rules(800 * yd)
+  local e, f = Duel.rules(1600 * yd)
+  check(a == 12 and b == 120 and c == 8 and d == 120 and e == 8 and f == 180, "near takes 12, far lasts 180 s")
+  local seen, agree, n = {}, true, 0
+  for _, v in ipairs(D.venues) do
+    for _, seed in ipairs({ 321, 326 }) do
+      local hub = Net.hub()
+      local cfg = { seed = seed, rifle = "308", venue = v.id, mode = "duel", swap = false }
+      local h = Net.new(hub:endpoint("h"), "host", "0001", "Host", cfg)
+      local j = Net.new(hub:endpoint("g"), "join", "0001", "Guest")
+      for _ = 1, 10 do h:update(0.1); j:update(0.1) end
+      h:start()
+      for _ = 1, 10 do h:update(0.1); j:update(0.1) end
+      local function range(sess) return Range.new({ app = app, mode = "versus", rifle = D.rifle_by_id("308"), venue = v, seed = seed, versus = sess }) end
+      local rh, rj = range(h), range(j)
+      local t, secs = Duel.rules(rh.world.targets[1].dist)
+      agree = agree and rh.duel.target == t and rj.duel.target == t and rh.duel.time == secs and rj.duel.time == secs
+        and rh.match.time_left == secs and rh.match.stages[1].info:find("First to " .. t) ~= nil
+      seen[t .. "/" .. secs] = true
+      n = n + 1
+      if rh.duel.target == 12 then
+        rh.match.state = "live"
+        rh.match.stage_points = 8; rh:duel_rules()
+        agree = agree and rh.match.state == "live"
+        rh.match.stage_points = 12; rh:duel_rules()
+        agree = agree and rh.match.state == "break"
+        app.scene = rh; capture("175_duel_near_break")
+      elseif secs == 180 then
+        rh.match.state = "live"; app.scene = rh; capture("176_duel_far")
+        rh.match.state = "brief"; capture("177_duel_far_brief")
+      end
+    end
+  end
+  check(agree and seen["12/120"] and seen["8/180"] and seen["8/120"], "both devices take the rules from the silhouette's distance (" .. n .. " duels)")
+  local zones = { A = 0.9, C = 0.1 }
+  local _, quick = Bal.duel_rounds(zones, ok, 3000, { TARGET = 8, TIME = 120 })
+  local _, longer = Bal.duel_rounds(zones, ok, 3000, { TARGET = 12, TIME = 120 })
+  check(longer > quick + 8, string.format("a near round is no longer over in a blink (%.0f s, was %.0f)", longer, quick))
+  local weak = { A = 0.03, C = 0.05, D = 0.06 }
+  local was = Bal.duel_rounds(weak, new, 3000, { TARGET = 8, TIME = 120 })
+  local now = Bal.duel_rounds(weak, new, 3000, { TARGET = 8, TIME = 180 })
+  check(now > was * 1.6, string.format("far rounds are more often won on points (%.0f%%, was %.0f%%)", now * 100, was * 100))
+
+  if os.getenv("BALANCE") == "full" then Bal.report(true) end
+  print(fails == 0 and "balance checks passed" or (fails .. " checks FAILED"))
 end
 
 local S = scripts[SCRIPT]

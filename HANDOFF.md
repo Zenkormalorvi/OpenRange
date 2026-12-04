@@ -2,7 +2,7 @@
 
 A long range shooting sim for the Anbernic RG35XX Pro (muOS, 640x480), written
 in LÖVE 11. Ballistics come from a Lua port of the OpenBallistics point-mass
-solver. Version: `src/version.lua` (currently 0.13.0).
+solver. Version: `src/version.lua` (currently 0.14.0).
 
 ## State
 
@@ -34,7 +34,8 @@ the checklist.
   scope and the spotter screen), `shop.lua` (the parts budget), `duel.lua` (sniper duel
   spots and rounds), `prs.lua` (PRS course, picking its targets), `audio.lua`,
   `input.lua`, `fonts.lua`, `util.lua`, `version.lua`.
-- `tests/`: headless harness and checks (see below).
+- `tests/`: headless harness and checks (see below); `balance.lua` holds the
+  balance measurements, reported in `BALANCE.md`.
 - `port/`: PortMaster `port.json` and launcher `Open Range.sh`.
 - `tools/build.sh`: builds `dist/openrange.love` and `dist/openrange.zip`.
 - `dist/`: the latest builds, written by `tools/build.sh` (ignored by git).
@@ -51,7 +52,10 @@ the checklist.
   - `texlua tests/visibility.lua .`
   - `mkdir -p /tmp/r_X; texlua tests/headless.lua . /tmp/r_X X` for X in
     `tour stress debrief features workshop gallery targets modes goals versus parts
-    handload wind delay shop duel prs netver`.
+    handload wind delay shop duel prs netver balance`.
+    A failed check prints `FAIL:` and `N checks FAILED` but the exit code is
+    still 0, so search the output; do not rely on the exit code.
+    `BALANCE=full` with `balance` prints the measurement report.
     Each prints `... checks passed` (tour, gallery, targets and stress just run and
     capture). Draw calls go to JSONL; `python3 tests/render.py /tmp/r_X` turns them
     into PNGs (needs Pillow).
@@ -105,6 +109,10 @@ the checklist.
   them as the peer; a guest that meets another version goes to `refused`.
   Keep `N.TAG` and the first four fields as they are, so old builds still
   understand the goodbye.
+- Balance knobs: `Shop.PER_POINT`; `Load.FLAT_V`, `FLAT_Y`, `PAPER_IN`,
+  `SEAT_BASE`, `SEAT_GAIN`; the sway numbers in `D.awkward`; `Prs.MAX_YD`;
+  `Duel.NEAR_YD`, `NEAR_TARGET`, `FAR_YD`, `FAR_TIME`. Re-run `balance` after
+  changing any. A duel's own target and time are `duel.target` / `duel.time`.
 - Sniper duel (`src/duel.lua`): each shooter has a spot -1/0/1; the single
   silhouette stands at `places[-(mine + theirs)]`, with a shooting lane cut
   to each. The host decides rounds from its own points and the `hit` events,
