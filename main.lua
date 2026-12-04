@@ -9,6 +9,7 @@ local A = require("src.audio")
 local Fonts = require("src.fonts")
 local Menu = require("src.menu")
 local Range = require("src.range")
+local Load = require("src.handload")
 
 local SAVE = "openrange.sav"
 
@@ -70,6 +71,15 @@ function app:load_save()
             end
           end
           if not good then r.parts, r.load_mv = nil, nil end
+        end
+        if ok then
+          -- A handload that cannot be trusted leaves the rifle with the
+          -- numbers it was saved with. Bad wear counts start again at zero.
+          if r.hand ~= nil then
+            if r.parts and r.mass > 0 and r.dia > 0 then r.hand = Load.sanitize(r.hand) else r.hand = nil end
+          end
+          if type(r.rounds) ~= "number" or not (r.rounds >= 0 and r.rounds < 1e7) then r.rounds = nil end
+          if type(r.worn) ~= "number" or not (r.worn >= 0 and r.worn < 1000) then r.worn = nil end
         end
         if ok and #self.custom < 6 then self.custom[#self.custom + 1] = D.finish_custom(r) end
       end

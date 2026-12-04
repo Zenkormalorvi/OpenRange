@@ -13,6 +13,8 @@ local Targets = require("src.targets")
 local Net = require("src.net")
 local Version = require("src.version")
 local Spot = require("src.spot")
+local Load = require("src.handload")
+local Bench = require("src.bench")
 
 local G = love.graphics
 local atan2 = math.atan2 or math.atan
@@ -91,7 +93,7 @@ function M:count()
   elseif self.screen == "goals" then return #D.build_goals
   elseif self.screen == "challenges" then return #D.challenges + 1
   elseif self.screen == "records" then return #self:badge_list()
-  elseif self.screen == "builder" then return Builder.N + 2
+  elseif self.screen == "builder" then return Builder.N + 3
   elseif self.screen == "venue" then return #D.venues
   elseif self.screen == "settings" then return #M.SETTINGS + 1
   elseif self.screen == "logbook" then return 1 end
@@ -120,8 +122,11 @@ function M:badge_list()
 end
 
 function M:open_builder(rifle, index, goal)
+  -- Barrel wear already on the rifle is fixed before its load can change.
+  if rifle.rounds and rifle.rounds > 0 then rifle.worn = D.wear(rifle) end
   local r = {}
   for k, v in pairs(rifle) do r[k] = v end
+  r.hand = Load.copy(rifle.hand)
   if r.parts then
     r.parts = {}
     for k, v in pairs(rifle.parts) do r.parts[k] = v end
@@ -137,19 +142,54 @@ function M:open_builder(rifle, index, goal)
   self.app:set_scene(sc)
 end
 
+-- The automatic name of a rifle, numbered if another one already has it.
+local function unique_name(app, r, index)
+  local base = Builder.auto_name(r)
+  local name, n = base, 1
+  local function taken(nm)
+    for i, o in ipairs(app.custom) do if o.name == nm and i ~= index then return true end end
+    return false
+  end
+  while taken(name) do n = n + 1; name = base .. " #" .. n end
+  return name
+end
+
+-- The load bench, from the workshop list (on a saved rifle) ...
+function M:bench_saved(index)
+  local app = self.app
+  local r = app.custom[index]
+  local auto = Builder.auto_name(r)
+  local was_auto = r.name == auto or (r.name or ""):sub(1, #auto + 2) == auto .. " #"
+  app:set_scene(Bench.new(app, r, { back = function(b)
+    A.clear()
+    if b.changed and was_auto then r.name = unique_name(app, r, index) end
+    app:save()
+    local sc = M.new(app, "workshop")
+    sc.sel = index
+    app:set_scene(sc)
+  end }))
+end
+
+-- ... or from the builder, on the rifle being edited.
+function M:bench_edit()
+  local app, sc = self.app, self
+  D.finish_custom(self.edit)
+  app:set_scene(Bench.new(app, self.edit, { owner = self.st.index and app.custom[self.st.index] or nil, back = function(b)
+    A.clear()
+    if b.changed then
+      app:save()
+      sc.pv_dirty, sc.pv_changed = true, -1
+    end
+    app:set_scene(sc)
+  end }))
+end
+
 function M:save_rifle()
   local app = self.app
   local r = self.edit
   D.finish_custom(r)
   if not r.id then r.id = app:next_custom_id() end
-  local base = Builder.auto_name(r)
-  local name, n = base, 1
-  local function taken(nm)
-    for i, o in ipairs(app.custom) do if o.name == nm and i ~= self.st.index then return true end end
-    return false
-  end
-  while taken(name) do n = n + 1; name = base .. " #" .. n end
-  r.name = name
+  r.name = unique_name(app, r, self.st.index)
   local idx = self.st.index or (#app.custom + 1)
   app.custom[idx] = r
   app.settings.rifle = r.id
@@ -320,8 +360,10 @@ function M:update(dt)
       elseif has_new then
         self:open_builder(Builder.new_rifle(self.app:rifle_by_id(s.rifle)), nil)
       end
+    elseif I.pressed("start") and custom[self.sel] then
+      self:bench_saved(self.sel)
     elseif I.pressed("y") and custom[self.sel] then
-      custom[self.sel].rounds = 0
+      D.rebarrel(custom[self.sel])
       self.app:save()
       A.play("bolt", 0.6)
       self.rebarreled = self.sel
@@ -387,7 +429,9 @@ function M:update(dt)
         A.play("click", 0.4)
       end
     elseif I.pressed("a") then
-      if self.sel == Builder.N + 1 then self:save_rifle() else self.app:set_scene(M.new(self.app, "workshop")) end
+      if self.sel == Builder.N + 1 then self:save_rifle()
+      elseif self.sel == Builder.N + 2 then self:bench_edit()
+      else self.app:set_scene(M.new(self.app, "workshop")) end
       return
     end
     if I.pressed("b") or I.pressed("start") then
@@ -522,7 +566,8 @@ function M:draw()
     G.print(r.bullet, 272, 70)
     local rows = {
       { "Ballistic coef.", string.format("%.3f %s", r.bc, r.drag) },
-      { "Muzzle velocity", string.format("%d fps  (%.0f m/s)", r.mv, r.mv * B.M_PER_FT) },
+      { "Muzzle velocity", string.format(r.hand and "about %.0f fps  (%.0f m/s)" or "%.0f fps  (%.0f m/s)",
+        D.book_mv(r), D.book_mv(r) * B.M_PER_FT) },
       { "Bullet", string.format("%d gr, %.3f in, %.2f in long", r.mass, r.dia, r.length) },
       { "Twist", string.format("1 in %g in (%s)", r.twist, (r.twist_dir or 1) > 0 and "right" or "left") },
       { "Zero", string.format("%d yd", r.zero) },
@@ -625,7 +670,9 @@ function M:draw()
       G.setFont(Fonts.small)
       local rows = {
         { "Bullet", r.bullet }, { "Ballistic coef.", string.format("%.3f %s", r.bc, r.drag) },
-        { "Muzzle velocity", string.format("%d fps", r.mv) },
+        r.hand and { "Load", (Load.case(r.hand.case).rimfire and "factory"
+          or Load.grains_text(Load.case(r.hand.case), r.mass, r.hand.charge)) .. string.format(", about %.0f fps", D.book_mv(r)) }
+          or { "Muzzle velocity", string.format("%.0f fps", r.mv) },
         { "Twist", string.format("1 in %g in (%s)", r.twist, (r.twist_dir or 1) > 0 and "right" or "left") },
       }
       local rowh = 22
@@ -653,8 +700,8 @@ function M:draw()
         G.printf(row[2], 440, 80 + i * rowh, 176, "left")
       end
       local life = D.barrel_life(r)
-      local used = r.rounds or 0
-      local pct = math.min(1.5, used / life)
+      local pct = math.min(1.5, D.wear(r))
+      local used = D.wear(r) * life
       G.setColor(0.6, 0.66, 0.7)
       G.print("Barrel wear", 350, 326)
       G.setColor(0.2, 0.22, 0.25)
@@ -664,14 +711,20 @@ function M:draw()
       G.setColor(0.8, 0.82, 0.85)
       G.printf(string.format("%.0f of about %.0f rounds%s", used, life, pct >= 1 and "  (worn out)" or ""), 350, 342, 256, "left")
       G.setColor(1, 0.85, 0.5)
-      if not r.parts then G.printf(r.blurb, 350, 340, 256) end
+      if not r.parts then G.printf(r.blurb, 350, 358, 256) end
+      local best = r.hand and Load.best_test(r.hand)
+      if best then
+        G.setColor(0.6, 1, 0.65)
+        G.printf(string.format("Best group %.2f MOA, SD %.0f (%s)", best.moa, best.sd,
+          Load.grains_text(Load.case(best.case), r.mass, best.charge)), 350, 358, 256)
+      end
       if self.rebarreled == self.sel then
         G.setColor(0.6, 1, 0.65)
-        G.printf("Re-barreled. Fresh barrel.", 350, 366, 256)
+        G.printf("Re-barreled. Fresh barrel.", 350, 392, 256)
       end
       if self.del_confirm == self.sel then
         G.setColor(1, 0.55, 0.45)
-        G.printf("Press X again to delete this rifle.", 350, 382, 256)
+        G.printf("Press X again to delete this rifle.", 350, 392, 256)
       end
     elseif self.sel == #custom + (#custom < M.MAX_CUSTOM and 1 or 0) + 1 then
       G.setFont(Fonts.medium)
@@ -695,11 +748,12 @@ function M:draw()
     if self.note then
       G.setFont(Fonts.small)
       G.setColor(0.6, 1, 0.65)
-      G.printf(self.note, 350, 400, 256)
+      G.printf(self.note, 350, 408, 256)
     end
     G.setFont(Fonts.small)
     G.setColor(0.6, 0.66, 0.7)
-    G.print("A edit / new   X delete   Y re-barrel   B back", 350, 436)
+    G.print("A edit / new   X delete   Y re-barrel", 350, 424)
+    G.print("Start bench test   B back", 350, 440)
   elseif self.screen == "goals" then
     panel(20, 20, 300, 440)
     G.setFont(Fonts.big)
@@ -965,8 +1019,8 @@ function M:draw()
     G.setFont(Fonts.medium)
     G.setColor(1, 0.85, 0.4)
     G.print(self.st.index and "Edit rifle" or "New rifle", 28, 20)
-    local rowh = 20
-    for i = 1, Builder.N + 2 do
+    local rowh = 18
+    for i = 1, Builder.N + 3 do
       local y = 40 + (i - 1) * rowh
       local on = (i == self.sel)
       if on then
@@ -981,7 +1035,7 @@ function M:draw()
         G.printf((on and "< " or "") .. f.label(r, self.st) .. (on and " >" or ""), 130, y + 2, 186, "right")
       else
         G.setFont(Fonts.small)
-        G.print(i == Builder.N + 1 and "Save rifle" or "Cancel", 30, y + 2)
+        G.print(i == Builder.N + 1 and "Save rifle" or (i == Builder.N + 2 and "Bench test (100 yd)" or "Cancel"), 30, y + 2)
       end
     end
     -- Live readout.
@@ -1010,14 +1064,14 @@ function M:draw()
       G.rectangle("fill", 358 + 250 * 0.65 - 1, 76, 2, 10)
       G.setColor(0.6, 0.66, 0.7)
       G.print(string.format("Muzzle energy  %.0f ft-lb  (%.0f J)", pv.energy, pv.energy / 0.737562), 358, 96)
-      G.print(string.format("Recoil  %.1f", r.recoil), 358, 110)
+      G.print(string.format("Recoil  %.1f", pv.recoil), 358, 110)
       G.setColor(1, 0.7, 0.35)
-      G.rectangle("fill", 438, 112, 170 * math.min(1, r.recoil / 14), 8)
+      G.rectangle("fill", 438, 112, 170 * math.min(1, pv.recoil / 14), 8)
       G.setColor(0.6, 0.66, 0.7)
       G.print(string.format("Supersonic to  %s", pv.supersonic_to and (pv.full and "beyond " .. U.dist(pv.rows[#pv.rows].range)
         or U.dist(pv.supersonic_to)) or "-"), 358, 126)
       G.print(string.format("Barrel life  about %.0f rounds", pv.life), 358, 140)
-      G.print(string.format("Muzzle velocity  %.0f fps", pv.mv or r.mv), 358, 154)
+      G.print(string.format(r.hand and "Muzzle velocity  about %.0f fps" or "Muzzle velocity  %.0f fps", pv.mv or r.mv), 358, 154)
       G.print(string.format("Accuracy  %.2f MOA    Weight  %.1f lb", pv.precision or r.precision, pv.weight or 0), 358, 168)
       local cost = string.format("%d", pv.cost or 0):reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
       G.print(string.format("Cost  $%s    Turrets track %+.1f%%", cost, (r.track or 0) * 100), 358, 182)
@@ -1057,7 +1111,9 @@ function M:draw()
       help_y = 368
     end
     G.setColor(0.8, 0.82, 0.85)
-    local help = f and ((type(f.help) == "function" and f.help(r, self.st)) or f.help or (D.reticle_by_id(r.reticle).info)) or "A on Save keeps the rifle. B backs out without saving."
+    local help = f and ((type(f.help) == "function" and f.help(r, self.st)) or f.help or (D.reticle_by_id(r.reticle).info))
+      or (self.sel == Builder.N + 2 and "Shoot five-shot groups and ladder tests with this load. B on the bench comes back here.")
+      or "A on Save keeps the rifle. B backs out without saving."
     G.printf(help, 358, help_y, 250)
     G.setColor(0.6, 0.66, 0.7)
     G.printf("Left/right change   L1/R1 big steps   A cycle   B cancel", 358, 440, 250)

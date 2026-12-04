@@ -2,6 +2,7 @@
 --
 -- Ballistic coefficients and muzzle velocities are typical published
 -- figures for these loads, rounded; they are game presets, not load data.
+local Load = require("src.handload")
 local D = {}
 
 -- dia/length in inches, mass in grains, twist in inches per turn (right hand),
@@ -404,6 +405,15 @@ function D.part(kind, id)
   return list[1], 1
 end
 
+-- The velocity the workshop shows: for a handload the book figure through
+-- this barrel (the true one has to be measured), else the rifle's own.
+function D.book_mv(r)
+  if not (r.hand and r.parts) then return r.mv end
+  local case = Load.case(r.hand.case)
+  local v = Load.book(case, r.mass, r.dia, r.hand.charge)
+  return math.max(300, v * (1 + 0.008 * (D.part("barrel", r.parts.barrel).len - 24)) * D.part("muzzle", r.parts.muzzle).mv)
+end
+
 -- The numbers that follow from a rifle's parts: velocity from the barrel,
 -- accuracy from action, barrel, stock and trigger, recoil from weight.
 function D.apply_parts(r)
@@ -430,6 +440,11 @@ function D.finish_custom(r)
   r.reticle = r.reticle or "tree"
   r.mag_min, r.mag_max = r.mag_min or 5, r.mag_max or 25
   r.mag = 10
+  -- A handload decides the velocity, its spread and the load's accuracy; it
+  -- needs a set of parts (the barrel has a say in where the nodes are).
+  if r.hand and not r.parts then r.hand = nil end
+  r.load_k = nil
+  if r.hand then Load.apply(r) end
   if r.parts then D.apply_parts(r) end
   r.bullet = string.format("%d gr, %.3f in", r.mass, r.dia)
   local recoil = 3.2 * ((r.mass * r.mv) / 379400) ^ 1.3
@@ -454,8 +469,29 @@ end
 -- Rounds a barrel lasts: hot loads burn the throat faster. Custom rifles
 -- wear as they are shot; a worn barrel loses velocity and accuracy.
 function D.barrel_life(r)
-  local life = 600 * (2700 / r.mv) ^ 5 * (0.264 / r.dia) ^ 0.5 * (r.life_k or 1)
+  local life = 600 * (2700 / r.mv) ^ 5 * (0.264 / r.dia) ^ 0.5 * (r.life_k or 1) * Load.life_factor(r)
   return math.max(150, math.min(8000, life))
+end
+
+-- How much of the barrel's life is used (1 = worn out). Saves from before
+-- handloading only count rounds, so those are measured against the load.
+function D.wear(r)
+  if r.worn then return r.worn end
+  if not r.rounds or r.rounds <= 0 then return 0 end
+  return r.rounds / D.barrel_life(r)
+end
+
+-- One round through a custom rifle: each wears the barrel by what the load
+-- it was fired with costs, so changing the load later does not undo wear.
+-- (load = the rifle as loaded for this round, when that is not r itself.)
+function D.wear_shot(r, load)
+  local w = D.wear(r)
+  r.worn = w + 1 / D.barrel_life(load or r)
+  r.rounds = (r.rounds or 0) + 1
+end
+
+function D.rebarrel(r)
+  r.rounds, r.worn = 0, nil
 end
 
 -- Workshop build goals. conds: metric, op (">=" or "<="), value.
@@ -523,6 +559,18 @@ function D.new_custom(base)
   local r = {}
   for k, v in pairs(base or D.rifles[1]) do r[k] = v end
   r.id, r.name = nil, nil
+  if r.parts then
+    local own = {}
+    for k, v in pairs(r.parts) do own[k] = v end
+    r.parts = own
+  end
+  r.hand = Load.copy(r.hand)
+  if not r.hand then
+    -- A new build is handloaded, starting from the base rifle's cartridge.
+    local case = Load.case((base or D.rifles[1]).id) or Load.nearest_case(r.dia, r.mass, r.mv)
+    r.hand = Load.new(case.id)
+  end
+  r.rounds, r.worn = nil, nil
   r.twist_dir = 1
   r.reticle = "tree"
   r.brake = false

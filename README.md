@@ -180,7 +180,7 @@ your settings). Start from any preset, then set:
 
 - caliber, bullet weight and length, drag model (G1/G7) and ballistic
   coefficient;
-- the load: velocity from a 24 in barrel and its spread (SD);
+- the **handload**: cartridge, powder charge and seating depth (see below);
 - twist rate and twist direction. Left-hand twist pushes spin drift left;
 - scope height and zero distance, and the reticle;
 - **parts**, each with a price and the career points that unlock it:
@@ -205,13 +205,50 @@ verdict, muzzle energy, recoil, how far the bullet stays supersonic, and a
 drop and spin-drift table in standard air. A twist too slow for the bullet
 leaves it under-stabilised: groups open up, and below 1.0 it tumbles and
 loses drag as well, so the range warns you. Custom rifles show up in the
-rifle list for every mode. L1/R1 take big steps; X deletes in the workshop.
+rifle list for every mode. L1/R1 take big steps; X deletes in the workshop and
+Start takes the selected rifle to the bench.
+
+### Handloading
+
+A new build is loaded by hand instead of having a velocity typed in:
+
+- **Cartridge** sets how much powder fits behind the bullet (.223 to .50 BMG;
+  .22 LR is factory ammunition with nothing to adjust).
+- **Powder charge** runs from 8% under the middle load to 6% over it. More
+  powder is faster, with more recoil, a shorter barrel life and a pressure
+  note (Mild, Normal, Warm, Hot, Over max).
+- **Seating depth** is the bullet's jump to the rifling. Seated into the lands
+  it also raises pressure.
+
+Velocity does not climb in a straight line. Each combination of cartridge,
+bullet and barrel has two **nodes**: charge steps where the velocity flattens,
+its spread (SD) is small and the groups tighten. It also has one seating depth
+that shoots best. The workshop shows only the smooth "book" velocity, so you
+find the rest by shooting. Rifles saved before handloading keep the velocity
+and SD they had ("as saved") until you change the cartridge, charge or seating.
+
+### The bench
+
+**Bench test** (last rows of the builder, or Start on a saved rifle) is a rest
+and a sheet of paper at 100 yd in still, standard air. L1/R1 switch between:
+
+- **5-shot group**: group size (in and MOA), average velocity, SD, extreme
+  spread and the chronograph string. The last eight groups are written down
+  with the rifle, and the best one is shown in the workshop.
+- **Ladder test**: one round at each of the 15 charge steps, plotted as
+  velocity and height on paper with the change from step to step under each.
+  A node is where both flatten. One pass is noisy; more passes add up on the
+  same sheet. X takes fresh paper.
+
+D-pad left/right changes the charge and up/down the seating depth. A or R2
+shoots, B stops a string or leaves. Every round wears the barrel.
 
 Building is a small game of its own:
 
 - **Barrel life** follows the load. Hot, small-bore loads wear out in a few
-  hundred rounds, mild ones last thousands. A worn barrel loses up to 3%
-  velocity and gets less accurate; Y in the workshop re-barrels.
+  hundred rounds, mild ones last thousands. Each round wears the barrel by
+  what its own load costs, so backing off later does not undo it. A worn barrel
+  loses up to 3% velocity and gets less accurate; Y in the workshop re-barrels.
 - **Build goals** (workshop list): nine briefs such as "Long Reach" or "Soft
   Touch", "Featherweight" or "Bargain Hunter" with requirements on recoil, weight,
   cost, accuracy, wind drift, drop and so on. Goal builds ignore the unlock levels.
@@ -231,7 +268,8 @@ rises and falls with the gusts. The ground is a smooth-shaded mesh with a
 procedural texture per venue (grass, rock, sand, scree), generated when the
 venue loads. Settings → Scenery detail → Low draws about
 half as much if the handheld struggles.
- temperature, station pressure, humidity
+
+Each session also draws its own temperature, station pressure, humidity
 and a wind that wanders, gusts, and differs between four zones downrange.
 Terrain matters too: a zone on a crest runs faster, one in a hollow is slower
 and swirls, and wind across a slope is pushed up or down it (a vertical wind
@@ -292,6 +330,7 @@ texlua tests/headless.lua . /tmp/shots targets                                  
 texlua tests/headless.lua . /tmp/shots modes                                        # zones, movers, poppers, gongs, slow motion, ghost line
 texlua tests/headless.lua . /tmp/shots goals                                        # challenges, daily, field stage, build goals, wear
 texlua tests/headless.lua . /tmp/shots parts                                        # workshop parts, tracking error, locks, old rifles
+texlua tests/headless.lua . /tmp/shots handload                                     # powder charge, nodes, bench, wear, old saves
 texlua tests/headless.lua . /tmp/shots versus                                       # Wi-Fi protocol (with packet loss), lobby, three modes
 ```
 

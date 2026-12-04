@@ -2,7 +2,7 @@
 
 A long range shooting sim for the Anbernic RG35XX Pro (muOS, 640x480), written
 in LÖVE 11. Ballistics come from a Lua port of the OpenBallistics point-mass
-solver. Version: `src/version.lua` (currently 0.6.0).
+solver. Version: `src/version.lua` (currently 0.7.0).
 
 ## State
 
@@ -10,8 +10,9 @@ Everything here runs and passes the headless tests. **Nothing has been run on
 real LÖVE or on the RG35XX Pro**: the tests use a mocked LÖVE under a plain Lua
 5.3 interpreter. So these are unverified until someone plays it on the device:
 frame rate (mesh terrain, movers, impact camera), texture generation time at
-start-up, text wrapping in the menus (the mock renderer does not wrap
-`printf`), controller mapping through PortMaster, and the Wi-Fi code
+start-up, exact text widths (`render.py` wraps `printf` and measures with
+DejaVu, which is close to but not the LÖVE font), controller mapping through
+PortMaster, and the Wi-Fi code
 (LuaSocket UDP; tested only through an in-memory transport).
 
 ## Layout
@@ -24,12 +25,14 @@ start-up, text wrapping in the menus (the mock renderer does not wrap
   `scope.lua` (scene drawing), `menu.lua` (title, settings, workshop, builder,
   challenges, Wi-Fi lobby), `builder.lua` (rifle builder fields and preview),
   `targets.lua` (target kinds, zones, scoring), `spotter.lua` (spotter styles),
-  `net.lua` (Wi-Fi session), `spot.lua` (spotter's screen), `audio.lua`,
+  `net.lua` (Wi-Fi session), `spot.lua` (spotter's screen), `handload.lua`
+  (cartridges, nodes, pressure, wear factor, saved-load checks), `bench.lua`
+  (the load bench: groups and ladders), `audio.lua`,
   `input.lua`, `fonts.lua`, `util.lua`, `version.lua`.
 - `tests/`: headless harness and checks (see below).
 - `port/`: PortMaster `port.json` and launcher `Open Range.sh`.
 - `tools/build.sh`: builds `dist/openrange.love` and `dist/openrange.zip`.
-- `dist/`: the latest builds, committed for convenience.
+- `dist/`: the latest builds, written by `tools/build.sh` (ignored by git).
 
 ## Build, run, test
 
@@ -42,7 +45,8 @@ start-up, text wrapping in the menus (the mock renderer does not wrap
     (solver against the Rust reference; expect about 3.5e-10)
   - `texlua tests/visibility.lua .`
   - `mkdir -p /tmp/r_X; texlua tests/headless.lua . /tmp/r_X X` for X in
-    `tour stress debrief features workshop gallery targets modes goals versus parts`.
+    `tour stress debrief features workshop gallery targets modes goals versus parts
+    handload`.
     Each prints `... checks passed` (tour, gallery, targets and stress just run and
     capture). Draw calls go to JSONL; `python3 tests/render.py /tmp/r_X` turns them
     into PNGs (needs Pillow).
@@ -65,6 +69,14 @@ start-up, text wrapping in the menus (the mock renderer does not wrap
   precision, recoil, weight and cost. Rifles saved before parts existed have no
   `parts`, keep their numbers, and get parts via `D.upgrade_custom` when edited.
   Loading drops unknown parts back to an old-style rifle rather than crashing.
+- Handloads: a custom rifle may have `hand = { case, charge, seat, tests }`.
+  `D.finish_custom` then derives `load_mv`, `mv_sd`, `load_k` (group size
+  factor) and `mv_temp` from `Load.curve`; without `hand` the saved numbers
+  are used. Nodes come from a hash of cartridge, bullet weight, calibre and
+  barrel (`Load.nodes`), so they are fixed for a build and not saved. The
+  workshop must only show `D.book_mv` (smooth), never the nodes or the SD.
+  Wear is stored as `worn` (share of barrel life used) and added per round by
+  `D.wear_shot`; old saves with only `rounds` are converted by `D.wear`.
 - Wi-Fi play (`src/net.lua`): UDP port 47810, discovery by broadcast and a
   four-digit code, ordered reliable events with acks, shared scores and weather
   clock. Modes: score duel, spotter and shooter (`src/spot.lua` is the
@@ -78,8 +90,8 @@ start-up, text wrapping in the menus (the mock renderer does not wrap
 ## Ideas not built yet
 
 Mirage and mid-stage wind changes (a "no meter" challenge); sound delay for
-distant impacts; handloading (powder charge, velocity spread, a ladder test) with
-a bench mode that shoots a group on paper and compares builds; a parts budget
+distant impacts; more bench work (comparing two builds side by side, bullet
+and primer choices, a temperature test); a parts budget
 (prices exist, nothing is spent); a season with named rivals; PRS-style stages
 from awkward positions; duel upgrades (lateral movement, rounds with swapped
 positions); sharing rifles as short codes.

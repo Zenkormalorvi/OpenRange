@@ -5,6 +5,7 @@ local B = require("ob.ballistics")
 local U = require("src.util")
 local D = require("src.data")
 local S = require("src.shot")
+local Load = require("src.handload")
 
 local Builder = {}
 local YD = B.M_PER_YD
@@ -30,6 +31,9 @@ local function load_preset(r, p)
   for _, k in ipairs({ "mv_sd", "mass", "dia", "length", "twist", "sight", "zero", "bc", "drag", "mv_temp" }) do r[k] = p[k] end
   r.load_mv = p.mv
   r.len_manual = true
+  -- The preset's cartridge at its middle charge (keeping any test results).
+  r.hand = Load.copy(r.hand) or Load.new(p.id)
+  r.hand.case, r.hand.charge = p.id, 0
   -- The action nearest the preset's accuracy.
   local best, bd = r.parts.action, math.huge
   for _, a in ipairs(D.parts.action) do
@@ -78,12 +82,50 @@ Builder.fields = {
       local lo, hi = 0.05, (r.drag == "G7") and 0.7 or 1.4
       r.bc = clamp(math.floor((r.bc + dir * (big and 0.05 or 0.005)) * 1000 + 0.5) / 1000, lo, hi)
     end },
-  { name = "Load velocity", help = "What the load does from a 24 in barrel. A longer or shorter barrel changes it (see the readout).",
-    label = function(r) return string.format("%d fps", r.load_mv) end,
-    adjust = function(r, st, dir, big) r.load_mv = clamp(r.load_mv + dir * (big and 100 or 10), 500, 4000) end },
-  { name = "Velocity spread", help = "Shot-to-shot velocity variation (SD). Lower is a better load.",
-    label = function(r) return string.format("%d fps SD", r.mv_sd) end,
-    adjust = function(r, st, dir, big) r.mv_sd = clamp(r.mv_sd + dir * (big and 5 or 1), 1, 60) end },
+  { name = "Cartridge", help = function(r)
+      if not r.hand then return "This rifle keeps the velocity and spread it was saved with. Change this to handload it instead." end
+      return "The case sets how much powder there is room for, and so how fast this bullet can go."
+    end,
+    label = function(r) return r.hand and Load.case(r.hand.case).name or "(as saved)" end,
+    adjust = function(r, st, dir)
+      if not r.hand then Load.convert(r) return end
+      local _, i = Load.case(r.hand.case)
+      r.hand.case = Load.cases[cycle(Load.cases, i, dir)].id
+      if Load.case(r.hand.case).rimfire then r.hand.charge = 0 end
+    end },
+  { name = "Powder charge", help = function(r)
+      if not r.hand then return "Saved load: " .. string.format("%.0f fps, %g fps SD.", r.load_mv or r.mv, r.mv_sd) .. " Change this to handload it instead." end
+      if Load.case(r.hand.case).rimfire then return "Rimfire ammunition comes loaded: there is nothing to adjust." end
+      return string.format("Book velocity %.0f fps. Hot loads wear the barrel faster. The speed spread and the nodes only show at the bench.", D.book_mv(r))
+    end,
+    label = function(r)
+      if not r.hand then return "(as saved)" end
+      local case = Load.case(r.hand.case)
+      if case.rimfire then return "factory" end
+      return Load.grains_text(case, r.mass, r.hand.charge) .. ", " .. Load.pressure_name(Load.pressure_steps(r.hand))
+    end,
+    adjust = function(r, st, dir, big)
+      local h = Load.convert(r)
+      if Load.case(h.case).rimfire then return end
+      h.charge = clamp(h.charge + dir * (big and 3 or 1), Load.MIN, Load.MAX)
+    end },
+  { name = "Seating depth", help = function(r)
+      if not r.hand then return "Change this to handload the rifle instead of keeping its saved load." end
+      if Load.case(r.hand.case).rimfire then return "Rimfire ammunition comes loaded: there is nothing to adjust." end
+      return "How far the bullet jumps to the rifling. One depth shoots tightest: find it at the bench. Touching the lands raises pressure."
+    end,
+    label = function(r)
+      if not r.hand then return "(as saved)" end
+      if Load.case(r.hand.case).rimfire then return "factory" end
+      if r.hand.seat < 0.0025 then return "in the lands" end
+      return string.format("%.3f in jump", r.hand.seat)
+    end,
+    adjust = function(r, st, dir, big)
+      local h = Load.convert(r)
+      if Load.case(h.case).rimfire then return end
+      local v = h.seat + dir * (big and 0.02 or Load.SEAT_STEP)
+      h.seat = clamp(math.floor(v / Load.SEAT_STEP + 0.5) * Load.SEAT_STEP, 0, Load.SEAT_MAX)
+    end },
   { name = "Twist rate", help = "One turn in this many inches. Too slow and the bullet tumbles.",
     label = function(r) return string.format("1 in %g in", r.twist) end,
     adjust = function(r, st, dir, big) r.twist = clamp(r.twist + dir * (big and 2 or 0.25), 5, 24) end },
@@ -160,7 +202,10 @@ end
 -- A name for the saved rifle.
 function Builder.auto_name(r)
   local cal = D.calibers[caliber_index(r.dia)][2]:match("^(%S+)")
-  return string.format("%s %dgr %d fps", cal, r.mass, r.mv)
+  if r.hand and not Load.case(r.hand.case).rimfire then
+    return string.format("%s %dgr, %s", cal, r.mass, Load.grains_text(Load.case(r.hand.case), r.mass, r.hand.charge))
+  end
+  return string.format("%s %dgr %.0f fps", cal, r.mass, r.mv)
 end
 
 -- A rifle ready to be edited.
@@ -180,10 +225,16 @@ function Builder.preview(r)
     local world = { atmosphere = atmo, venue = { altitude = 0, latitude = 45, azimuth = 0 }, temp = 288.15, pressure = 101325 }
     local settings = { coriolis = false, spin = true }
     D.finish_custom(r)
-    -- A fresh barrel: goals and the table do not depend on wear.
+    -- A fresh barrel: goals and the table do not depend on wear. A handload
+    -- is shown by its book velocity; its nodes are for the bench to find.
     local fresh = {}
     for k, v in pairs(r) do fresh[k] = v end
-    fresh.rounds = 0
+    fresh.rounds, fresh.worn = 0, nil
+    if r.hand then
+      fresh.hand, fresh.load_mv = nil, Load.book(Load.case(r.hand.case), r.mass, r.dia, r.hand.charge)
+      D.finish_custom(fresh)
+      fresh.hand = r.hand
+    end
     local rifle = S.make_rifle(fresh)
     S.set_temp(rifle, 288.15)
     S.zero(rifle, world, settings)
@@ -199,16 +250,17 @@ function Builder.preview(r)
       return S.solve(rifle, world, settings, yd * YD, 0, 0, cross or 0, 0)
     end
     local s600, s1000, s1000w, s1500 = at(600), at(1000), at(1000, 10 * B.MPS_PER_MPH), at(1500)
-    local energy = 0.5 * rifle.mass * (r.mv * B.M_PER_FT) ^ 2 * 0.737562
-    local life = D.barrel_life(r)
+    local energy = 0.5 * rifle.mass * (fresh.mv * B.M_PER_FT) ^ 2 * 0.737562
+    local life = D.barrel_life(fresh)
     return {
       sg = rifle.sg, stab_k = rifle.stab_k, bc_k = rifle.bc_k, rows = rows,
       supersonic_to = supersonic_to,
       full = rows[#rows] and rows[#rows].mach and rows[#rows].mach >= 1.0,
-      energy = energy, life = life, mv = r.mv, precision = r.precision, weight = r.weight, cost = r.cost,
+      energy = energy, life = life, mv = fresh.mv, precision = r.precision, weight = r.weight, cost = r.cost,
+      recoil = fresh.recoil,
       m = {
-        weight = r.weight or 0, cost = r.cost or 0, mv = r.mv,
-        recoil = r.recoil, sg = rifle.sg, energy = energy, life = life, precision = r.precision,
+        weight = r.weight or 0, cost = r.cost or 0, mv = fresh.mv,
+        recoil = fresh.recoil, sg = rifle.sg, energy = energy, life = life, precision = r.precision,
         left = (r.twist_dir or 1) < 0 and 1 or 0,
         elev600 = s600 and s600.elev or 99,
         wind1000 = (s1000 and s1000w) and math.abs(s1000w.drift - s1000.drift) or 99,

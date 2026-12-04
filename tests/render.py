@@ -75,6 +75,20 @@ def draw_mesh(canvas, dirname, d):
         sub = canvas[miny:maxy + 1, minx:maxx + 1]
         sub[m] = np.clip(col[m], 0, 1)
 
+def wrap(dr, text, f, width):
+    out = []
+    for para in text.split("\n"):
+        line = ""
+        for word in para.split(" "):
+            trial = word if not line else line + " " + word
+            if line and dr.textlength(trial, font=f) > width:
+                out.append(line)
+                line = word
+            else:
+                line = trial
+        out.append(line)
+    return out
+
 def render(path):
     W, H = 640, 480
     img = Image.new("RGBA", (W, H), (0, 0, 0, 255))
@@ -120,10 +134,14 @@ def render(path):
         elif op in ("text", "textf"):
             f = font(d["s"])
             x = d["x"]
-            if op == "textf" and d["a"] != "left":
-                tw = dr.textlength(d["t"], font=f)
-                x = d["x"] + (d["w"] - tw) / (2 if d["a"] == "center" else 1)
-            dr.text((x, d["y"]), d["t"], font=f, fill=c)
+            if op == "textf":
+                # Wrap to the width as LOVE's printf does, so overflow shows.
+                for i, ln in enumerate(wrap(dr, d["t"], f, d["w"])):
+                    if d["a"] != "left":
+                        x = d["x"] + (d["w"] - dr.textlength(ln, font=f)) / (2 if d["a"] == "center" else 1)
+                    dr.text((x, d["y"] + i * int(round(d["s"] * 1.17))), ln, font=f, fill=c)
+            else:
+                dr.text((x, d["y"]), d["t"], font=f, fill=c)
         if alpha:
             img = Image.alpha_composite(img, layer)
     out = path[:-6] + ".png"

@@ -2,6 +2,34 @@
 
 The version number lives in `src/version.lua`.
 
+## 0.7.0
+- Handloading in the Rifle Workshop: cartridge, powder charge and seating depth
+  replace the typed velocity and SD. Velocity follows a curve with two nodes
+  (flat spots with a small SD and tighter groups), set by cartridge, bullet and
+  barrel, and each build has one best seating depth.
+- Bench mode at 100 yd: five-shot groups (size, average velocity, SD, extreme
+  spread, a record of the last eight) and a ladder test of one round per charge
+  step, with velocity and height charts; passes add up.
+- Hot loads wear the barrel faster, and wear is now kept round by round.
+- Fixed: a rifle built from a saved rifle shared its parts table with it; the
+  rifle list could fail on a fractional velocity under stricter Lua versions.
+- Test: `handload`. `render.py` now wraps `printf` text.
+- Choices made while building this (change them if you disagree):
+  - Rifles saved before this keep their typed velocity and SD until the
+    cartridge, charge or seating is touched; then they become the nearest
+    handload.
+  - .22 LR is factory ammunition: nothing to load or ladder.
+  - The workshop and its preview show the smooth book velocity only, so the
+    nodes have to be found at the bench. Build goals use the book velocity and
+    the parts' rated accuracy, so they do not depend on finding a node.
+  - Load tuning scales the rifle's rated accuracy from about 0.83x (node and
+    seating both right) to 1.2x (neither); over-pressure makes it worse. A new
+    untuned build therefore shoots a little looser than before.
+  - One charge step is 1% of powder, so a ladder is 15 rounds.
+  - Bench rounds wear the barrel, including the saved rifle when you shoot
+    from the builder and then cancel the edit.
+  - The bench is air at 15 C, sea level, no wind, so it measures the load only.
+
 ## 0.6.0
 - Version number on the title screen and in the window title.
 - Workshop parts: barrel, action, stock, trigger, muzzle device, optic, each

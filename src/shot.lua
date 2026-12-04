@@ -17,9 +17,7 @@ function S.make_rifle(preset)
   -- Barrel wear (custom rifles): up to 4.5% velocity and +90% group size
   -- as the barrel passes its life.
   local wear = 0
-  if preset.custom and preset.rounds and preset.rounds > 0 then
-    wear = math.min(1.5, preset.rounds / require("src.data").barrel_life(preset))
-  end
+  if preset.custom then wear = math.min(1.5, require("src.data").wear(preset)) end
   return {
     wear = wear,
     preset = preset,
@@ -30,7 +28,7 @@ function S.make_rifle(preset)
     mass = preset.mass * GR,
     sight = preset.sight * IN,
     zero_dist = preset.zero * YD,
-    precision = preset.precision * MOA * (1 + 0.6 * wear),
+    precision = preset.precision * (preset.load_k or 1) * MOA * (1 + 0.6 * wear),
     twist_dir = preset.twist_dir or 1, bc_k = 1, stab_k = 1,
     zero_e = 0, zero_w = 0,
   }
@@ -154,6 +152,18 @@ function S.solve(rifle, world, settings, range, angle, down, cross, yaw)
     drift = -(p.windage + sd) / range * 1000,
     tof = p.time, vel = p.velocity, mach = p.mach, energy = ke,
   }
+end
+
+-- One round at a paper target `range` metres off the bench: muzzle velocity
+-- mv (m/s), aiming error de / dw (rad) on top of the zero. Returns where it
+-- struck relative to the point of aim (m, + up, + right), or nil.
+function S.paper_shot(rifle, world, settings, range, mv, de, dw)
+  local shot = base_shot(rifle, world, settings)
+  shot.mv = mv
+  shot.elevation, shot.windage = rifle.zero_e + de, rifle.zero_w + dw
+  local ok, pts = pcall(B.trajectory, shot, { range })
+  if not ok or not pts[1] then return nil end
+  return pts[1].height_above_los, pts[1].windage
 end
 
 -- Approximate time of flight (s) to a range (m): from the DOPE rows, so the

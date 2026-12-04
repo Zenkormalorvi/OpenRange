@@ -702,7 +702,8 @@ function scripts.workshop()
   local function set(field, f) sc.sel = field; f() end
   local function idx(name) for i, f in ipairs(Builder.fields) do if f.name == name then return i end end end
   local r = sc.edit
-  r.dia, r.mass, r.length, r.len_manual, r.load_mv, r.twist, r.twist_dir, r.drag, r.bc = 0.308, 175, 1.24, true, 2600, 10, 1, "G7", 0.243
+  r.dia, r.mass, r.length, r.len_manual, r.twist, r.twist_dir, r.drag, r.bc = 0.308, 175, 1.24, true, 10, 1, "G7", 0.243
+  r.hand = { case = "308", charge = 0, seat = 0.02, tests = {} }
   D.finish_custom(r)
   sc.pv_dirty, sc.pv_changed = true, -1; step(2)
   local sg_ok = sc.pv.sg
@@ -724,10 +725,10 @@ function scripts.workshop()
   r.twist_dir = 1
   -- Scope height changes the near-range drop; velocity changes drop.
   local base_pv = Builder.preview(r)
-  r.load_mv = 3000
+  r.hand.charge = 6
   local fast = Builder.preview(r)
   check(fast.rows[#fast.rows].elev < base_pv.rows[#base_pv.rows].elev, "higher muzzle velocity: less come-up at long range")
-  r.load_mv = 2600
+  r.hand.charge = 0
   r.parts.muzzle = "brake"; D.finish_custom(r)
   local rb = r.recoil
   r.parts.muzzle = "none"; D.finish_custom(r)
@@ -751,14 +752,15 @@ function scripts.workshop()
   press("a")
   sc = app.scene
   check(sc.screen == "builder" and sc.st.index == 1, "A on a saved rifle edits it")
-  sc.sel = idx("Load velocity"); press("rightshoulder", 1)
+  local mv0 = app.custom[1].mv
+  sc.sel = idx("Powder charge"); press("rightshoulder", 1)
   press("b")
-  check(app.scene.screen == "workshop" and app.custom[1].mv == 2600, "B cancels without saving")
+  check(app.scene.screen == "workshop" and app.custom[1].mv == mv0 and app.custom[1].hand.charge == 0, "B cancels without saving")
   press("a")
   sc = app.scene
-  sc.sel = idx("Load velocity"); press("rightshoulder", 1)
+  sc.sel = idx("Powder charge"); press("rightshoulder", 1)
   sc.sel = Builder.N + 1; press("a")
-  check(#app.custom == 1 and app.custom[1].mv == 2700, "edit saves in place")
+  check(#app.custom == 1 and app.custom[1].hand.charge == 3 and app.custom[1].mv > mv0 + 30, "edit saves in place")
   -- Pick it in Range Day and play with it.
   press("b")
   press("a")  -- Range Day
@@ -1192,12 +1194,12 @@ function scripts.goals()
     return r
   end
   local solutions = {
-    reach = function(r) r.load_mv = 3000; r.bc = 0.40; r.parts.muzzle = "brake"; r.parts.stock = "bench" end,
-    soft = function(r) r.parts.muzzle = "brake"; r.load_mv = 3150; r.parts.stock = "bench" end,
-    wind = function(r) r.bc = 0.42; r.load_mv = 3000; r.mass = 215; r.length = 1.6 end,
+    reach = function(r) r.hand.charge = 6; r.bc = 0.40; r.parts.muzzle = "brake"; r.parts.stock = "bench" end,
+    soft = function(r) r.parts.muzzle = "brake"; r.hand.charge = 6; r.parts.stock = "bench" end,
+    wind = function(r) r.bc = 0.42; r.hand.case = "300wm"; r.hand.charge = 6; r.mass = 215; r.length = 1.6 end,
     southpaw = function(r) r.twist_dir = -1; r.parts.action = "bnc" end,
-    saver = function(r) r.mass = 158; r.load_mv = 2200; r.length = 1.5; r.bc = 0.35 end,
-    flat = function(r) r.load_mv = 3200 end,
+    saver = function(r) r.dia = 0.308; r.hand.case = "308"; r.hand.charge = -8; r.mass = 200; r.length = 1.5; r.bc = 0.35 end,
+    flat = function(r) r.hand.case = "65cm"; r.mass = 95; r.bc = 0.30 end,
     feather = function(r) r.parts.barrel = "lt20"; r.parts.stock = "light"; r.parts.optic = "bud39"; r.parts.action = "std"; r.parts.muzzle = "brake" end,
     bargain = function(r) r.parts.barrel = "sp22"; r.parts.stock = "hunt"; r.parts.optic = "hun318"; r.parts.action = "std"; r.parts.trigger = "fac" end,
     tack = function(r) r.parts.barrel = "hv26"; r.parts.stock = "bench"; r.parts.action = "bnc"; r.parts.trigger = "two" end,
@@ -1237,7 +1239,7 @@ function scripts.goals()
   c.rounds = D.barrel_life(c)
   local worn = S.make_rifle(c)
   check(worn.mv < fresh.mv * 0.98 and worn.precision > fresh.precision * 1.5, "a worn barrel loses velocity and accuracy")
-  local hot = build("308", function(r) r.load_mv = 3200 end)
+  local hot = build("308", function(r) r.hand.charge = 6 end)
   check(D.barrel_life(hot) < D.barrel_life(c) * 0.5, "hot loads wear a barrel out much faster")
   check(D.barrel_life(base) == D.barrel_life(base), "barrel life is a function of the load")
   app.custom = { c }
@@ -1593,7 +1595,7 @@ function scripts.parts()
 
   -- The preview reports the derived numbers.
   local pv = Builder.preview(base)
-  check(pv.weight == base.weight and pv.cost == base.cost and pv.mv == base.mv, "the preview shows weight, cost and velocity")
+  check(pv.weight == base.weight and pv.cost == base.cost and math.abs(pv.mv - D.book_mv(base)) < 1e-6, "the preview shows weight, cost and velocity")
 
   -- Older rifles (no parts) are kept as they were and upgraded when edited.
   local legacy = { id = "custom9", name = "Old rifle", mv = 2750, mv_sd = 8, mass = 168, dia = 0.308, length = 1.2, twist = 11, sight = 1.7,
@@ -1686,6 +1688,369 @@ function scripts.parts()
   check(an_bud.up < an_hi.up - 0.05, "the budget scope's shot lands lower than the good scope's")
 
   print(fails == 0 and "parts checks passed" or (fails .. " checks FAILED"))
+end
+
+function scripts.handload()
+  local D = require("src.data")
+  local S = require("src.shot")
+  local U = require("src.util")
+  local Load = require("src.handload")
+  local Bench = require("src.bench")
+  local Builder = require("src.builder")
+  local Menu = require("src.menu")
+  local fails = 0
+  local function check(cond, msg) if not cond then fails = fails + 1; print("FAIL: " .. msg) else print("ok:   " .. msg) end end
+  app.settings.career_locks = false
+
+  local function build(base, mod)
+    local r = Builder.new_rifle(D.rifle_by_id(base))
+    if mod then mod(r) end
+    return D.finish_custom(r)
+  end
+  local function idx(name)
+    for i, f in ipairs(Builder.fields) do if f.name == name then return i end end
+    error("no field " .. name)
+  end
+  local function run_string(b)
+    for _ = 1, 400 do if not b.string then return end step(1) end
+  end
+
+  -- 1. The curves.
+  local good = true
+  for _, c in ipairs(Load.cases) do
+    local p = D.rifle_by_id(c.id)
+    if p.id == c.id and math.abs(Load.book(c, p.mass, p.dia, 0) - p.mv) > 1 then good = false end
+  end
+  check(good, "the middle charge with a preset's bullet gives the preset's velocity")
+  local base = build("308")
+  check(base.hand and base.hand.case == "308" and base.hand.charge == 0 and math.abs(D.book_mv(base) - 2600) < 1, "a new build is handloaded at the middle charge")
+
+  local mono, flats, sds, seats = true, true, true, true
+  local combos = 0
+  for _, c in ipairs(Load.cases) do
+    if not c.rimfire then
+      for _, mass in ipairs({ math.floor(c.m * 0.8), c.m, math.floor(c.m * 1.2) }) do
+        combos = combos + 1
+        local r = build("308", function(r) r.hand.case, r.mass, r.dia = c.id, mass, c.d end)
+        local n = Load.nodes(r)
+        local function at(step, seat)
+          r.hand.charge, r.hand.seat = step, seat or n.seat
+          local v, sd, k = Load.curve(r)
+          return v, sd, k
+        end
+        local prev
+        for st = Load.MIN, Load.MAX do
+          local v = at(st)
+          if prev and v <= prev then mono = false end
+          prev = v
+        end
+        for i = 1, 2 do
+          local rise = at(n[i] + 0.5) - at(n[i] - 0.5)
+          local book = Load.book(c, mass, c.d, n[i] + 0.5) - Load.book(c, mass, c.d, n[i] - 0.5)
+          if not (rise < 0.4 * book) then flats = false end
+          local _, sd_on = at(n[i])
+          local _, sd_off = at(n[i] + ((i == 1) and -2 or 2))
+          if not (sd_on < sd_off * 0.65) then sds = false end
+        end
+        local _, sd0, k0 = at(n[2])
+        for _, off in ipairs({ -0.03, 0.03 }) do
+          local seat = n.seat + off
+          if seat >= 0.005 and seat <= Load.SEAT_MAX then
+            local _, sd1, k1 = at(n[2], seat)
+            if not (k1 > k0 * 1.15 and sd1 > sd0) then seats = false end
+          end
+        end
+      end
+    end
+  end
+  check(mono, "more powder is always faster (" .. combos .. " cartridge and bullet pairs)")
+  check(flats, "velocity flattens at both nodes")
+  check(sds, "the velocity spread is much smaller on a node")
+  check(seats, "one seating depth shoots tightest")
+
+  local moved = false
+  local r0 = build("65cm")
+  local n0 = Load.nodes(r0)
+  for _, bar in ipairs(D.parts.barrel) do
+    local r = build("65cm", function(r) r.parts.barrel = bar.id end)
+    local n = Load.nodes(r)
+    if n[1] ~= n0[1] or n[2] ~= n0[2] or math.abs(n.seat - n0.seat) > 1e-9 then moved = true end
+  end
+  check(moved, "a different barrel has its nodes somewhere else")
+  check(Load.nodes(r0)[1] == n0[1] and Load.nodes(r0)[2] == n0[2], "the same build always has the same nodes")
+
+  local rim = build("22lr")
+  rim.hand.charge = 6
+  D.finish_custom(rim)
+  check(math.abs(D.book_mv(rim) - 1070) < 1 and math.abs(rim.mv_sd - 12) < 1e-9, "rimfire ammunition is factory loaded")
+
+  -- 2. Pressure and wear.
+  local mild = build("308", function(r) r.hand.charge = -6 end)
+  local hot = build("308", function(r) r.hand.charge = 6 end)
+  check(D.barrel_life(hot) < D.barrel_life(base) * 0.45 and D.barrel_life(mild) > D.barrel_life(base) * 1.3,
+    string.format("barrel life: mild %.0f, middle %.0f, hot %.0f rounds", D.barrel_life(mild), D.barrel_life(base), D.barrel_life(hot)))
+  local jam = build("308", function(r) r.hand.charge = 4; r.hand.seat = 0 end)
+  check(Load.pressure_steps(jam.hand) == 5, "a bullet jammed in the lands raises pressure")
+  local w = build("308", function(r) r.hand.charge = 6 end)
+  for _ = 1, 200 do D.wear_shot(w) end
+  local used = D.wear(w)
+  w.hand.charge = -8
+  D.finish_custom(w)
+  check(used > 0 and math.abs(D.wear(w) - used) < 1e-12, "changing the load later does not undo wear")
+  D.rebarrel(w)
+  check(D.wear(w) == 0 and w.rounds == 0, "a new barrel starts fresh")
+  local copy = D.new_custom(base)
+  copy.parts.barrel = "lt20"; copy.hand.charge = 3
+  check(base.parts.barrel == "m24" and base.hand.charge == 0, "a new build from a saved rifle does not share its parts or load")
+
+  -- 3. Saves: old rifles keep their numbers, new fields survive, junk falls back.
+  local function old_rifle(extra)
+    local r = build("308")
+    r.hand, r.load_k, r.worn = nil, nil, nil
+    r.load_mv, r.mv_sd, r.id, r.name = 2725, 9, "custom1", "Old rifle"
+    if extra then extra(r) end
+    return r
+  end
+  local old = old_rifle(function(r) r.rounds = 300 end)
+  D.finish_custom(old)
+  local old_mv, old_wear = old.mv, 300 / D.barrel_life(old)
+  app.custom = { old }
+  app:save(); app.custom = {}; app:load_save()
+  local l = app.custom[1]
+  check(l and l.hand == nil and l.load_mv == 2725 and l.mv_sd == 9 and math.abs(l.mv - old_mv) < 1e-6 and l.load_k == nil,
+    "a rifle saved before handloading keeps its velocity and spread")
+  check(math.abs(D.wear(l) - old_wear) < 1e-12, "and its barrel wear")
+  local pre = old_rifle(function(r) r.parts, r.load_mv, r.weight = nil, nil, nil; r.mv = 2725 end)
+  app.custom = { pre }
+  app:save(); app.custom = {}; app:load_save()
+  check(#app.custom == 1 and app.custom[1].parts == nil and app.custom[1].hand == nil and math.abs(app.custom[1].mv - 2725) < 1e-6,
+    "a rifle from before parts still loads unchanged")
+
+  local keep = build("65cm", function(r) r.hand.charge = 2; r.hand.seat = 0.045; r.id = "custom2"; r.name = "Keeper" end)
+  Load.record_test(keep.hand, { case = "65cm", charge = 2, seat = 0.045, moa = 0.41, v = 2760, sd = 5.2, es = 13 })
+  D.wear_shot(keep)
+  app.custom = { keep }
+  app:save(); app.custom = {}; app:load_save()
+  l = app.custom[1]
+  check(l and l.hand and l.hand.charge == 2 and math.abs(l.hand.seat - 0.045) < 1e-9 and #l.hand.tests == 1 and l.hand.tests[1].moa == 0.41
+    and math.abs(l.mv - keep.mv) < 1e-6 and l.mv_sd == keep.mv_sd and math.abs(D.wear(l) - D.wear(keep)) < 1e-9,
+    "the handload, its test record and wear survive save and load")
+
+  local bads = {
+    function(r) r.hand = "junk" end,
+    function(r) r.hand = { case = "nope", charge = 1, seat = 0.02 } end,
+    function(r) r.hand = { case = "308", charge = "lots", seat = 0.02 } end,
+    function(r) r.hand = { case = "308", charge = 1 } end,
+    function(r) r.hand = { case = "308", charge = 1, seat = 0.02, tests = "x" } end,
+    function(r) r.hand = { case = "308", charge = 99, seat = 9, tests = { 4, { charge = "a" }, { charge = 1 } } } end,
+    function(r) r.rounds, r.worn = -5, "much" end,
+    function(r) r.mass = 0 end,
+    function(r) r.dia = -1 end,
+  }
+  local survived = 0
+  for _, spoil in ipairs(bads) do
+    local r = build("308", function(r) r.id = "custom3"; r.name = "Bad" end)
+    spoil(r)
+    app.custom = { r }
+    app:save(); app.custom = {}
+    local ok = pcall(function()
+      app:load_save()
+      for _, c in ipairs(app.custom) do
+        local rf = S.make_rifle(c)
+        assert(rf.mv == rf.mv and (c.hand == nil or Load.case(c.hand.case)))
+        if c.hand then assert(c.hand.charge >= Load.MIN and c.hand.charge <= Load.MAX and #c.hand.tests == 0) end
+        assert(D.wear(c) >= 0)
+      end
+      local ws = Menu.new(app, "workshop"); app.scene = ws; ws.sel = 1; step(1); love.draw()
+    end)
+    if ok then survived = survived + 1 end
+  end
+  check(survived == #bads, string.format("damaged load data falls back without crashing (%d of %d)", survived, #bads))
+
+  -- 4. The builder.
+  app.custom = {}
+  app.settings.rifle = "308"
+  local wm = Menu.new(app, "workshop")
+  app.scene = wm
+  wm.sel = 1
+  press("a")
+  local bsc = app.scene
+  check(bsc.screen == "builder" and bsc.edit.hand, "a new rifle opens in the builder with a handload")
+  bsc.sel = idx("Powder charge")
+  local v0 = bsc.edit.mv
+  press("dpright"); press("dpright")
+  step(8)
+  check(bsc.edit.hand.charge == 2 and bsc.edit.mv > v0, "D-pad adds powder")
+  press("rightshoulder"); press("rightshoulder")
+  check(bsc.edit.hand.charge == Load.MAX, "the charge stops at the maximum")
+  press("leftshoulder")
+  step(8)
+  check(math.abs(bsc.pv.mv - D.book_mv(bsc.edit)) < 1e-6, "the builder shows the smooth book velocity")
+  local nd = Load.nodes(bsc.edit)
+  bsc.edit.hand.charge = nd[2] + 1
+  D.finish_custom(bsc.edit)
+  local pv = Builder.preview(bsc.edit)
+  check(math.abs(pv.mv - D.book_mv(bsc.edit)) < 1e-6 and math.abs(bsc.edit.mv - pv.mv) > 3,
+    string.format("the true velocity (%.0f) is not the book's (%.0f) beside a node", bsc.edit.mv, pv.mv))
+  check(math.abs(bsc.edit.mv - D.book_mv(bsc.edit)) > 3 and bsc.edit.hand ~= nil, "previewing leaves the load alone")
+  bsc.sel = idx("Seating depth")
+  local s0 = bsc.edit.hand.seat
+  press("dpright")
+  check(math.abs(bsc.edit.hand.seat - s0 - 0.005) < 1e-9, "D-pad changes the seating depth")
+  bsc.edit.hand.charge, bsc.edit.hand.seat = 0, 0.02
+  D.finish_custom(bsc.edit); bsc.pv = Builder.preview(bsc.edit)
+  bsc.sel = idx("Powder charge")
+  capture("100_builder_handload")
+  -- A saved load stays as it is until the charge, seating or cartridge is touched.
+  local ob = old_rifle()
+  D.finish_custom(ob)
+  app.custom = { ob }
+  wm = Menu.new(app, "workshop"); app.scene = wm; wm.sel = 1
+  press("a")
+  bsc = app.scene
+  bsc.sel = idx("Powder charge")
+  step(2)
+  capture("101_builder_saved_load")
+  check(bsc.edit.hand == nil and bsc.edit.load_mv == 2725, "editing an old rifle keeps its saved load")
+  press("dpright")
+  check(bsc.edit.hand and math.abs(D.book_mv(bsc.edit) - 2725) < 45, string.format("touching the charge handloads it near its old speed (%.0f fps)", D.book_mv(bsc.edit)))
+  press("b")
+  check(app.custom[1].hand == nil, "cancelling leaves the old rifle untouched")
+
+  -- 5. The bench, from the builder.
+  app.custom = {}
+  wm = Menu.new(app, "workshop"); app.scene = wm; wm.sel = 1
+  press("a")
+  bsc = app.scene
+  bsc.sel = Builder.N + 2
+  step(2)
+  capture("102_builder_bench_row")
+  press("a")
+  local b = app.scene
+  check(b.screen == nil and getmetatable(b) == Bench, "the builder opens the bench")
+  capture("103_bench_ready")
+  press("a", 1)
+  step(20)
+  check(b.string and #b.paper >= 1 and #b.paper < 5, "rounds go down range one at a time")
+  run_string(b)
+  local res = b.result
+  check(#b.paper == 5 and res and res.n == 5, "a group is five shots")
+  local size, mv, ss = 0, 0, 0
+  for i = 1, 5 do
+    mv = mv + b.paper[i].v / 5
+    for j = 1, 5 do size = math.max(size, math.sqrt((b.paper[i].x - b.paper[j].x) ^ 2 + (b.paper[i].y - b.paper[j].y) ^ 2)) end
+  end
+  for i = 1, 5 do ss = ss + (b.paper[i].v - mv) ^ 2 end
+  check(res and math.abs(res.size - size) < 1e-9 and math.abs(res.v - mv) < 1e-9 and math.abs(res.sd - math.sqrt(ss / 4)) < 1e-9
+    and math.abs(res.moa - size / 1.047198) < 1e-4, string.format("group %.2f in (%.2f MOA), %.0f fps, SD %.1f", res.size, res.moa, res.v, res.sd))
+  check(size > 0.02 and size < 3 and math.abs(mv - b.rifle.mv) < 40, "the group and speed are believable")
+  check(b.rifle.rounds == 5 and D.wear(b.rifle) > 0, "five rounds wear the barrel")
+  check(#b.rifle.hand.tests == 1 and math.abs(b.rifle.hand.tests[1].moa - res.moa) < 1e-9, "the group is written down")
+  capture("104_bench_group")
+  press("dpright")
+  check(b.rifle.hand.charge == 1 and #b.paper == 0, "changing the charge puts up fresh paper")
+  -- The ladder.
+  press("rightshoulder")
+  check(b.test == "ladder", "R1 switches to the ladder")
+  press("a", 1); run_string(b)
+  local lad = b:ladder()
+  local n1 = 0
+  for i = 1, Bench.RUNGS do if lad and lad.rungs[i] and #lad.rungs[i] == 1 then n1 = n1 + 1 end end
+  check(n1 == Bench.RUNGS and lad.passes == 1 and b.rifle.rounds == 20, "a ladder is one round per charge step")
+  capture("105_bench_ladder")
+  press("a", 1); run_string(b)
+  press("a", 1); run_string(b)
+  check(lad.passes == 3 and #lad.rungs[1] == 3, "more passes add up on the same sheet")
+  local means = Bench.rung_means(lad)
+  check(means[Bench.RUNGS].v > means[1].v + 200 and means[Bench.RUNGS].y > means[1].y + 1, "speed and height climb with the charge")
+  capture("106_bench_ladder3")
+  press("a", 1); step(12)
+  press("b")
+  check(app.scene == b and b.string == nil, "B stops a ladder part way")
+  press("x")
+  check(lad.passes == 0 and next(lad.rungs) == nil, "X puts up fresh paper")
+  press("b")
+  check(app.scene == bsc and bsc.screen == "builder", "B goes back to the builder")
+  step(8)
+  bsc.sel = Builder.N + 1
+  press("a")
+  check(#app.custom == 1 and app.custom[1].hand.charge == 1 and app.custom[1].rounds > 20, "saving keeps the load worked up and the wear")
+  -- From the workshop list, on the saved rifle.
+  wm = app.scene
+  wm.sel = 1
+  local before = app.custom[1].rounds
+  press("start")
+  b = app.scene
+  check(getmetatable(b) == Bench and b.rifle == app.custom[1], "Start in the workshop takes a saved rifle to the bench")
+  press("a", 1); run_string(b)
+  press("b")
+  check(app.scene.screen == "workshop" and app.custom[1].rounds == before + 5, "B goes back to the workshop with the wear kept")
+  app.custom = {}; app:load_save()
+  check(#app.custom == 1 and app.custom[1].rounds == before + 5 and #app.custom[1].hand.tests >= 1, "and saved")
+  capture("107_workshop_handload")
+  app.scene = Menu.new(app, "workshop"); app.scene.sel = 1; step(1)
+  capture("107_workshop_handload")
+  -- Wear from the bench stays on the saved rifle even if the edit is dropped.
+  wm = app.scene
+  press("a")
+  bsc = app.scene
+  before = app.custom[1].rounds
+  bsc.sel = Builder.N + 2
+  press("a")
+  b = app.scene
+  press("a", 1); run_string(b)
+  press("b"); press("b")
+  check(app.scene.screen == "workshop" and app.custom[1].rounds == before + 5, "cancelling the edit does not give the barrel its life back")
+
+  -- A saved load and rimfire at the bench: groups yes, ladder no.
+  local ob2 = old_rifle()
+  D.finish_custom(ob2)
+  app.custom = { ob2 }
+  app.scene = Menu.new(app, "workshop"); app.scene.sel = 1
+  press("start")
+  b = app.scene
+  press("a", 1); run_string(b)
+  check(b.result and math.abs(b.result.v - ob2.mv) < 30 and ob2.hand == nil, "an old rifle shoots groups with its saved load")
+  press("dpright")
+  check(ob2.hand == nil and ob2.load_mv == 2725, "the bench does not rewrite a saved load")
+  press("rightshoulder")
+  press("a")
+  check(b.string == nil and b.msg ~= nil, "a saved load cannot be laddered")
+  capture("108_bench_saved_load")
+  app.custom = { build("22lr", function(r) r.id = "custom4"; r.name = "Trainer" end) }
+  app.scene = Menu.new(app, "workshop"); app.scene.sel = 1
+  press("start")
+  b = app.scene
+  press("a", 1); run_string(b)
+  check(b.result ~= nil, "a rimfire shoots groups")
+  capture("109_bench_rimfire")
+
+  -- 6. Metric units, and the range fires the load that was built.
+  app.settings.units = "m_mil"; app:apply_settings()
+  app.custom = { keep }
+  app.scene = Menu.new(app, "workshop"); app.scene.sel = 1
+  press("start")
+  b = app.scene
+  press("a", 1); run_string(b)
+  capture("110_bench_metric")
+  press("rightshoulder"); press("a", 1); run_string(b)
+  capture("111_bench_ladder_metric")
+  app.settings.units = "yd_mil"; app:apply_settings()
+  app.scene = Menu.new(app, "rifle"); step(1)
+  capture("112_rifle_select")
+  local n = Load.nodes(keep)
+  local on = build("65cm", function(r) r.hand.charge, r.hand.seat = n[2], n.seat end)
+  local off = build("65cm", function(r) r.hand.charge, r.hand.seat = n[2] - 2, n.seat + 0.04 end)
+  local a, z = S.make_rifle(on), S.make_rifle(off)
+  check(a.precision < z.precision * 0.85 and a.mv_sd < z.mv_sd * 0.65, "a tuned load is tighter and steadier on the range")
+  local rg = require("src.range").new({ app = app, mode = "range", rifle = on, venue = D.venues[1], seed = 5 })
+  app.scene = rg
+  local rounds = on.rounds or 0
+  rg.bolt = 0
+  rg:fire()
+  check(on.rounds == rounds + 1 and D.wear(on) > 0, "a shot on the range wears the barrel too")
+
+  print(fails == 0 and "handload checks passed" or (fails .. " checks FAILED"))
 end
 
 local S = scripts[SCRIPT]

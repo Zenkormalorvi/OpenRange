@@ -317,7 +317,7 @@ function R:fire()
   res.wind_call = self.calc.touched and self:calc_cross() or nil
   res.pos = self.pos.id
   self.heat = math.min(1, self.heat + (0.04 + self.preset.recoil * 0.012) * (self.preset.heat_k or 1))
-  if self.preset.custom then self.preset.rounds = (self.preset.rounds or 0) + 1 end
+  if self.preset.custom then D.wear_shot(self.preset) end
   self.flights[#self.flights + 1] = { res = res, t = 0, called = called, n = self.shots + 1 }
   self._last_res = res
   self.shots = self.shots + 1
