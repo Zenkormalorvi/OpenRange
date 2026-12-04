@@ -171,7 +171,14 @@ function app:record_match(venue, rifle, score)
 end
 
 ---------------------------------------------------------------------------
--- Career: points unlock rifles and venues.
+-- Career: points unlock rifles and venues. A PRS course scores one point a
+-- hit, and each hit is worth two career points.
+function app:record_prs(venue, rifle, hits)
+  local best = self:best_prs(venue, rifle)
+  if not best or hits > best then self.scores["prs:" .. score_key(venue, rifle)] = hits end
+  self:add_points(hits * 2, "PRS course")
+  self:save()
+end
 ---------------------------------------------------------------------------
 
 function app:points() return self.career.points or 0 end
@@ -308,6 +315,11 @@ function app:record_daily(key, score)
   while #keys > 14 do d.best[table.remove(keys, 1)] = nil end
   if (d.streak or 0) >= 7 then self:award("daily7") end
   self:save()
+end
+
+function app:best_prs(venue, rifle)
+  local v = self.scores["prs:" .. score_key(venue, rifle)]
+  if type(v) == "number" then return v end
 end
 
 function app:best_score(venue, rifle)

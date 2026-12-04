@@ -11,6 +11,7 @@ local Fonts = require("src.fonts")
 local Targets = require("src.targets")
 local Spotter = require("src.spotter")
 local Duel = require("src.duel")
+local Prs = require("src.prs")
 
 local G = love.graphics
 local atan2 = math.atan2 or math.atan
@@ -112,6 +113,13 @@ function R.new(opts)
       score = 0, hits = 0, shots = 0, results = {},
     }
     self:start_brief()
+  elseif self.mode == "prs" then
+    local reach = self.dope[#self.dope] and self.dope[#self.dope].range or 0
+    self.match = {
+      stages = Prs.stages(self.world, reach), i = 1, state = "brief",
+      score = 0, hits = 0, shots = 0, results = {},
+    }
+    self:start_brief()
   elseif self.mode == "challenge" or self.mode == "daily" or self.mode == "field" or self.mode == "versus" then
     -- One synthetic stage run through the match machinery.
     local st
@@ -184,6 +192,8 @@ function R:start_brief()
   m.stage_hits, m.stage_points = 0, 0
   m.stage_a, m.stage_gongs, m.first_hit = 0, 0, false
   m.pending = 0
+  self.moving, self.settle = nil, nil
+  self.leg = st.legs and 1 or nil
   for _, tg in ipairs(self.world.targets) do tg.marks = {} end
 end
 
@@ -191,6 +201,8 @@ end
 function R:go_live()
   local m = self.match
   m.state = "live"
+  -- On a PRS stage you start by getting onto the first prop.
+  if m.stages[m.i].legs then self.settle = 0 end
   if m.stages[m.i].front then
     self.world:add_front(self.world.time + self.front_rng.range(12, 30), self.front_rng)
   end
@@ -250,6 +262,9 @@ function R:finish_match()
     if m.hits >= 4 then m.badge = app:award("hunter") end
     app:add_points(m.score, "Field Stage")
     app:save()
+  elseif self.mode == "prs" then
+    if m.score >= Prs.BADGE_HITS then m.badge = app:award("positional") end
+    app:record_prs(self.venue.id, self.preset.id, m.score)
   else
     app:record_match(self.venue.id, self.preset.id, m.score)
   end
@@ -279,6 +294,7 @@ function R:end_stage(reason)
   if m.state ~= "live" then return end
   m.state = "done"
   m.reason = reason
+  self.moving, self.settle = nil, nil
   m.results[m.i] = { hits = m.stage_hits, points = m.stage_points, of = #m.stages[m.i].seq }
   m.score = m.score + m.stage_points
 end
@@ -312,15 +328,26 @@ function R:sway(dt)
   b.amp = (b.amp or 1) + (target_amp - (b.amp or 1)) * math.min(1, dt * 2.5)
   local wobble = hold and (0.5 + math.max(0, b.held - 5) * 0.35) or (1 + b.recover * 0.3)
   b.wobble = (b.wobble or 1) + (wobble - (b.wobble or 1)) * math.min(1, dt * 3)
-  local A0 = 0.16 * k * b.wobble * self.pos.sway * (self.preset.sway_k or 1)
-  local wx = A0 * (0.6 * math.sin(0.73 * t) + 0.4 * math.sin(1.91 * t + 1.3) + 0.15 * math.sin(4.1 * t))
-  local wy = A0 * (0.6 * math.sin(0.91 * t + 0.5) + 0.4 * math.sin(2.31 * t) + 0.15 * math.sin(3.7 * t + 2))
+  -- Just arrived on a prop (or still on the way), the rifle is all over.
+  local unsettled = 1
+  if self.moving then
+    unsettled = 3.5
+  elseif self.settle then
+    self.settle = self.settle + dt
+    unsettled = 1 + 1.6 * math.max(0, 1 - self.settle / Prs.SETTLE)
+  end
+  local A0 = 0.16 * k * b.wobble * self.pos.sway * (self.preset.sway_k or 1) * unsettled
+  local wx = A0 * (self.pos.swayx or 1) * (0.6 * math.sin(0.73 * t) + 0.4 * math.sin(1.91 * t + 1.3) + 0.15 * math.sin(4.1 * t))
+  local wy = A0 * (self.pos.swayy or 1) * (0.6 * math.sin(0.91 * t + 0.5) + 0.4 * math.sin(2.31 * t) + 0.15 * math.sin(3.7 * t + 2))
   b.phase = (b.phase or 0) + dt * 2 * math.pi / 4.2
   local breathe = 0.45 * k * b.amp * math.sin(b.phase)
   -- The rifle's tilt wanders too (a bubble level on the scope shows it).
   local sigma = math.rad(self.pos.cant) * k * (hold and 0.5 or 1)
   local tau = 2.5
-  self.cant = self.cant - self.cant / tau * dt + sigma * math.sqrt(2 * dt / tau) * self.cant_rng.gauss()
+  -- Some props want the rifle to lie tilted; holding your breath, you can
+  -- bring it most of the way back.
+  local lie = math.rad(self.pos.tilt or 0) * k * (hold and 0.3 or 1)
+  self.cant = self.cant + (lie - self.cant) / tau * dt + sigma * math.sqrt(2 * dt / tau) * self.cant_rng.gauss()
   local pulse = hold and 0.025 * k * math.max(0, math.sin(t * 2 * math.pi * 1.2)) ^ 8 or 0
   return wx, wy + breathe + pulse
 end
@@ -387,7 +414,25 @@ function R:fire()
     m.seq_i = m.seq_i + 1
     m.pending = m.pending + 1
     m.shots = m.shots + 1
+    local st = m.stages[m.i]
+    if st.legs and m.seq_i <= #st.seq then
+      local leg = Prs.leg_of(st, m.seq_i)
+      if leg ~= self.leg then self.moving = { t = Prs.MOVE, leg = leg } end
+    end
   end
+end
+
+-- PRS: on the way to the next prop. The clock keeps running.
+function R:update_move(dt)
+  local mv, m = self.moving, self.match
+  mv.t = mv.t - dt
+  if mv.t > 0 then return end
+  local st = m.stages[m.i]
+  self.leg, self.moving, self.settle = mv.leg, nil, 0
+  self.pos = D.position_by_id(st.legs[mv.leg].pos)
+  A.play("click", 0.6)
+  local n = Prs.left_here(st, m.seq_i)
+  self:message(string.format("%s: %d round%s.", self.pos.name, n, n == 1 and "" or "s"), 3)
 end
 
 -- The steam of dust a heavy splash throws up.
@@ -450,6 +495,7 @@ function R:resolve(fl)
   local zone = hit and imp.zone or nil
   local pts = scored and Targets.points(tg_hit.dist, zone) or 0
   if scored and self.vmode == "duel" then pts = ({ A = 4, C = 2, D = 1 })[zone] or 1 end
+  if scored and self.mode == "prs" then pts = 1 end
   local live_scored = self.match or self.drill
   -- How far the miss was, in metres at the plate.
   local miss_m = c and math.sqrt(c.up ^ 2 + c.right ^ 2) * c.rho / 1000 or nil
@@ -1047,6 +1093,7 @@ function R:update(dt)
   end
   if I.pressed("start") then self.pause = { sel = 1 }; I.consume("start"); return end
 
+  if self.moving and m and m.state == "live" then self:update_move(dt) end
   self.sway_x, self.sway_y = self:sway(dt)
 
   -- Recoil spring.
@@ -1062,6 +1109,8 @@ function R:update(dt)
       -- still cycling
     elseif self.duel and self.cover_t > 0 then
       self:message("You are down behind cover.", 1.5)
+    elseif self.moving then
+      self:message("Still moving.", 1)
     elseif m and m.seq_i > #m.stages[m.i].seq then
       self:message("Stage complete: no rounds left.", 2)
     elseif self.drill and self.drill.n > self.drill.total then
@@ -1331,6 +1380,11 @@ function R:draw_hud()
   G.rectangle("fill", L, 322, 84 * self.heat, 8)
   label(self.heat < 0.25 and "cool" or (self.heat < 0.6 and "warm" or "hot"), L, 334)
   label(self.pos.name, L, 372, { 0.7, 0.8, 0.9 })
+  if self.leg and m and m.state == "live" then
+    local n = Prs.left_here(m.stages[m.i], m.seq_i)
+    if self.moving then label("moving...", L, 388, amber)
+    elseif n > 0 then label(n .. " rd" .. (n == 1 and "" or "s") .. " here", L, 388) end
+  end
   label(self.preset.name, L, 420)
   label(self.preset.bullet, L, 434)
 
@@ -1418,7 +1472,7 @@ function R:draw_hud()
     label("SELECT: debrief", RX, self.vmode == "duel" and 406 or 392, { 0.55, 0.7, 0.85 })
   end
   label(self.venue.name, RX, 420)
-  label(({ match = "Match", drill = "Wind Drill", versus = "Versus", challenge = "Challenge", daily = "Daily", field = "Field Stage" })[self.mode] or "Range Day", RX, 434)
+  label(({ match = "Match", prs = "PRS", drill = "Wind Drill", versus = "Versus", challenge = "Challenge", daily = "Daily", field = "Field Stage" })[self.mode] or "Range Day", RX, 434)
 
   -- Message line.
   if self.msg and self.msg_t > 0 then
@@ -1542,12 +1596,13 @@ function R:draw_match_overlay()
     if not self.duel then
       local seq = {}
       for _, n in ipairs(st.seq) do seq[#seq + 1] = "T" .. n end
-      G.print("Order: " .. table.concat(seq, "  "), 146, 222)
+      G.print(st.where or ("Order: " .. table.concat(seq, "  ")), 146, 222)
       G.print(string.format("Rounds: %d    Par time: %d s", #st.seq, st.time), 146, 246)
     end
     G.setFont(Fonts.small)
     G.setColor(0.6, 0.66, 0.7)
-    local rule = "Hits score 1 point per 100 yd. Timer starts on A."
+    local rule = st.legs and "One point a hit. You move on by yourself; dial on the way."
+      or "Hits score 1 point per 100 yd. Timer starts on A."
     if m.single then
       if self.challenge then
         rule = string.format("Goal: %s. Reward: badge and %d points.", D.goal_text(self.challenge.goal), self.challenge.reward)
@@ -1614,7 +1669,7 @@ function R:draw_match_overlay()
     panel(150, 110, 340, 240, 0.95)
     G.setFont(Fonts.title)
     G.setColor(1, 0.85, 0.4)
-    G.print(m.single and m.stages[1].name or "Match complete", 166, 122)
+    G.print(m.single and m.stages[1].name or (self.mode == "prs" and "Course complete" or "Match complete"), 166, 122)
     G.setFont(Fonts.medium)
     G.setColor(0.92, 0.92, 0.88)
     for i, r in ipairs(m.results) do
@@ -1652,8 +1707,15 @@ function R:draw_match_overlay()
     elseif self.field then
       G.print(m.badge and "Hunter badge earned." or "Four hits earn the Hunter badge.", 166, 294)
     else
-      local best = self.app:best_score(self.venue.id, self.preset.id)
-      G.print("Best with this rifle here: " .. (best or m.score), 166, 294)
+      local best
+      if self.mode == "prs" then best = self.app:best_prs(self.venue.id, self.preset.id)
+      else best = self.app:best_score(self.venue.id, self.preset.id) end
+      if self.mode == "prs" and m.badge then
+        G.setColor(0.6, 1, 0.65)
+        G.print("Off the Props badge earned.", 166, 294)
+      else
+        G.print("Best with this rifle here: " .. (best or m.score), 166, 294)
+      end
     end
     G.setColor(1, 1, 1)
     G.print("A  Back to title", 166, 320)
@@ -2187,6 +2249,12 @@ function R:draw()
       G.setColor(1, 0.75, 0.6, math.min(1, self.report_t))
       G.printf(string.format("Their report, %.1f s after the shot", self.report_delay), 0, 106, 640, "center")
     end
+  end
+  if self.moving and self.match.state == "live" then
+    local st = self.match.stages[self.match.i]
+    G.setFont(Fonts.big)
+    G.setColor(1, 0.85, 0.3, 0.95)
+    G.printf(string.format("Moving to %s  %d", Prs.pos_name(st.legs[self.moving.leg].pos):lower(), math.ceil(self.moving.t)), 0, 60, 640, "center")
   end
   self:draw_match_overlay()
   self:draw_drill_overlay()

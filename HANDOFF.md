@@ -29,7 +29,7 @@ PortMaster, and the Wi-Fi code
   (cartridges, nodes, pressure, wear factor, saved-load checks), `bench.lua`
   (the load bench: groups and ladders), `mirage.lua` (heat shimmer for the
   scope and the spotter screen), `shop.lua` (the parts budget), `duel.lua` (sniper duel
-  spots and rounds), `audio.lua`,
+  spots and rounds), `prs.lua` (PRS course, picking its targets), `audio.lua`,
   `input.lua`, `fonts.lua`, `util.lua`, `version.lua`.
 - `tests/`: headless harness and checks (see below).
 - `port/`: PortMaster `port.json` and launcher `Open Range.sh`.
@@ -48,7 +48,7 @@ PortMaster, and the Wi-Fi code
   - `texlua tests/visibility.lua .`
   - `mkdir -p /tmp/r_X; texlua tests/headless.lua . /tmp/r_X X` for X in
     `tour stress debrief features workshop gallery targets modes goals versus parts
-    handload wind delay shop duel`.
+    handload wind delay shop duel prs`.
     Each prints `... checks passed` (tour, gallery, targets and stress just run and
     capture). Draw calls go to JSONL; `python3 tests/render.py /tmp/r_X` turns them
     into PNGs (needs Pillow).
@@ -102,6 +102,10 @@ PortMaster, and the Wi-Fi code
   and sends `round`; the guest never ends one on its own unless the link is
   lost. Flights and `hit` events carry the round number, so leftovers are
   ignored. New events: `pos`, `round`.
+- PRS (`mode = "prs"`): match stages with `legs`; `self.moving` runs between
+  them. Prop positions are `D.awkward` (not in the pause menu's cycle) with
+  `swayx`, `swayy` and `tilt`. Best hits are stored in `scores` under
+  `"prs:venue:rifle"`.
 - Career locks (`settings.career_locks`): rifles, venues and parts unlock with
   career points; build-goal builds ignore the part locks.
 - Parts budget (`src/shop.lua`): `career.shop = { cash, owned }`. `add_points`
@@ -116,8 +120,8 @@ PortMaster, and the Wi-Fi code
 ## Ideas not built yet
 
 More bench work (comparing two builds side by side, bullet and primer choices,
-a temperature test); a season with named rivals; PRS-style stages from awkward
-positions; a version check for Wi-Fi play; sharing rifles as short codes.
+a temperature test); a season with named rivals; more PRS (courses per venue, a
+choice of order, props drawn on screen); a version check for Wi-Fi play; sharing rifles as short codes.
 
 ## Origin
 

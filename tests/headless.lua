@@ -3041,6 +3041,244 @@ function scripts.duel()
   print(fails == 0 and "duel checks passed" or (fails .. " checks FAILED"))
 end
 
+function scripts.prs()
+  local D = require("src.data")
+  local Range = require("src.range")
+  local S = require("src.shot")
+  local U = require("src.util")
+  local W = require("src.world")
+  local Prs = require("src.prs")
+  local Menu = require("src.menu")
+  local fails = 0
+  local function check(cond, msg) if not cond then fails = fails + 1; print("FAIL: " .. msg) else print("ok:   " .. msg) end end
+  app.settings.career_locks = false
+  app.settings.slowmo = "off"
+  app.settings.sway = "off"
+
+  -- 1. The course fits every venue with every rifle.
+  local good, n = true, 0
+  for _, v in ipairs(D.venues) do
+    for _, rf in ipairs(D.rifles) do
+      app.scene = Range.new({ app = app, mode = "prs", rifle = rf, venue = v, seed = 3 })
+      local sc = app.scene
+      local reach = sc.dope[#sc.dope].range
+      for _, st in ipairs(sc.match.stages) do
+        n = n + 1
+        if #st.seq ~= 6 or #st.legs < 2 then good = false end
+        for _, i in ipairs(st.seq) do
+          local tg = sc.world.targets[i]
+          if not tg or tg.motion or tg.kind == "popper" or (tg.dist > reach and #Prs.pool(sc.world, reach) > 1) then
+            good = false; print(v.id, rf.id, st.name, i, tg and tg.dist, reach)
+          end
+        end
+        for _, leg in ipairs(st.legs) do
+          if D.position_by_id(leg.pos).id ~= leg.pos then good = false end
+        end
+      end
+    end
+  end
+  check(good and n == #D.venues * #D.rifles * 3 and Prs.rounds() == 18, "three six-round stages fit every venue and rifle (" .. n .. ")")
+
+  -- 2. It is picked on the match venue screen.
+  local m = Menu.new(app, "venue", { mode = "match" })
+  app.scene = m
+  app.settings.rifle, app.settings.venue = "308", "prairie"
+  m.sel = 1
+  capture("160_venue_match")
+  press("dpright")
+  check(m.opts.prs == true, "left or right on the venue screen picks the PRS course")
+  capture("161_venue_prs")
+  press("dpright"); check(not m.opts.prs, "and back again")
+  press("dpleft"); press("a")
+  local sc = app.scene
+  check(sc.mode == "prs" and sc.match.state == "brief", "A starts it")
+  capture("162_prs_brief")
+  sc:leave()
+  m = Menu.new(app, "venue", { mode = "range", prs = true }); app.scene = m; m.sel = 1
+  press("a")
+  check(app.scene.mode == "range", "other modes are not affected")
+
+  local function new(seed)
+    local r = Range.new({ app = app, mode = "prs", rifle = D.rifle_by_id("308"), venue = D.venue_by_id("prairie"), seed = seed or 5 })
+    app.scene = r
+    r.world.zone_state = function() return 0, 0, 0, 0, 0 end
+    r.world:update_wind(0)
+    r.rifle.precision, r.rifle.mv_sd = 0, 0
+    return r
+  end
+  local function aim(r)
+    local tg = r:called_target()
+    r.yaw, r.pitch = atan2(tg.z, tg.x), atan2(tg.y, math.sqrt(tg.x ^ 2 + tg.z ^ 2))
+    local sol = S.solve(r.rifle, r.world, r.settings, tg.dist, r.pitch, 0, 0, r.yaw)
+    r.dial_e, r.dial_w = sol.elev, sol.drift
+    r.bolt, r.cant = 0, 0
+    r.sway_x, r.sway_y = 0, 0
+  end
+  local function land(r) for _ = 1, 600 do step(1); if #r.flights == 0 then break end end end
+  local function fire(r) aim(r); axes.triggerright = 1; step(1); axes.triggerright = 0; step(1) end
+  local function secs(t) step(math.ceil(t / DT)) end
+
+  -- 3. Moving between props.
+  local r = new()
+  press("a")
+  check(r.match.state == "live" and r.pos.id == "bar_high" and r.leg == 1 and r.moving == nil, "the stage starts on the first prop")
+  fire(r); land(r)
+  check(r.moving == nil and Prs.left_here(r.match.stages[1], r.match.seq_i) == 1, "one round still to fire there")
+  capture("163_prs_barricade")
+  fire(r)
+  check(r.moving and r.moving.leg == 2, "the second round sends you to the next one")
+  local dial, clock0 = r.dial_e, r.match.time_left
+  step(3)
+  capture("164_prs_moving")
+  r.bolt = 0
+  local shots = r.shots
+  axes.triggerright = 1; step(1); axes.triggerright = 0; step(1)
+  check(r.shots == shots and r.msg == "Still moving.", "no shooting on the way")
+  press("dpup")
+  check(r.dial_e > dial, "but you can dial on the way")
+  r.pause = { sel = 1 }
+  local left = r.moving.t
+  secs(3)
+  check(r.moving and r.moving.t == left, "pausing stops the move too")
+  r.pause = nil
+  secs(Prs.MOVE)
+  check(r.moving == nil and r.pos.id == "bar_mid" and r.leg == 2, "then you are on the middle shelf")
+  check(clock0 - r.match.time_left >= Prs.MOVE - 0.3, "and the clock ran all the way")
+  r.pause = { sel = 2 }
+  local items, locked = r:pause_items()
+  check(locked and items[2]:find("Barricade mid", 1, true), "the position is set by the stage")
+  capture("165_prs_pause")
+  r.pause = nil
+
+  -- 4. One point a hit, near or far.
+  r = new()
+  press("a")
+  fire(r); land(r)
+  check(r.match.stage_points == 1 and r.match.stage_hits == 1, "a hit is one point")
+
+  -- 5. A whole course, every round on target.
+  app.career.points, app.career.badges.positional, app.scores["prs:prairie:308"] = 0, nil, nil
+  app.career.badges.first_hit = true
+  r = new()
+  local guard = 0
+  local seen = {}
+  while r.match.state ~= "summary" and guard < 400 do
+    guard = guard + 1
+    local mm = r.match
+    if mm.state == "brief" then
+      if mm.i == 2 then capture("166_prs_brief2") end
+      press("a")
+    elseif mm.state == "done" then
+      if mm.i == 1 then capture("167_prs_done") end
+      press("a")
+    elseif r.moving or r:called_target() == nil then secs(0.5)
+    else
+      seen[r.pos.id] = true
+      for _, tg in ipairs(r.world.targets) do tg.down, tg.fall_t = false, nil end
+      fire(r); land(r)
+    end
+  end
+  local np = 0; for _ in pairs(seen) do np = np + 1 end
+  check(r.match.state == "summary" and r.match.score == 18, "eighteen rounds, eighteen points (" .. r.match.score .. ")")
+  check(np == 8, "from eight positions (" .. np .. ")")
+  check(app.career.badges.positional and app:best_prs("prairie", "308") == 18, "the badge and the best score are kept")
+  check(app.career.points >= 36 + 10, "two career points a hit, plus the badge (" .. app.career.points .. ")")
+  check(app:best_score("prairie", "308") == nil or app:best_score("prairie", "308") ~= 18, "the rifle match record is separate")
+  capture("168_prs_summary")
+  app:record_prs("prairie", "308", 3)
+  check(app:best_prs("prairie", "308") == 18, "a worse run does not replace it")
+  app:save(); app.scores = {}; app:load_save()
+  app.settings.career_locks, app.settings.sway, app.settings.slowmo = false, "off", "off"
+  check(app:best_prs("prairie", "308") == 18, "and it survives save and load")
+  app.scores["prs:prairie:308"] = "lots"
+  check(pcall(function() app:record_prs("prairie", "308", 4) end) and app:best_prs("prairie", "308") == 4, "a bad saved score is replaced")
+
+  -- 6. Time can run out on the way.
+  r = new()
+  press("a")
+  fire(r); land(r); fire(r)
+  r.match.time_left = 0.2
+  secs(1)
+  check(r.match.state == "done" and r.moving == nil, "time ends the stage, move and all")
+  land(r); press("a")
+  check(r.match.state == "brief" and r.match.i == 2 and r.pos.id == "rooftop" and r.leg == 1, "the next stage starts afresh")
+
+  -- 7. The props feel different. Measured with realistic wobble.
+  app.settings.sway = "real"
+  local function wobble(pos, settle, hold)
+    local q = new(9)
+    q:go_live()
+    q.pos, q.settle = D.position_by_id(pos), settle
+    local sx, sy, c, cnt = 0, 0, 0, 0
+    for i = 1, 3000 do
+      q.time = q.time + DT
+      if hold and i % 90 == 1 then q.breath.meter = 1 end
+      require("src.input").reset()
+      local wx, wy = q:sway(DT)
+      sx, sy, c, cnt = sx + wx * wx, sy + wy * wy, c + q.cant, cnt + 1
+      if settle == 0 and i >= 30 then break end
+    end
+    return math.sqrt(sx / cnt), math.sqrt(sy / cnt), math.deg(c / cnt), q
+  end
+  local px, py = wobble("prone", 99)
+  local bx, by = wobble("bar_high", 99)
+  local rx, ry = wobble("rope", 99)
+  local tx, ty = wobble("tires", 99)
+  check(bx > px * 1.4 and rx > bx * 1.2, string.format("a barricade wobbles more than prone, the rope more still, sideways (%.2f %.2f %.2f mrad)", px, bx, rx))
+  check(ty > tx, "tires bounce up and down")
+  local function first_second(settle)
+    local q = new(9); q:go_live(); q.pos, q.settle = D.position_by_id("bar_high"), settle
+    local sum = 0
+    for _ = 1, 150 do q.time = q.time + DT; local wx = q:sway(DT); if q.settle < settle + 1 then sum = sum + wx * wx end end
+    return math.sqrt(sum / 30), q.settle - settle
+  end
+  local hot, ran = first_second(0)
+  local calm_one = first_second(99)
+  check(hot > calm_one * 1.7 and ran > Prs.SETTLE, string.format("just arrived, the wobble is bigger and dies away (%.2f then %.2f)", hot, calm_one))
+  local _, _, roof = wobble("rooftop", 99)
+  local _, _, trap = wobble("tank", 99)
+  local _, _, flat = wobble("prone", 99)
+  check(roof > 1.6 and trap < -0.6 and math.abs(flat) < 0.5, string.format("the roof tips the rifle right, the trap left (%.1f, %.1f, %.1f deg)", roof, trap, flat))
+  app.settings.sway = "off"
+  local _, _, still = wobble("rooftop", 99)
+  check(math.abs(still) < 1e-9, "with wobble off the rifle stays level")
+  app.settings.sway = "real"
+  r = new(); press("a")
+  r.pos = D.position_by_id("rooftop"); r.leg = 1
+  secs(6)
+  app.scene = r; capture("169_prs_rooftop")
+  app.settings.sway = "off"
+
+  -- 8. Debrief rows still add up with a rifle lying tilted and settling.
+  app.settings.sway = "real"
+  r = new(); press("a")
+  local summed, tilted = 0, false
+  for i = 1, 4 do
+    r.pos = D.position_by_id((i % 2 == 0) and "tank" or "rooftop")
+    r.moving = nil; secs(4)
+    local keep = r.cant
+    aim(r); r.cant = keep
+    axes.triggerright = 1; step(1); axes.triggerright = 0; land(r)
+    local db = r.debriefs[#r.debriefs]
+    if db and db.an then
+      local v, h = 0, 0
+      for _, row in ipairs(db.an.rows) do
+        v, h = v + row.v, h + row.h
+        if row.key == "cant" and math.abs(row.h) > 0.01 then tilted = true end
+      end
+      if math.abs(v - db.an.up) < 1e-9 and math.abs(h - db.an.right) < 1e-9 then summed = summed + 1 end
+    end
+  end
+  check(summed == 4 and tilted, "debrief rows add up, tilt shown as a cause (" .. summed .. " of 4)")
+  app.settings.sway = "off"
+
+  -- 9. The badge is listed.
+  app.scene = Menu.new(app, "records"); app.scene.sel = 15; step(1)
+  capture("170_records")
+
+  print(fails == 0 and "prs checks passed" or (fails .. " checks FAILED"))
+end
+
 local S = scripts[SCRIPT]
 assert(S, "no script " .. SCRIPT)
 S()

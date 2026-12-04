@@ -15,6 +15,7 @@ local Version = require("src.version")
 local Spot = require("src.spot")
 local Load = require("src.handload")
 local Shop = require("src.shop")
+local Prs = require("src.prs")
 local Bench = require("src.bench")
 
 local G = love.graphics
@@ -379,11 +380,17 @@ function M:update(dt)
       end
     elseif I.pressed("b") then self.app:go_title() end
   elseif self.screen == "venue" then
+    -- A match can be the rifle match or the PRS course.
+    if self.opts.mode == "match" and (I.pressed("left") or I.pressed("right")) then
+      self.opts.prs = not self.opts.prs
+      A.play("click", 0.4)
+    end
     if I.pressed("a") then
       if self.app:unlocked(D.venues[self.sel]) then
         s.venue = D.venues[self.sel].id
         self.app:save()
-        self.app:start_range(self.opts.mode, self.app:rifle_by_id(s.rifle), D.venues[self.sel])
+        local mode = (self.opts.mode == "match" and self.opts.prs) and "prs" or self.opts.mode
+        self.app:start_range(mode, self.app:rifle_by_id(s.rifle), D.venues[self.sel])
       else
         A.play("beep", 0.3)
       end
@@ -675,7 +682,15 @@ function M:draw()
     G.setFont(Fonts.small)
     G.setColor(0.75, 0.78, 0.8)
     G.printf("Plates (" .. U.dist_unit() .. "): " .. table.concat(dists, ", "), 272, 300, 330)
-    if self.opts.mode == "match" then
+    if self.opts.mode == "match" and self.opts.prs then
+      local names2 = {}
+      for _, x in ipairs(Prs.course) do names2[#names2 + 1] = x.name end
+      G.setColor(1, 0.85, 0.5)
+      G.printf("PRS, off awkward props: " .. table.concat(names2, " / "), 272, 340, 330)
+      local best = self.app:best_prs(v.id, s.rifle)
+      G.setColor(0.75, 0.78, 0.8)
+      G.print("Best hits (" .. self.app:rifle_by_id(s.rifle).name .. "): " .. (best and (best .. " of " .. Prs.rounds()) or "--"), 272, 380)
+    elseif self.opts.mode == "match" then
       local st = D.matches[v.id]
       local names2 = {}
       for _, x in ipairs(st) do names2[#names2 + 1] = x.name end
@@ -692,7 +707,8 @@ function M:draw()
     end
     G.setFont(Fonts.small)
     G.setColor(0.6, 0.66, 0.7)
-    G.print("A start   B back", 272, 432)
+    G.print(self.opts.mode == "match" and ("A start   B back   Left/right: " .. (self.opts.prs and "rifle match" or "PRS course"))
+      or "A start   B back", 272, 432)
   elseif self.screen == "workshop" then
     local custom = self.app.custom
     panel(20, 20, 300, 440)

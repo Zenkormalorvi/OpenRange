@@ -82,6 +82,15 @@ cosine of the angle, or just watch your first round.
 - **Match**: five timed stages per venue, one round per called target.
   Hits score 1 point per 100 yd of distance (scaled by zone, below). Best
   scores are saved per rifle and venue.
+- **PRS course** (Match → rifle → venue, then D-pad left or right): three
+  timed stages of six rounds shot off awkward props: a barricade at three
+  heights, a pitched roof, a tank trap, a tire stack, a slung rope and finally
+  prone. After the last round at a prop you move to the next, which takes five
+  seconds of the clock; you can dial on the way but not shoot. The rifle is
+  unsettled for a few seconds when you arrive. The rope swings sideways, the
+  tires bounce, and the roof and tank trap tip the rifle over: watch the
+  bubble level and hold your breath (L2) to bring it back. One point a hit,
+  two career points each; twelve hits earn the Off the Props badge.
 - **Wind Drill**: ten rounds at far plates, with a wind call before each.
 - **Field Stage**: five targets at unknown ranges. The DOPE card is yours, the
   calculator is not, and the rangefinder has three lases. Mil-range off the
@@ -382,6 +391,7 @@ texlua tests/headless.lua . /tmp/shots wind                                     
 texlua tests/headless.lua . /tmp/shots delay                                        # sound travel time, duel reports, spotter audio
 texlua tests/headless.lua . /tmp/shots versus                                       # Wi-Fi protocol (with packet loss), lobby, three modes
 texlua tests/headless.lua . /tmp/shots duel                                         # crawling between spots, best of three, lost link
+texlua tests/headless.lua . /tmp/shots prs                                          # PRS course: props, moving, scoring, records
 ```
 
 `texlua` is the plain Lua interpreter that ships with TeX Live. Any

@@ -61,8 +61,21 @@ D.positions = {
   { id = "kneeling", name = "Kneeling", sway = 1.9, cant = 1.4, recoil = 1.3 },
   { id = "standing", name = "Standing", sway = 3.0, cant = 2.0, recoil = 1.5 },
 }
+-- Positions off props, used by the PRS course only. swayx / swayy shape the
+-- wobble; tilt is the angle (degrees, + clockwise) the rifle wants to lie at.
+D.awkward = {
+  { id = "bar_high", name = "Barricade high", sway = 1.7, swayx = 1.2, swayy = 0.8, cant = 1.0, recoil = 1.35 },
+  { id = "bar_mid", name = "Barricade mid", sway = 1.45, cant = 1.0, recoil = 1.25 },
+  { id = "bar_low", name = "Barricade low", sway = 1.25, swayx = 0.8, swayy = 1.2, cant = 1.2, recoil = 1.2 },
+  { id = "rooftop", name = "Rooftop", sway = 1.35, cant = 0.8, recoil = 1.2, tilt = 2.5 },
+  { id = "tank", name = "Tank trap", sway = 1.7, cant = 2.0, recoil = 1.35, tilt = -1.5 },
+  { id = "rope", name = "Slung rope", sway = 1.6, swayx = 1.9, swayy = 0.7, cant = 1.6, recoil = 1.4 },
+  { id = "tires", name = "Tire stack", sway = 1.35, swayx = 0.8, swayy = 1.8, cant = 1.0, recoil = 1.15 },
+}
+
 function D.position_by_id(id)
   for i, p in ipairs(D.positions) do if p.id == id then return p, i end end
+  for _, p in ipairs(D.awkward) do if p.id == id then return p, 1 end end
   return D.positions[1], 1
 end
 
@@ -236,6 +249,7 @@ D.badges = {
   { id = "daily7", name = "Seven Days", info = "A daily seed finished seven days in a row.", points = 10 },
   { id = "hunter", name = "Hunter", info = "Four hits in a Field Stage.", points = 8 },
   { id = "gunsmith", name = "Gunsmith", info = "Build and save your first rifle.", points = 3 },
+  { id = "positional", name = "Off the Props", info = "Twelve hits in a PRS course.", points = 10 },
 }
 
 function D.badge_by_id(id)

@@ -2,6 +2,26 @@
 
 The version number lives in `src/version.lua`.
 
+## 0.12.0
+- PRS course: three timed stages shot off awkward props, moving between them
+  against the clock. Pick it with left or right on the Match venue screen.
+- Seven new positions, each with its own wobble; the roof and the tank trap
+  tip the rifle.
+- New badge, Off the Props.
+- Test: `prs`.
+- Choices made while building this:
+  - It sits on the Match venue screen: the title menu has no room.
+  - One course for every venue; targets are picked from what the rifle can
+    reach there (no movers or poppers, nothing under about 0.35 mil).
+  - You move on automatically after the last round at a prop; there is no
+    skipping ahead. The move takes 5 s and the clock runs.
+  - One point a hit, as in PRS. Career points are twice the hits, so a good
+    course pays about as much as a middling match.
+  - Holding your breath takes out most of a prop's tilt; there is no separate
+    control for levelling.
+  - The props themselves are not drawn: position, wobble and bubble level
+    carry them.
+
 ## 0.11.0
 - Sniper duel: while in cover, D-pad left or right crawls to another firing
   spot. The silhouette appears in the new place on the other handheld.
