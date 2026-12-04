@@ -716,6 +716,19 @@ function Scope.draw(world, view)
     end
   end
 
+  -- Another shooter's muzzle flash.
+  if view.flash then
+    local f = view.flash
+    local sx, sy, d = proj(f.x, f.y, f.z)
+    if in_view(sx, sy, 10) then
+      local rad = math.max(2.2, 0.11 * cam.ppr / d)
+      G.setColor(1, 0.7, 0.2, 0.75)
+      G.circle("fill", sx, sy, rad * 1.7)
+      G.setColor(1, 0.98, 0.85)
+      G.circle("fill", sx, sy, rad)
+    end
+  end
+
   if not view.no_mirage then draw_mirage(world, view.time or 0, view.focus, view.heat) end
   if not view.no_reticle then draw_reticle(view.mag, view.reticle) end
   draw_mask()

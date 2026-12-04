@@ -2336,6 +2336,256 @@ function scripts.wind()
   print(fails == 0 and "wind checks passed" or (fails .. " checks FAILED"))
 end
 
+function scripts.delay()
+  local D = require("src.data")
+  local S = require("src.shot")
+  local A = require("src.audio")
+  local Range = require("src.range")
+  local Net = require("src.net")
+  local Spot = require("src.spot")
+  local fails = 0
+  local function check(cond, msg) if not cond then fails = fails + 1; print("FAIL: " .. msg) else print("ok:   " .. msg) end end
+  app.settings.career_locks = false
+  app.settings.sway = "off"
+  app.settings.slowmo = "off"
+  A.clear()
+
+  -- Record what plays and when.
+  local clock, log = 0, {}
+  local real_play, real_update = A.play, A.update
+  A.play = function(name, vol, pitch) log[#log + 1] = { name = name, t = clock, vol = vol, pitch = pitch } end
+  A.update = function() end -- the test advances the queue once per tick, however many devices there are
+  local function tick(list, n)
+    for _ = 1, (n or 1) do
+      clock = clock + DT
+      real_update(DT)
+      for _, o in ipairs(list) do o:update(DT) end
+    end
+  end
+  local function heard(names, since)
+    for _, e in ipairs(log) do if e.t >= since and names[e.name] then return e end end
+  end
+
+  check(A.far_pitch(0) == 1 and A.far_pitch(1500) < 0.9 and A.far_pitch(99999) >= 0.8, "far sounds are a little duller")
+
+  local function range(extra)
+    local o = { app = app, mode = "range", rifle = D.rifle_by_id("308"), venue = D.venues[1], seed = 12 }
+    for k, v in pairs(extra or {}) do o[k] = v end
+    local r = Range.new(o)
+    app.scene = r
+    return r
+  end
+  local function calm(sc)
+    sc.world.zone_state = function() return 0, 0, 0, 0, 0 end
+    sc.world:update_wind(0)
+    sc.rifle.precision, sc.rifle.mv_sd = 0, 0
+  end
+  local function aimed(sc, tg, dyaw, dpitch)
+    local hd = math.sqrt(tg.x ^ 2 + tg.z ^ 2)
+    sc.yaw, sc.pitch = atan2(tg.z, tg.x) + (dyaw or 0), atan2(tg.y, hd) + (dpitch or 0)
+    local rho = math.sqrt(tg.x ^ 2 + tg.y ^ 2 + tg.z ^ 2)
+    local sol = S.solve(sc.rifle, sc.world, sc.settings, rho, atan2(tg.y, hd), 0, 0, atan2(tg.z, tg.x))
+    sc.dial_e, sc.dial_w = sol.elev, sol.drift
+    sc.bolt = 0
+  end
+  -- Fires and returns the flight and when it struck.
+  local function strike(sc, others, tg, dyaw, dpitch)
+    aimed(sc, tg, dyaw, dpitch)
+    sc:fire()
+    local fl = sc.flights[#sc.flights]
+    local list = { sc }
+    for _, o in ipairs(others or {}) do list[#list + 1] = o end
+    for _ = 1, 900 do
+      tick(list)
+      if fl.done then break end
+    end
+    return fl, clock
+  end
+
+  -- 1. A hit on steel.
+  local sc = range(); calm(sc)
+  local far, mid
+  for _, t in ipairs(sc.world.targets) do
+    if t.kind == "gong" and not far then far = t end
+    if t.dist < 290 and not mid then mid = t end
+  end
+  local t0 = clock + DT * 0.5
+  local fl, t_hit = strike(sc, nil, far)
+  check(fl.res.impact and fl.res.impact.kind == "target", "the shot hits the " .. math.floor(far.dist / 0.9144 + 0.5) .. " yd gong")
+  local want = far.dist / sc.world.sound_speed
+  check(not heard({ gong = true }, t0), "nothing is heard at the moment of impact")
+  tick({ sc }, math.floor(want / DT) - 3)
+  check(not heard({ gong = true }, t0), "nor just before the sound is back")
+  tick({ sc }, 8)
+  local e = heard({ gong = true }, t0)
+  check(e and math.abs((e.t - t_hit) - want) < 3 * DT, string.format("the ring arrives %.2f s after the strike (%.2f expected)", e and e.t - t_hit or -1, want))
+  check(e and e.pitch < require("src.targets").gong_pitch(far.w), "a little duller for the distance")
+  local note
+  for _, p in ipairs(sc.popups) do if p.text:find("gong %d") then note = p end end
+  check(note ~= nil, "the screen says how long it took: " .. (note and note.text or "-"))
+  aimed(sc, far); sc.mag = 18
+  capture("130_ring_back")
+
+  -- A close plate is heard quickly and needs no note.
+  if mid then
+    sc.popups = {}
+    t0 = clock + DT * 0.5
+    local _, th = strike(sc, nil, mid)
+    tick({ sc }, 40)
+    local e2 = heard({ ding = true, gong = true, thud = true }, t0)
+    check(e2 and e2.t - th < 1.0, "a close plate is heard within a second")
+    local noted = false
+    for _, p in ipairs(sc.popups) do if p.text:find(" s$") then noted = true end end
+    check(not noted, "with no note about it")
+  else
+    check(false, "the venue has a close plate")
+  end
+
+  -- A miss into the dirt is late too, also in slow motion.
+  app.settings.slowmo = "on"
+  sc = range(); calm(sc)
+  local walker
+  for _, t in ipairs(sc.world.targets) do if t.kind == "plate" and t.dist > 800 and not walker then walker = t end end
+  walker = walker or farthest(sc.world)
+  t0 = clock + DT * 0.5
+  local f3, t3 = strike(sc, nil, walker, 0, -0.004)
+  local imp = f3.res.impact
+  check(imp and imp.kind == "ground", "a low shot strikes the ground")
+  local d3 = math.sqrt(imp.x ^ 2 + imp.y ^ 2 + imp.z ^ 2) / sc.world.sound_speed
+  local function thud_after(since) for _, q in ipairs(log) do if q.t >= since and q.name == "thud" then return q end end end
+  tick({ sc }, math.floor(d3 / DT) + 5)
+  local th = thud_after(t3 + 0.3)
+  check(th and math.abs((th.t - t3) - d3) < 3 * DT, string.format("its thud follows after %.2f s", d3))
+  app.settings.slowmo = "off"
+
+  -- Paused, the sound waits; leaving the range forgets it.
+  sc = range(); calm(sc)
+  A.update = real_update
+  A.clear(); log = {}
+  A.later(1.0, "ding", 1)
+  sc.pause = { sel = 1 }
+  for _ = 1, 90 do sc:update(DT) end
+  check(#log == 0, "nothing arrives while the game is paused")
+  sc.pause = nil
+  for _ = 1, 40 do sc:update(DT) end
+  check(#log == 1, "and it arrives afterwards")
+  A.later(1.0, "ding", 1)
+  app:go_title()
+  log = {}
+  for _ = 1, 60 do real_update(DT) end
+  check(#log == 0, "leaving drops sounds still on their way")
+  A.update = function() end
+
+  -- 2. Sniper duel.
+  local function linked(mode, rifle)
+    local h = Net.hub()
+    local a = Net.new(h:endpoint("a"), "host", "0001", "Host", { seed = 321, rifle = rifle or "308", venue = "prairie", mode = mode, swap = false })
+    local b = Net.new(h:endpoint("b"), "join", "0001", "Guest")
+    for _ = 1, 10 do a:update(0.1); b:update(0.1) end
+    a:start()
+    for _ = 1, 10 do a:update(0.1); b:update(0.1) end
+    return a, b
+  end
+  local function new_range(sess)
+    local c = sess.cfg
+    return range({ mode = "versus", rifle = D.rifle_by_id(c.rifle), venue = D.venue_by_id(c.venue), seed = c.seed, versus = sess })
+  end
+  local function duel(rifle)
+    local sa, sb = linked("duel", rifle)
+    local ra, rb = new_range(sa), new_range(sb)
+    calm(ra); calm(rb)
+    ra:go_live(); rb:go_live()
+    A.clear(); log = {}
+    return ra, rb
+  end
+  local ra, rb = duel()
+  local tg = ra.world.targets[1]
+  local sound = rb.world.targets[1].dist / rb.world.sound_speed
+  -- A wild shot: far off, so only the report reaches B.
+  aimed(ra, tg, 0.03); ra:fire()
+  local t_fire = clock
+  tick({ ra, rb }, 4)
+  check(rb.muzzle_flash ~= nil and not rb.reports, "B sees the flash at once and hears nothing yet")
+  app.scene = rb
+  rb.yaw, rb.pitch = atan2(rb.world.targets[1].z, rb.world.targets[1].x), atan2(rb.world.targets[1].y, rb.world.targets[1].dist)
+  rb.mag = 15
+  capture("131_duel_flash")
+  tick({ ra, rb }, math.floor(sound / DT) - 9)
+  check(not rb.reports, "the report is still crossing the ground")
+  local waited = 0
+  while not rb.reports and waited < 40 do tick({ ra, rb }, 1); waited = waited + 1 end
+  check(rb.reports == 1 and math.abs((clock - t_fire) - sound) < 8 * DT,
+    string.format("the other shooter's report arrives %.2f s late (%.2f at %.0f m)", clock - t_fire, sound, rb.world.targets[1].dist))
+  tick({ ra, rb }, 2)
+  capture("132_duel_report")
+  check(rb.muzzle_flash == nil and not (rb.msg and rb.msg:find("cracks past")), "a wild shot gives no crack")
+  check(not ra.reports and not ra.muzzle_flash, "the shooter does not hear himself late")
+
+  -- A near miss cracks past before the report; a hit lands before it too.
+  tick({ ra, rb }, 60)
+  log, rb.reports = {}, nil
+  t_fire = clock
+  aimed(ra, tg, 0.7 / tg.dist); ra:fire()
+  local whiz, report
+  for _ = 1, 200 do
+    tick({ ra, rb }, 1)
+    if not whiz and rb.msg and rb.msg:find("cracks past") then whiz = clock end
+    if not report and rb.reports then report = clock end
+    if whiz and report then break end
+  end
+  check(whiz and report and whiz < report, string.format("a near miss cracks past (%.2f s) before the report (%.2f s)",
+    whiz and whiz - t_fire or -1, report and report - t_fire or -1))
+  tick({ ra, rb }, 90)
+  rb.reports, rb.taken = nil, 0
+  aimed(ra, tg); ra:fire()
+  local hit_at
+  for _ = 1, 200 do
+    tick({ ra, rb }, 1)
+    if not hit_at and (rb.taken or 0) > 0 then hit_at = { reports = rb.reports } end
+    if rb.reports then break end
+  end
+  check(hit_at and not hit_at.reports and rb.reports == 1, "you are hit before you hear the shot")
+  -- A suppressed rifle shows no flash.
+  local quiet = {}
+  for k, v in pairs(D.rifle_by_id("308")) do quiet[k] = v end
+  quiet.suppressed = true
+  rb.preset = quiet
+  rb.muzzle_flash = nil
+  rb:enemy_fired()
+  check(rb.muzzle_flash == nil, "a suppressed rifle shows no flash")
+
+  -- 3. Spotter and shooter.
+  local sa, sb = linked("spotter")
+  local shooter = new_range(sa)
+  local spotter = Spot.new(app, sb, D.venue_by_id("prairie"), D.rifle_by_id("308"))
+  calm(shooter); shooter:go_live()
+  tick({ shooter, spotter }, 40)
+  A.clear(); log = {}
+  local aim = shooter:called_target()
+  aimed(shooter, aim); shooter:fire()
+  tick({ shooter, spotter }, 3)
+  local shots = 0
+  for _, q in ipairs(log) do if q.name == "shot" then shots = shots + 1 end end
+  check(shots == 2, "the spotter hears the rifle beside him at once")
+  local got
+  for _ = 1, 400 do
+    tick({ shooter, spotter }, 1)
+    if #spotter.shots > 0 then got = clock; break end
+  end
+  check(got ~= nil, "the spotter gets the strike")
+  log = {}
+  local wait = aim.dist / spotter.world.sound_speed
+  tick({ spotter }, math.floor(wait / DT) - 3)
+  local function rings() local n = 0; for _, q in ipairs(log) do if q.name == "gong" or q.name == "thud" then n = n + 1 end end; return n end
+  check(rings() == 0, "his dot shows before he hears it")
+  tick({ spotter }, 8)
+  check(rings() >= 1, string.format("the sound reaches him %.1f s later", wait))
+
+  A.play, A.update = real_play, real_update
+  A.clear()
+  print(fails == 0 and "delay checks passed" or (fails .. " checks FAILED"))
+end
+
 local S = scripts[SCRIPT]
 assert(S, "no script " .. SCRIPT)
 S()

@@ -61,8 +61,10 @@ If A and B feel reversed on your device, turn on **Settings → Swap A/B**.
    high power, and the weather meter (it only knows the wind where you lie).
 4. Hold a wind correction with the reticle, or dial it.
 5. Hold your breath (L2), let the wobble settle, press R2.
-6. Watch for the splash or listen for the steel. The impact sound arrives
-   late: it has to travel back to you. With spotter calls on, the miss is
+6. Watch for the splash or listen for the steel. Every sound from downrange
+   arrives late, by the time it takes to travel back to you at the day's speed
+   of sound. For hits beyond about 300 m the screen notes how long it took
+   ("gong 2.2 s"): count it and you have a rough range. With spotter calls on, the miss is
    called in your angle unit.
 7. Press **Select** for the debrief: the bullet's path from the side and from
    above, the miss split into hold, wind, spin drift, Coriolis, rifle and
@@ -106,13 +108,17 @@ apply). Game data goes over UDP port 47810, so a firewall must allow it.
   each round landed, the called target and range, and a wind reading. The
   spotter dials a correction (D-pad, L1/R1 change the step) and sends it
   with A; X sends a wind call. Only the spotter's glass shows the mirage, so
-  the wind reading is his job. The shooter sees the calls on screen. Team
+  the wind reading is his job. The spotter hears the rifle beside him and the
+  steel only when its sound gets back. The shooter sees the calls on screen. Team
   score is the shooter's. Spotting counts towards the spotter's experience,
   which sharpens the wind reading. Four hits earn the Good Team badge.
 - **Sniper duel**: each of you is the other's target, one silhouette at a
   range both rifles reach. A hit scores 4, C 2, D 1, first to 12 (or the
   most points in three minutes). X puts you behind cover for two seconds,
   then there is a cooldown. A hit forces you into cover for three seconds.
+  When the other shooter fires you see the flash at once (unless the rifle is
+  suppressed) and hear the report only after it has crossed the ground. A
+  near miss cracks past first, and a hit lands before you hear the shot.
 
 If the LÖVE build has no `socket` library the screen says so instead of
 crashing.
@@ -346,6 +352,7 @@ texlua tests/headless.lua . /tmp/shots goals                                    
 texlua tests/headless.lua . /tmp/shots parts                                        # workshop parts, tracking error, locks, old rifles
 texlua tests/headless.lua . /tmp/shots handload                                     # powder charge, nodes, bench, wear, old saves
 texlua tests/headless.lua . /tmp/shots wind                                         # gust fronts, mirage, spotter view, No Meter
+texlua tests/headless.lua . /tmp/shots delay                                        # sound travel time, duel reports, spotter audio
 texlua tests/headless.lua . /tmp/shots versus                                       # Wi-Fi protocol (with packet loss), lobby, three modes
 ```
 

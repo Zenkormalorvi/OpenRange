@@ -336,6 +336,9 @@ function R:fire()
   res.pos = self.pos.id
   self.heat = math.min(1, self.heat + (0.04 + self.preset.recoil * 0.012) * (self.preset.heat_k or 1))
   if self.preset.custom then D.wear_shot(self.preset) end
+  if self.versus and (self.vmode == "duel" or (self.vmode == "spotter" and self.vrole == "shooter")) then
+    self.versus:event("fired")
+  end
   self.flights[#self.flights + 1] = { res = res, t = 0, called = called, n = self.shots + 1 }
   self._last_res = res
   self.shots = self.shots + 1
@@ -396,6 +399,36 @@ function R:popup(x, y, z, text, color, big)
   self.popups[#self.popups + 1] = { x = x, y = y, z = z, text = text, age = 0, color = color or { 1, 1, 1 }, big = big }
 end
 
+-- When a distant hit is heard, say so at the target with how long the sound
+-- took: count it and you have the range.
+function R:sound_back(delay, word, x, y, z)
+  if delay < 0.9 then return nil end
+  return function()
+    self:popup(x, y, z, string.format("%s %.1f s", word, delay), { 0.78, 0.86, 0.95 })
+  end
+end
+
+-- Sniper duel: the other shooter fired. The flash arrives at once, the
+-- report only after crossing the ground between you.
+function R:enemy_fired()
+  local tg = self.world.targets[1]
+  if not tg then return end
+  local d = tg.dist
+  local delay = d / self.world.sound_speed
+  local quiet = self.preset.suppressed
+  if not quiet and not tg.hidden then
+    self.muzzle_flash = { x = tg.x, y = tg.y + tg.h * 0.15, z = tg.z, t = 0.18 }
+  end
+  local vol = U.clamp(0.95 - d / 3000, 0.3, 0.8) * (quiet and 0.35 or 1)
+  local pitch = A.far_pitch(d)
+  A.later(delay, "echo", vol, 1.7 * pitch, function()
+    self.reports = (self.reports or 0) + 1
+    self.report_t, self.report_delay = 1.8, delay
+  end)
+  A.later(delay, "thud", vol, 0.65 * pitch)
+  for i, e in ipairs(self.venue.echo or {}) do A.later(delay + e, "echo", vol * 0.45 / i, pitch) end
+end
+
 function R:resolve(fl)
   local res = fl.res
   local imp = res.impact
@@ -414,6 +447,7 @@ function R:resolve(fl)
   local miss_m = c and math.sqrt(c.up ^ 2 + c.right ^ 2) * c.rho / 1000 or nil
   local near = (not hit) and c and miss_m < math.max(1.2, c.target.w * 1.5)
 
+  -- Everything downrange is heard only once its sound has travelled back.
   if hit then
     local tg = tg_hit
     tg.swing_v = tg.swing_v + U.clamp(imp.lat / tg.w * 6, -2, 2) + 1.5
@@ -422,21 +456,23 @@ function R:resolve(fl)
     local d = math.sqrt(imp.x ^ 2 + imp.y ^ 2 + imp.z ^ 2)
     local delay = d / w.sound_speed
     local vol = U.clamp(1.2 - d / 2500, 0.25, 1)
+    local far = A.far_pitch(d)
+    local function back(word) return self:sound_back(delay, word, tg.x, tg.y - tg.h * 0.2, tg.z) end
     if tg.kind == "gong" then
-      A.later(delay, "gong", vol, tg.pitch)
+      A.later(delay, "gong", vol, tg.pitch * far, back("gong"))
       tg.swing_v = tg.swing_v + 1.2
     elseif tg.kind == "popper" then
-      A.later(delay, "ding", vol, 1.5)
+      A.later(delay, "ding", vol, 1.5 * far, back("ding"))
       w:drop(tg)
     elseif tg.kind == "bull" and not counts then
-      A.later(delay, "ding", vol * 0.6, 0.55)
+      A.later(delay, "ding", vol * 0.6, 0.55 * far, back("tick"))
     elseif tg.kind == "ipsc" or tg.kind == "walker" then
-      A.later(delay, "thud", vol * 0.7)
+      A.later(delay, "thud", vol * 0.7, far, back("thwack"))
     else
-      A.later(delay, "ding", vol)
+      A.later(delay, "ding", vol, far, back("ding"))
     end
   elseif imp then
-    local d = math.sqrt(imp.x ^ 2 + imp.z ^ 2)
+    local d = math.sqrt(imp.x ^ 2 + imp.y ^ 2 + imp.z ^ 2)
     -- A splash right beside the plate is a bigger, closer-looking puff.
     local close_splash = false
     if c then
@@ -444,7 +480,7 @@ function R:resolve(fl)
       close_splash = math.sqrt(dxm * dxm + dzm * dzm) < 12
     end
     self:puff(imp.x, imp.y, imp.z, close_splash and 18 or 9, close_splash and 1.6 or 1)
-    A.later(d / w.sound_speed, "thud", U.clamp((close_splash and 1.0 or 0.8) - d / 2500, 0.1, 0.7))
+    A.later(d / w.sound_speed, "thud", U.clamp((close_splash and 1.0 or 0.8) - d / 2500, 0.1, 0.7), A.far_pitch(d))
   end
   if near then
     -- The bullet went past close enough to hear.
@@ -553,6 +589,8 @@ function R:resolve(fl)
         an and string.format("%.2f", an.right) or "x", called and called.n or 0, called and string.format("%.0f", called.dist) or 0)
     elseif self.vmode == "duel" and scored then
       self.versus:event("hit", zone or "D", pts)
+    elseif self.vmode == "duel" and near then
+      self.versus:event("near")
     end
   end
   if self.match then
@@ -689,6 +727,11 @@ function R:versus_events()
       v:event("duck", 1)
       A.play("gong", 0.4)
       self:message(string.format("HIT! %s zone, %d against you.", a[1], pts), 3)
+    elseif ev.kind == "fired" and self.vmode == "duel" then
+      self:enemy_fired()
+    elseif ev.kind == "near" and self.vmode == "duel" then
+      A.play("whiz", 0.8)
+      self:message("A round cracks past you!", 2)
     elseif ev.kind == "corr" then
       local up, right = tonumber(a[1]) or 0, tonumber(a[2]) or 0
       local txt = string.format("%s, %s", (math.abs(up) < 0.005) and "elevation ok" or (U.ang(math.abs(up)) .. (up > 0 and " up" or " down")),
@@ -729,6 +772,11 @@ function R:pump_versus(dt)
     end
   end
   if self.vmode == "duel" and m then
+    if self.muzzle_flash then
+      self.muzzle_flash.t = self.muzzle_flash.t - dt
+      if self.muzzle_flash.t <= 0 then self.muzzle_flash = nil end
+    end
+    self.report_t = math.max(0, (self.report_t or 0) - dt)
     self.hit_flash = math.max(0, (self.hit_flash or 0) - dt)
     if self.cover_t > 0 then
       self.cover_t = self.cover_t - dt
@@ -1244,7 +1292,7 @@ function R:draw_hud()
     value(tostring(self.hits), RX, 180)
   end
   if #self.debriefs > 0 and self.overlay ~= "debrief" then
-    label("SELECT: debrief", RX, 392, { 0.55, 0.7, 0.85 })
+    label("SELECT: debrief", RX, self.vmode == "duel" and 406 or 392, { 0.55, 0.7, 0.85 })
   end
   label(self.venue.name, RX, 420)
   label(({ match = "Match", drill = "Wind Drill", versus = "Versus", challenge = "Challenge", daily = "Daily", field = "Field Stage" })[self.mode] or "Range Day", RX, 434)
@@ -1956,7 +2004,7 @@ function R:draw()
     focus = self.lase and self.lase.d or (called and called.dist), called = called,
     -- In a spotter team only the spotter's glass shows the mirage.
     no_mirage = self.vmode == "spotter" and self.vrole == "shooter",
-    heat = self.match and self.match.stages[self.match.i].heat,
+    heat = self.match and self.match.stages[self.match.i].heat, flash = self.muzzle_flash,
     popups = self.popups, slowing = self.slowing, no_reticle = no_reticle,
   })
   self:draw_hud()
@@ -1975,6 +2023,11 @@ function R:draw()
       G.setFont(Fonts.big)
       G.setColor(1, 0.85, 0.3, 0.9)
       G.printf("IN COVER", 0, 60, 640, "center")
+    end
+    if (self.report_t or 0) > 0 then
+      G.setFont(Fonts.medium)
+      G.setColor(1, 0.75, 0.6, math.min(1, self.report_t))
+      G.printf(string.format("Their report, %.1f s after the shot", self.report_delay), 0, 90, 640, "center")
     end
   end
   self:draw_match_overlay()

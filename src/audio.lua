@@ -127,17 +127,23 @@ function A.play(name, volume, pitch)
   s:play()
 end
 
-function A.later(delay, name, volume, pitch)
-  queue[#queue + 1] = { t = delay, name = name, volume = volume, pitch = pitch }
+-- Plays after `delay` seconds of game time (how long the sound takes to get
+-- here); heard(), if given, is called when it does.
+function A.later(delay, name, volume, pitch, heard)
+  queue[#queue + 1] = { t = delay, name = name, volume = volume, pitch = pitch, heard = heard }
 end
+
+-- Air takes the edge off a sound from far away: a pitch factor for d metres.
+function A.far_pitch(d) return 1 - math.min(0.18, d / 10000) end
 
 function A.update(dt)
   for i = #queue, 1, -1 do
     local q = queue[i]
     q.t = q.t - dt
     if q.t <= 0 then
-      A.play(q.name, q.volume, q.pitch)
       table.remove(queue, i)
+      A.play(q.name, q.volume, q.pitch)
+      if q.heard then q.heard() end
     end
   end
 end

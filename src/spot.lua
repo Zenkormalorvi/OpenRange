@@ -81,7 +81,12 @@ function Spot:handle_events()
       self.last_sent = nil
       self.app:note_spotter_shot()
       self.level = Spotter.level(self.app.career.spotter_n)
-      A.play(a[2] == "1" and "gong" or "click", 0.4)
+      -- He sees the strike at once and hears it when the sound gets back.
+      local d = U.clamp(tonumber(a[6]) or 0, 0, 5000)
+      A.later(d / self.world.sound_speed, a[2] == "1" and "gong" or "thud", U.clamp(0.8 - d / 3000, 0.2, 0.7), A.far_pitch(d))
+    elseif ev.kind == "fired" then
+      -- The rifle is right beside him.
+      A.play(self.rifle.id == "22lr" and "rimfire" or "shot", self.rifle.suppressed and 0.2 or 0.55)
     end
   end
 end
@@ -93,6 +98,7 @@ function Spot:leave()
 end
 
 function Spot:update(dt)
+  A.update(dt)
   self.time = self.time + dt
   local s = self.sess
   s:update(dt)

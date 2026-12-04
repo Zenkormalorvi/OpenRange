@@ -2,6 +2,26 @@
 
 The version number lives in `src/version.lua`.
 
+## 0.9.0
+- Sound delay: every sound from downrange arrives after its travel time at the
+  day's speed of sound, a little duller with distance. Hits past about 300 m
+  note the time on screen.
+- Sniper duel: the other shooter's muzzle flash shows at once and the report
+  arrives late; a near miss cracks past before it.
+- Wi-Fi spotter: hears the rifle beside him and the strike only when its sound
+  is back.
+- Test: `delay`.
+- Choices made while building this:
+  - Impacts were already delayed; the new parts are the on-screen note, the
+    duller far sound, the spotter's audio and the duel report.
+  - Echoes at canyon venues follow the duel report too.
+  - A suppressed rifle shows no flash and its report is much quieter.
+  - Sounds on their way wait while the game is paused.
+  - Network delay between the two handhelds is not corrected for (a few
+    milliseconds on a hotspot).
+  - Wi-Fi play expects both handhelds on the same version (nothing checks it):
+    an older one would ignore the new messages and not share the fronts.
+
 ## 0.8.0
 - Mirage redrawn: streaks of shimmer that stand up and boil in a calm and lean
   further downwind as the crosswind builds, read at the distance in focus.

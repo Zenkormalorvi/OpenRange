@@ -2,7 +2,7 @@
 
 A long range shooting sim for the Anbernic RG35XX Pro (muOS, 640x480), written
 in LÖVE 11. Ballistics come from a Lua port of the OpenBallistics point-mass
-solver. Version: `src/version.lua` (currently 0.8.0).
+solver. Version: `src/version.lua` (currently 0.9.0).
 
 ## State
 
@@ -47,7 +47,7 @@ PortMaster, and the Wi-Fi code
   - `texlua tests/visibility.lua .`
   - `mkdir -p /tmp/r_X; texlua tests/headless.lua . /tmp/r_X X` for X in
     `tour stress debrief features workshop gallery targets modes goals versus parts
-    handload wind`.
+    handload wind delay`.
     Each prints `... checks passed` (tour, gallery, targets and stress just run and
     capture). Draw calls go to JSONL; `python3 tests/render.py /tmp/r_X` turns them
     into PNGs (needs Pillow).
@@ -85,6 +85,11 @@ PortMaster, and the Wi-Fi code
   (Range Day books them 8 s ahead). `W:session_front(seed)` gives both Wi-Fi
   devices the same one. Stages ask for one with `front = true`; the timer
   starts through `R:go_live`.
+- Sound: anything heard from downrange goes through `A.later(distance /
+  world.sound_speed, ...)`; the queue only advances while the scene calls
+  `A.update` (not while paused) and `A.clear` drops it. In the duel the
+  shooter sends `fired` at the shot and `near` for a close miss; the receiver
+  does the waiting.
 - Wi-Fi play (`src/net.lua`): UDP port 47810, discovery by broadcast and a
   four-digit code, ordered reliable events with acks, shared scores and weather
   clock. Modes: score duel, spotter and shooter (`src/spot.lua` is the
@@ -97,8 +102,7 @@ PortMaster, and the Wi-Fi code
 
 ## Ideas not built yet
 
-Sound delay for
-distant impacts; more bench work (comparing two builds side by side, bullet
+More bench work (comparing two builds side by side, bullet
 and primer choices, a temperature test); a parts budget
 (prices exist, nothing is spent); a season with named rivals; PRS-style stages
 from awkward positions; duel upgrades (lateral movement, rounds with swapped
