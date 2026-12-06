@@ -1,8 +1,35 @@
 # Open Range: handoff
 
+## Current release
+
+v0.19.1. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
+
+## Where to make changes
+
+src/menu.lua (title, Settings and Wi-Fi lobby), src/input.lua and main.lua.
+
+## Run, test, and package
+
+From the repository root run `love .` for local play. Build with `sh tools/build.sh`, then run `python3 tools/check_release.py` to compare the packaged game with this checkout.
+
+## Release checks
+
+The netver headless suite passed. Desktop LÖVE 11.5 rendered the packaged title, and the release check matched the embedded and standalone game.
+
+- [ ] Record the commit, release number, package filename, runtime or device, and result.
+- [ ] Start the package with a fresh profile. Read the lower-right version and use the focused primary action.
+- [ ] Open Settings, change a preference, back out and relaunch. Verify the preference and active input prompts.
+- [ ] Start play, open the in-game menu, resume, then use the labeled exit action.
+- [ ] Update over a copy of the previous installation and verify prior progress and settings where supported.
+- [ ] Open Wi-Fi Play on both devices and compare the lobby versions.
+
+## Known issues and next priorities
+
+Physical RG35XX Pro verification for v0.19.1 is pending. Record the installed build and device result above.
+
 A long range shooting sim for the Anbernic RG35XX Pro (muOS, 640x480), written
 in LÖVE 11. Ballistics come from a Lua port of the OpenBallistics point-mass
-solver. The current version is 0.19.0 (`src/version.lua`).
+solver. The release number lives in `src/version.lua`.
 
 ## State
 

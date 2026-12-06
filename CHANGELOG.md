@@ -2,6 +2,10 @@
 
 The version number lives in `src/version.lua`.
 
+## 0.19.1
+
+- The title footer reserves space for the release number. Wi-Fi menus show the installed version so players can compare devices before joining.
+
 ## 0.19.0
 
 - Range Day opens Prairie Flats in one press. Customize opens the rifle and venue pickers. The optional first visit objective ends in the debrief.

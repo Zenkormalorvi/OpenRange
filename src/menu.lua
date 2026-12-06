@@ -1000,7 +1000,7 @@ function M:draw()
     local hint = TITLE_ITEMS[self.sel] == "Range Day"
       and "{a} Quick start at Prairie Flats    {x} Customize    {move} move"
       or "{a} select    {move} move"
-    G.printf(I.prompt(hint), 8, 458, 600, "center")
+    G.printf(I.prompt(hint), 12, 458, 515, "left")
   elseif self.screen == "season" then
     self:draw_season()
   elseif self.screen == "share" then
@@ -1283,6 +1283,7 @@ function M:draw()
     G.setColor(1, 0.85, 0.4)
     G.print("Wi-Fi Play", 120, 40)
     G.setFont(Fonts.small)
+    G.printf("v" .. Version.number, 350, 50, 170, "right")
     local function line(text, y, r, g, b) G.setFont(Fonts.small); G.setColor(r or 0.8, g or 0.82, b or 0.85); G.printf(text, 120, y, 400) end
     if vs.stage == "menu" then
       item_list({ "Host a game", "Join a game", "Back" }, vs.sel, 128, 96, 30, 220)

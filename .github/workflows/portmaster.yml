@@ -10,6 +10,7 @@ on:
       - 'port/**'
       - 'README.md'
       - 'tools/build.sh'
+      - 'tools/check_release.py'
       - 'tools/publish-portmaster.sh'
       - '.github/workflows/portmaster.yml'
   workflow_dispatch:

@@ -9,6 +9,10 @@ solver. Current version: see `src/version.lua` (shown at the bottom right of the
 title screen). See `HANDOFF.md` for how the project is organised and `CHANGELOG.md`
 for what changed.
 
+## Install or update
+
+Update through the PortMaster catalog or extract openrange.zip using the manual install instructions below. Keep your career data and settings. Verify the version at the lower right of the title screen.
+
 ## Install or update over Wi-Fi on muOS
 
 1. Download [030_openrange.source.json](https://github.com/Zenkormalorvi/OpenRange/releases/latest/download/030_openrange.source.json) and copy it once to `MUOS/PortMaster/config/` on SD1. A network file transfer to `/mnt/mmc/MUOS/PortMaster/config/` works too.
