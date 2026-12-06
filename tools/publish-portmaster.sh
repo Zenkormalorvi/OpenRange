@@ -12,6 +12,7 @@ if [ "$draft" = false ]; then
     exit 0
 fi
 sh tools/build.sh
+python3 tools/check_release.py
 python3 - "$repo" "$tag" <<'PY'
 import hashlib
 import json
