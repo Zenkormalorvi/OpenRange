@@ -28,6 +28,7 @@ function R.new(opts)
   self.app = opts.app
   self.settings = opts.app.settings
   self.mode = opts.mode
+  self.welcome = opts.welcome and "plate" or nil
   self.preset = opts.rifle
   self.venue = opts.venue
   self.world = W.new(opts.venue, opts.seed or os.time())
@@ -129,6 +130,7 @@ function R.new(opts)
     if self.mode == "challenge" then
       local ch = opts.challenge
       self.challenge = ch
+      self.challenge_seed = opts.seed
       self.no_meter = ch.no_meter
       st = { name = ch.name, pos = ch.pos, time = ch.time, seq = ch.seq, info = ch.info, front = ch.front, heat = ch.heat }
     elseif self.mode == "versus" then
@@ -158,6 +160,7 @@ function R.new(opts)
         info = ev.info, front = ev.front, heat = ev.heat }
     elseif self.mode == "daily" then
       self.daily_key = opts.daily_key
+      self.first_player = opts.first_player
       local n = tonumber(opts.daily_key) or 0
       st = { name = "Daily " .. tostring(opts.daily_key):gsub("^(%d%d%d%d)(%d%d)(%d%d)$", "%1-%2-%3"),
         pos = D.positions[(math.floor(n / 3) % 3) + 1].id, time = 240, seq = self:pick_targets(6, true),
@@ -175,6 +178,8 @@ function R.new(opts)
       score = 0, hits = 0, shots = 0, results = {},
     }
     self:start_brief()
+  elseif self.welcome then
+    self:message("Welcome to Prairie Flats. Ring any plate.", 6)
   elseif self.rifle.sg and self.rifle.sg < 1.2 then
     self:message(string.format("Warning: stability %.2f. This twist is too slow for the bullet.", self.rifle.sg), 7)
   else
@@ -272,7 +277,8 @@ function R:finish_match()
     app:save()
   elseif self.daily_key then
     local first = not (app.career.daily.best and app.career.daily.best[self.daily_key])
-    app:record_daily(self.daily_key, m.score)
+    if self.first_player then return end
+    self.previous_daily = app:record_daily(self.daily_key, m.score)
     if first then app:add_points(m.score, "Daily") end
   elseif self.field then
     if m.hits >= 4 then m.badge = app:award("hunter") end
@@ -680,15 +686,18 @@ function R:resolve(fl)
     text = scored and "Hit." or (hit and not counts and "Edge." or "Miss.")
   end
   self:message(text, 5)
-  self.app:note_spotter_shot()
-  self.spotter_level = Spotter.level(self.app.career.spotter_n)
+  if not self.first_player then
+    self.app:note_spotter_shot()
+    self.spotter_level = Spotter.level(self.app.career.spotter_n)
+  end
 
   if scored then
     self.hits = self.hits + 1
     if zone and Targets.ZONE_VALUE[zone] then self.zones[zone] = (self.zones[zone] or 0) + 1 end
-    local rec = self.app:note_hit(self, tg_hit, zone)
+    if self.welcome == "plate" then self.welcome = "debrief" end
+    local rec = not self.first_player and self.app:note_hit(self, tg_hit, zone)
     if rec then self:message(text .. "   " .. rec, 7) end
-  else
+  elseif not self.first_player then
     self.app:note_miss()
   end
 
@@ -828,7 +837,7 @@ function R:make_debrief(fl)
   self.debriefs[#self.debriefs + 1] = db
   if #self.debriefs > 30 then table.remove(self.debriefs, 1) end
   if self.overlay ~= "debrief" then self.db_i = #self.debriefs end
-  if self.app.log_shot then
+  if not self.first_player and self.app.log_shot then
     pcall(self.app.log_shot, self.app, self, fl, db)
   end
   return db
@@ -1042,9 +1051,31 @@ function R:pump_versus(dt)
   end
 end
 
-function R:update(dt)
+function R:update(dt, elapsed)
+  elapsed = elapsed or dt
   self:pump_versus(dt)
   if self.pause then return self:update_pause(dt) end
+  -- Both Daily players start the course at the same simulation time, even
+  -- when handing the device over takes a while.
+  if self.daily_key and self.match.state == "brief" then
+    if I.pressed("a") then self:go_live()
+    elseif I.pressed("b") then self:leave() end
+    return
+  end
+  if self.daily_key and self.match.state == "done" and #self.flights == 0 then
+    local m = self.match
+    if I.pressed("a") then
+      m.state = "summary"
+      self:finish_match()
+    elseif not self.first_player and I.pressed("x") then
+      self:finish_match()
+      self.app:save_log()
+      self.app:start_range("daily", self.preset, self.venue, {
+        seed = tonumber(self.daily_key), daily_key = self.daily_key, first_player = { score = m.score, hits = m.hits },
+      })
+    end
+    return
+  end
   self.time = self.time + dt
   local w = self.world
   w:update(dt)
@@ -1076,8 +1107,8 @@ function R:update(dt)
       if I.pressed("a") then self:go_live(); I.consume("a") end
       if I.pressed("b") then self:leave(); return end
     elseif m.state == "live" then
-      m.time_left = m.time_left - dt
-      if m.time_left <= 0 then
+      m.time_left = m.time_left - elapsed
+      if m.time_left <= 1e-8 then
         m.time_left = 0
         -- A duel round at time waits for the host's word.
         if not self.duel then
@@ -1086,7 +1117,7 @@ function R:update(dt)
         end
       end
     elseif m.state == "break" then
-      self.duel.break_t = self.duel.break_t - dt
+      self.duel.break_t = self.duel.break_t - elapsed
       if self.duel.break_t <= 0 then self:duel_next_round() end
     elseif m.state == "done" then
       if I.pressed("a") and #self.flights == 0 then
@@ -1100,6 +1131,16 @@ function R:update(dt)
         end
       end
     elseif m.state == "summary" then
+      if self.challenge then
+        if I.pressed("a") then
+          self.app:save_log()
+          self.app:start_range("challenge", self.preset, self.venue, { challenge = self.challenge, seed = self.challenge_seed })
+          return
+        elseif I.pressed("b") then
+          self.app:go_challenges(self.challenge)
+          return
+        end
+      end
       if I.pressed("a") or I.pressed("b") then self:leave(); return end
     end
   end
@@ -1183,6 +1224,12 @@ function R:update(dt)
     elseif self.overlay == "list" then self.overlay = nil
     elseif #self.debriefs > 0 then self.overlay = "debrief"; self.db_i = #self.debriefs
     else self.overlay = "list" end
+    if self.overlay == "debrief" and self.welcome == "debrief" then
+      self.welcome = nil
+      self.app.career.range_intro_done = true
+      self.app:save()
+      self:message("First Range Day complete. Stay as long as you like.", 6)
+    end
   end
   if I.pressed("start") then self.pause = { sel = 1 }; I.consume("start"); return end
 
@@ -1573,11 +1620,17 @@ function R:draw_hud()
     value(tostring(self.hits), RX, 180)
   end
   if #self.debriefs > 0 and self.overlay ~= "debrief" then
-    label("SELECT: debrief", RX, self.vmode == "duel" and 406 or 392, { 0.55, 0.7, 0.85 })
+    label(I.prompt("{select}: debrief"), RX, self.vmode == "duel" and 406 or 392, { 0.55, 0.7, 0.85 })
   end
   label(self.venue.name, RX, 420)
   label(({ match = "Match", prs = "PRS", drill = "Wind Drill", versus = "Versus", challenge = "Challenge", daily = "Daily", field = "Field Stage", season = "Season" })[self.mode] or "Range Day", RX, 434)
 
+  if self.welcome then
+    G.setFont(Fonts.medium)
+    G.setColor(1, 0.9, 0.6)
+    local goal = self.welcome == "plate" and "First Range Day: ring any plate" or I.prompt("Plate rung! Open the result with {select}")
+    G.printf(goal, 72, 12, 496, "center")
+  end
   -- Message line.
   if self.msg and self.msg_t > 0 then
     G.setFont(Fonts.medium)
@@ -1707,27 +1760,28 @@ function R:draw_match_overlay()
     G.setFont(Fonts.small)
     G.setColor(0.6, 0.66, 0.7)
     local rule = st.legs and "One point a hit. You move on by yourself; dial on the way."
-      or "Hits score 1 point per 100 yd. Timer starts on A."
+      or "Hits score 1 point per 100 yd. Timer starts on {a}."
     if m.single then
       if self.challenge then
         rule = string.format("Goal: %s. Reward: badge and %d points.", D.goal_text(self.challenge.goal), self.challenge.reward)
       elseif self.daily_key then
         local best = self.app.career.daily.best and self.app.career.daily.best[self.daily_key]
-        rule = "Today's best: " .. (best and (best .. " points") or "none yet") .. ". Timer starts on A."
+        rule = self.first_player and "Player two. The scores will be revealed together."
+          or ("Today's best: " .. (best and (best .. " points") or "none yet") .. ".")
       elseif self.field then
-        rule = "Zones: A full, C 60%, D 20%. Timer starts on A."
+        rule = "Zones: A full, C 60%, D 20%. Timer starts on {a}."
       elseif self.versus then
-        rule = ({ duel = "X: cover; left/right crawls. A dive can beat a far shot.", spotter = "Your spotter calls wind and corrections. Timer starts on A." })[self.vmode]
-          or "Both of you shoot the same stage. Timer starts on A."
+        rule = ({ duel = "{x}: cover; left/right crawls. A dive can beat a far shot.", spotter = "Your spotter calls wind and corrections. Timer starts on {a}." })[self.vmode]
+          or "Both of you shoot the same stage. Timer starts on {a}."
       end
     end
     if self.season then
       rule = string.format("Season event %d of %d. Once the clock starts, it counts.", self.event, #Season.EVENTS)
     end
-    G.printf(rule, 146, 280, 350)
+    G.printf(I.prompt(rule), 146, 280, 350)
     G.setColor(1, 1, 1)
     G.setFont(Fonts.medium)
-    G.print("A  Start stage        B  Leave match", 146, 306)
+    G.print(I.prompt("{a} Start stage     {b} Leave"), 146, 306)
   elseif m.state == "break" then
     local d = self.duel
     local r = d.history[#d.history]
@@ -1760,7 +1814,7 @@ function R:draw_match_overlay()
     G.printf(d.lost and ("Lost contact with " .. (v.peer_name or "the other shooter") .. ".")
       or (res == "win" and (m.badge and "You win! Duelist badge." or "You win!") or (res == "loss" and "They win." or "A tie.")), 166, 290, 310)
     G.setColor(1, 1, 1)
-    G.print("A  Back to title", 166, 320)
+    G.print(I.prompt("{a} Back to title"), 166, 320)
   elseif m.state == "done" then
     local r = m.results[m.i]
     panel(170, 150, 300, 150, 0.93)
@@ -1772,9 +1826,9 @@ function R:draw_match_overlay()
     G.print(string.format("Hits %d of %d   Points %d", r.hits, r.of, r.points), 186, 208)
     G.print("Total " .. m.score, 186, 232)
     G.setColor(1, 1, 1)
-    G.print(#self.flights > 0 and "(waiting for impact...)" or "A  Continue", 186, 266)
+    G.print(#self.flights > 0 and "(waiting for impact...)" or I.prompt("{a} Continue"), 186, 266)
   elseif m.state == "summary" then
-    panel(150, 110, 340, 240, 0.95)
+    panel(150, 110, 340, self.season and 264 or 240, 0.95)
     G.setFont(Fonts.title)
     G.setColor(1, 0.85, 0.4)
     G.print(m.single and m.stages[1].name or (self.mode == "prs" and "Course complete" or "Match complete"), 166, 122)
@@ -1824,7 +1878,9 @@ function R:draw_match_overlay()
       end
     elseif self.daily_key then
       local d = self.app.career.daily
-      G.print(string.format("Best today %d   Streak %d day%s", d.best and d.best[self.daily_key] or m.score, d.streak or 1, (d.streak or 1) == 1 and "" or "s"), 166, 294)
+      local days = d.streak or 1
+      G.print(string.format("Previous %s    Best %d    Streak %d day%s", tostring(self.previous_daily or "--"),
+        d.best and d.best[self.daily_key] or m.score, days, days == 1 and "" or "s"), 166, 294)
     elseif self.field then
       G.print(m.badge and "Hunter badge earned." or "Four hits earn the Hunter badge.", 166, 294)
     else
@@ -1839,7 +1895,14 @@ function R:draw_match_overlay()
       end
     end
     G.setColor(1, 1, 1)
-    G.print(self.season and "A  Back to the season" or "A  Back to title", 166, 320)
+    local hint = self.challenge and "{a} Try again    {b} Challenges"
+      or (self.season and "{a} Back to the season" or "{a} Back to title")
+    if si then
+      G.setFont(Fonts.small)
+      G.print(si.progress or si.rival, 166, 320)
+      G.setFont(Fonts.medium)
+    end
+    G.print(I.prompt(hint), 166, self.season and 344 or 320)
   end
 end
 
@@ -2133,7 +2196,7 @@ function R:draw_debrief()
 
   G.setColor(0.5, 0.55, 0.6)
   G.setFont(Fonts.tiny)
-  G.print("D-pad left/right: other shots     Select: targets     B: close", X0 + 12, Y0 + PH - 14)
+  G.print(I.prompt("Left/right: other shots    {select}: targets    {b}: close"), X0 + 12, Y0 + PH - 14)
 end
 
 function R:draw_calc()
@@ -2198,7 +2261,7 @@ function R:draw_calc()
   G.setFont(Fonts.tiny)
   G.setColor(0.6, 0.66, 0.7)
   G.print("Air: as measured now (" .. U.temp(self.world.temp) .. ")", x + 10, y + 258)
-  G.print("A apply to turrets  B close  L1/R1 coarse", x + 10, y + 270)
+  G.print(I.prompt("{a} apply   {b} close   {zoomout}/{zoomin} coarse"), x + 10, y + 270)
 end
 
 function R:summary_lines()
@@ -2285,7 +2348,7 @@ function R:draw_summary()
     G.print("Biggest effect on your shots: " .. CAUSE_NAMES[worst]:lower() .. ".", x + 14, yy)
   end
   G.setColor(0.55, 0.6, 0.65)
-  G.print("A / B: back", x + 14, y + h - 22)
+  G.print(I.prompt("{a} / {b}: back"), x + 14, y + h - 22)
 end
 
 function R:draw_drill_overlay()
@@ -2318,10 +2381,42 @@ function R:draw_drill_overlay()
   G.print("Under 1.5 mph average error earns a bonus.", 146, 268)
   G.setColor(1, 1, 1)
   G.setFont(Fonts.medium)
-  G.print("A  Back to title", 146, 316)
+  G.print(I.prompt("{a} Back to title"), 146, 316)
+end
+
+-- All handoff and comparison screens cover the previous player's HUD.
+function R:draw_daily_result()
+  local m, first = self.match, self.first_player
+  local comparison = m.state == "summary"
+  G.setColor(0.05, 0.07, 0.08)
+  G.rectangle("fill", 0, 0, 640, 480)
+  G.setColor(1, 0.86, 0.45)
+  G.setFont(Fonts.title)
+  G.printf(comparison and "Daily results" or "Daily complete", 32, 98, 576, "center")
+  G.setFont(Fonts.big)
+  G.setColor(0.92, 0.92, 0.88)
+  if comparison then
+    for i, result in ipairs({ first, m }) do
+      local x = 64 + (i - 1) * 256
+      G.printf("Player " .. i, x, 168, 256, "center")
+      G.printf(string.format("%d pts   %d/6 hits", result.score, result.hits), x, 206, 256, "center")
+    end
+    local winner = first.score > m.score and "Player one wins" or "Player two wins"
+    G.printf(first.score == m.score and "Tie game" or winner, 32, 270, 576, "center")
+  else
+    G.printf(first and "Both players have finished" or "Play with someone on this device?", 32, 196, 576, "center")
+  end
+  G.setFont(Fonts.medium)
+  local hint = comparison and "{a} Back to title" or (first and "{a} Reveal scores" or "{a} Solo results     {x} Hand to player two")
+  G.printf(#self.flights > 0 and "Waiting for impact..." or I.prompt(hint), 32, 356, 576, "center")
 end
 
 function R:draw()
+  if self.daily_key and (self.match.state == "done" or (self.first_player and self.match.state == "summary")) then
+    self:draw_daily_result()
+    if self.pause then self:draw_pause() end
+    return
+  end
   local yaw, pitch = self:aim_view()
   G.setFont(Fonts.small)
   local called = self:called_target()

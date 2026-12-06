@@ -26,11 +26,31 @@ I.swap_ab = false
 I.stick = { lx = 0, ly = 0, rx = 0, ry = 0 }
 I.last_device = "pad"
 
+local pad_labels = { a = "A", b = "B", x = "X", y = "Y", select = "Select", start = "Start",
+  move = "D-pad", zoomout = "L1", zoomin = "R1" }
+local key_labels = { a = "Enter", b = "Backspace", x = "F", y = "G", select = "Tab", start = "Esc",
+  move = "Arrows", zoomout = "Q", zoomin = "E" }
+
+function I.detect_device()
+  I.last_device = "keys"
+  for _, stick in ipairs(love.joystick and love.joystick.getJoysticks() or {}) do
+    if stick:isGamepad() then I.last_device = "pad"; return end
+  end
+end
+
 local function act(a)
   if I.swap_ab then
     if a == "a" then return "b" elseif a == "b" then return "a" end
   end
   return a
+end
+
+-- Mark control names explicitly so zone names, equipment and player text stay literal.
+function I.prompt(template)
+  return (template:gsub("{(%l+)}", function(action)
+    if I.last_device == "keys" then return key_labels[action] end
+    return pad_labels[act(action)]
+  end))
 end
 
 local function press(a)
@@ -91,6 +111,7 @@ function I.update(dt)
       if j:getGamepadAxis("triggerleft") > 0.5 then breath = true end
     end
   end
+  if lx ~= 0 or ly ~= 0 or rx ~= 0 or ry ~= 0 or fire or breath then I.last_device = "pad" end
   local kd = love.keyboard and love.keyboard.isDown
   if kd then
     if kd("a") then lx = lx - 1 end

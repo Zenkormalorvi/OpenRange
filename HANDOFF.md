@@ -2,13 +2,15 @@
 
 A long range shooting sim for the Anbernic RG35XX Pro (muOS, 640x480), written
 in LÖVE 11. Ballistics come from a Lua port of the OpenBallistics point-mass
-solver. Version: `src/version.lua` (currently 0.17.0).
+solver. The current version is 0.19.0 (`src/version.lua`).
 
 ## State
 
-Everything here runs and passes the headless tests. **Nothing has been run on
-real LÖVE or on the RG35XX Pro**: the tests use a mocked LÖVE under a plain Lua
-5.3 interpreter. So these are unverified until someone plays it on the device:
+All 22 headless scenarios passed for 0.19.0, alongside visibility and the
+Rust reference comparison. A Linux offscreen smoke test in real LÖVE 11.5
+exercised keyboard prompts on a fresh save, Quick start, Customize, Daily
+handoff, hidden scores and the final tie screen. RG35XX Pro checks still
+require a device, especially
 frame rate (mesh terrain, movers, impact camera), texture generation time at
 start-up, exact text widths (`render.py` wraps `printf` and measures with
 DejaVu, which is close to but not the LÖVE font), controller mapping through
@@ -22,6 +24,30 @@ rivals' scores, and typing a rifle code on the D-pad. Since 0.18.0 also: dives
 between two real handhelds, and how visible a small duel silhouette is on the
 real screen. `NOTES-FOR-OWNER.md` has
 the checklist.
+
+## Continuing from 0.19.0
+
+- The Range Day title row takes confirm for Prairie Flats and X for Customize.
+  Quick start leaves the saved custom selection intact. Completing the optional
+  hit-and-debrief objective sets `career.range_intro_done`.
+- Challenge results replay the same seed or reopen the challenge list at the
+  attempted entry. Daily stores the latest owner attempt per date in
+  `career.daily.attempts`, pruned alongside the 14 best scores. Older saves
+  have no previous-attempt value until a new result is recorded.
+- Daily handoff records player one, then starts a fresh range from the
+  original date. Time stands still on the Daily brief. The first score stays
+  in memory during the guest run. Guest shots draw normal in-session feedback
+  and leave career records, rewards, streaks and the logbook to the owner.
+- `Season.rival_story` derives the nearby rival and the last event's change
+  from saved results, using the usual standings tie-breaks. `I.prompt`
+  resolves marked action names for the current input device.
+- `love.update` passes bounded simulation time and elapsed frame time into
+  the scene. Live stage countdowns consume elapsed time while playing. The
+  pause menu and settings freeze the single-player clock.
+- The `goals` regression scenario covers the new Range Day, Challenge and
+  Daily paths, guest isolation and clock expiry at 10 and 60 FPS. The
+  `season` scenario checks changing rivals. On handheld, check the title
+  shortcuts with swapped buttons and pass the device between two players.
 
 ## Layout
 

@@ -109,10 +109,11 @@ end
 
 -- The table: best first. Level on points, more wins is ahead, then more
 -- points scored, then you.
-function Season.standings(s)
+function Season.standings(s, through)
   local rows = { [1] = { i = 0, name = "You", you = true, pts = 0, wins = 0, total = 0 } }
   for i, rv in ipairs(Season.RIVALS) do rows[i + 1] = { i = i, name = rv.name, pts = 0, wins = 0, total = 0 } end
-  for _, res in ipairs(s.results) do
+  for k = 1, through or #s.results do
+    local res = s.results[k]
     local places = Season.places(res)
     for _, row in ipairs(rows) do
       local p = places[row.i]
@@ -147,6 +148,48 @@ local ORDINAL = { "1st", "2nd", "3rd", "4th", "5th", "6th" }
 function Season.ordinal(p) return ORDINAL[p] or (tostring(p) .. "th") end
 
 ---------------------------------------------------------------------------
+-- Follow the next competitor up the table. The leader follows second place.
+local function rival_gap(rows, rival_id)
+  local place
+  for i, row in ipairs(rows) do if row.you then place = i; break end end
+  local rival_place = place == 1 and 2 or place - 1
+  if rival_id then
+    for i, row in ipairs(rows) do if row.i == rival_id then rival_place = i; break end end
+  end
+  local rival = rows[rival_place]
+  return rival, rows[place].pts - rival.pts, rival_place, place
+end
+
+function Season.rival_story(s, rows)
+  local n = #s.results
+  if n == 0 then return end
+  local rival, gap, p = rival_gap(rows)
+  local next_up
+  if gap == 0 then
+    next_up = string.format("Level with %s (%s) on points.", rival.name, Season.ordinal(p))
+  elseif gap < 0 then
+    next_up = string.format("%d pts behind %s in %s.", -gap, rival.name, Season.ordinal(p))
+  else
+    next_up = string.format("Leading %s by %d pts.", rival.name, gap)
+  end
+  if n == 1 then return next_up end
+  local old, before, rival_before, you_before = rival_gap(Season.standings(s, n - 1))
+  local _, after, rival_now, you_now = rival_gap(rows, old.i)
+  local change = after - before
+  local progress
+  if you_before > rival_before and you_now < rival_now then
+    progress = "You passed " .. old.name .. "."
+  elseif you_before < rival_before and you_now > rival_now then
+    progress = old.name .. " passed you."
+  elseif change == 0 then
+    progress = "Gap to " .. old.name .. " unchanged."
+  else
+    progress = string.format("You %s %d pts %s %s.", change > 0 and "gained" or "lost", math.abs(change),
+      change > 0 and "on" or "to", old.name)
+  end
+  return next_up, progress
+end
+
 -- The rivals' shooting.
 ---------------------------------------------------------------------------
 

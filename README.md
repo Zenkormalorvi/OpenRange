@@ -50,7 +50,8 @@ On a desktop: `love .` from this folder, or `love dist/openrange.love` (keyboard
 | Select | Tab | Shot debrief, then target list, then close |
 | Start | Esc or P | Pause |
 
-If A and B feel reversed on your device, turn on **Settings → Swap A/B**.
+Menu and result prompts follow the device you use. If A and B feel reversed
+on your gamepad, turn on **Settings → Swap A/B**.
 
 ## How a shot works
 
@@ -84,7 +85,10 @@ cosine of the angle, or just watch your first round.
 
 ## Modes
 
-- **Range Day**: free practice at any venue, unlimited rounds.
+- **Range Day** offers unlimited practice. Confirm on the title row to jump
+  straight into Prairie Flats. An optional first visit goal ends when you ring
+  a plate and open the debrief. Choose **Customize** (X on a pad, F on a
+  keyboard) to pick your rifle and venue.
 - **Match**: five timed stages per venue, one round per called target.
   Hits score 1 point per 100 yd of distance (scaled by zone, below). Best
   scores are saved per rifle and venue.
@@ -108,8 +112,9 @@ cosine of the angle, or just watch your first round.
   setting and forgiving plates; switching part way through an event gives them
   whichever helps more. Places score 10, 7, 5, 3, 2
   and 1. Once an event's clock starts it counts: quitting from the pause menu
-  keeps the points you had. The season is saved between sessions. The top
-  three earn 30, 15 and 8 career points, and the winner the Champion badge.
+  keeps the points you had. The standings track the rival one place ahead, or
+  the runner-up when you lead. After each subsequent event you can see how
+  the gap changed. The season is saved between sessions. The top three earn 30, 15 and 8 career points, and the winner the Champion badge.
 - **Wind Drill**: ten rounds at far plates, with a wind call before each.
 - **Field Stage**: five targets at unknown ranges. The DOPE card is yours, the
   calculator is not, and the rangefinder has three lases. Mil-range off the
@@ -118,9 +123,13 @@ cosine of the angle, or just watch your first round.
   hits, gong rings, a moving target, a small plate at 500 yd, and so on).
   Meeting the goal earns a badge and career points. **No Meter** takes the
   weather meter away and sends a gust front through: read the flags and the
-  mirage.
+  mirage. From the result, **Try again** restarts the same stage and **Challenges**
+  returns to that entry in the list.
 - **Daily**: one six-round stage, the same venue, rifle and weather for
-  everyone on a given date. Your best and your streak of days are saved.
+  everyone on a given date. After finishing, choose **Solo results** to see
+  your previous attempt, daily best and streak. Or choose **Hand to player
+  two** to replay the course on the same device. Both scores appear together
+  after the guest finishes. Only player one contributes to the saved career.
 
 ## Wi-Fi play
 

@@ -263,7 +263,7 @@ function scripts.tour()
   app.settings.rifle, app.settings.venue, app.settings.career_locks = "65cm", "prairie", false
   step(10)
   capture("01_title")
-  press("a")                -- Range Day
+  press("x")                -- Customize Range Day
   capture("02_rifle")
   press("a")                -- 6.5 Creedmoor
   press("dpdown")
@@ -519,7 +519,7 @@ function scripts.features()
   check(locked == 5, "5 rifles locked at the start (" .. locked .. ")")
   check(app:unlocked(D.venues[1]) and not app:unlocked(D.venues[2]), "Prairie open, Canyon locked")
   capture("30_title")
-  press("a"); capture("31_rifles_locked")
+  press("x"); capture("31_rifles_locked")
   press("dpup"); press("dpup")  -- .308 -> 6.5? (index 3 -> 1)
   press("a")
   assert(app.scene.screen == "rifle", "locked rifle must not start")
@@ -764,7 +764,7 @@ function scripts.workshop()
   check(#app.custom == 1 and app.custom[1].hand.charge == 3 and app.custom[1].mv > mv0 + 30, "edit saves in place")
   -- Pick it in Range Day and play with it.
   press("b")
-  press("a")  -- Range Day
+  press("x")  -- Customize Range Day
   check(app.scene.screen == "rifle", "range day rifle list")
   capture("54_rifle_list_custom")
   press("a")
@@ -1109,6 +1109,27 @@ function scripts.goals()
     return m
   end
 
+  -- Use the normal title action and finish its optional objective.
+  local Input = require("src.input")
+  app:go_title()
+  love.keypressed("return"); step(1); love.keyreleased("return")
+  local quick = app.scene
+  check(quick.mode == "range" and quick.preset.id == "308" and quick.venue.id == "prairie", "Enter quick starts Prairie")
+  check(Input.prompt("{a}/{b}/{select}") == "Enter/Backspace/Tab", "keyboard hints match keyboard actions")
+  calm(quick)
+  perfect(quick, quick.world.targets[1])
+  check(quick.welcome == "debrief", "the first hit advances the welcome objective")
+  press("back")
+  check(app.career.range_intro_done and quick.overlay == "debrief" and not quick.welcome, "opening the result completes the objective")
+  app:go_title(); press("a")
+  check(not app.scene.welcome and app.scene.mode == "range", "completed intro stays complete")
+  app:go_title()
+  app.settings.swap_ab = true; app:apply_settings()
+  press("b")
+  check(app.scene.mode == "range" and Input.prompt("{a}/{b}") == "B/A", "swapped pad labels match physical buttons")
+  app.settings.swap_ab = false; app:apply_settings()
+  app:go_title()
+
   -- 1. Every challenge can be completed by a perfect shooter in calm air,
   -- and not by doing nothing.
   for _, ch in ipairs(D.challenges) do
@@ -1126,6 +1147,14 @@ function scripts.goals()
     check(m.state == "summary" and m.goal_ok == true, ch.name .. ": summary shows success")
     if ch.id == "zones" then capture("78_challenge_summary"); sc.overlay = "list"; sc.match.state = "live"; capture("79_target_list"); sc.match.state = "summary"; sc.overlay = nil end
     check(app.career.badges["ch_" .. ch.id] and app:points() >= pts0 + ch.reward, ch.name .. ": badge and points awarded")
+    if ch.id == "zones" then
+      press("a")
+      local retry = app.scene
+      check(retry.challenge == ch and retry.match.state == "brief" and retry.match.score == 0
+        and retry.challenge_seed == sc.challenge_seed, "retry resets the same challenge")
+      press("a"); retry:end_stage("time"); press("a"); press("b")
+      check(app.scene.screen == "challenges" and D.challenges[app.scene.sel] == ch, "back highlights the attempted challenge")
+    end
     -- A stage with no shots fails the goal.
     local empty = { stage_hits = 0, stage_points = 0, stage_a = 0, stage_gongs = 0, first_hit = false }
     check(not D.goal_met(ch.goal, empty), ch.name .. ": no hits does not meet the goal")
@@ -1152,6 +1181,45 @@ function scripts.goals()
   press("a")
   check(m.state == "summary" and app.career.daily.best[key] == m.score, "daily score is recorded (" .. m.score .. ")")
   capture("80_daily_summary")
+  check(not sa.previous_daily, "first Daily has no previous attempt")
+  app:record_daily(key, 7)
+  daily_seq()
+  local host = app.scene
+  local start_time = host.world.time
+  step(15)
+  check(host.world.time == start_time, "waiting on the Daily brief preserves the starting conditions")
+  press("a")
+  host.match.stage_points = 3
+  host:end_stage("time")
+  capture("daily_handoff")
+  press("x")
+  local guest = app.scene
+  check(guest.first_player.score == 3 and guest.daily_key == key and guest.world.time == start_time
+    and table.concat(guest.match.stages[1].seq, ",") == table.concat(seq_a, ","), "handoff replays the same dated course")
+  check(host.previous_daily == 7, "previous score comes from the most recent attempt")
+  local records = U.serialize(app.career)
+  local entries = #app.logbook
+  calm(guest)
+  run_stage(guest); press("a")
+  check(guest.match.state == "summary" and guest.match.hits > 0, "guest reaches comparison after six rounds")
+  capture("daily_comparison")
+  check(U.serialize(app.career) == records and #app.logbook == entries, "guest results stay out of the owner's career and log")
+  press("a")
+  check(app.scene.screen == "title", "comparison returns to title")
+  for _, fps in ipairs({ 10, 60 }) do
+    daily_seq()
+    local timed = app.scene
+    timed:go_live()
+    timed.match.time_left = 2
+    for _ = 1, fps do love.update(1 / fps) end
+    check(math.abs(timed.match.time_left - 1) < 1e-8, "one real second at " .. fps .. " FPS")
+    timed.pause = { sel = 1 }
+    love.update(2)
+    check(math.abs(timed.match.time_left - 1) < 1e-8, "pause freezes the clock at " .. fps .. " FPS")
+    timed.pause = nil
+    for _ = 1, fps do love.update(1 / fps) end
+    check(timed.match.state == "done", "stage expires on time at " .. fps .. " FPS")
+  end
   local d = app.career.daily
   d.last, d.streak = nil, nil
   app:record_daily("20260101", 5); app:record_daily("20260102", 7)
@@ -3595,6 +3663,8 @@ function scripts.season()
   Season.add(t, 2, 0, { 40, 30, 20, 10, 5 })
   local rows = Season.standings(t)
   check(rows[1].name == "Maren Voss" and rows[1].pts == 17 and rows[2].name == "Dutch Calloway", "points add up over events")
+  local next_rival, last_rival = Season.rival_story(t, rows)
+  check(next_rival:find("Dutch Calloway") and last_rival == "Maren Voss passed you.", "next rival and last event track distinct competitors")
   check(Season.place(t) == 3, "and you are placed (" .. Season.place(t) .. ")")
   check(not Season.add(t, 2, 5, { 1, 2, 3, 4, 5 }) and not Season.add(t, 4, 5, { 1, 2, 3, 4, 5 }) and #t.results == 2,
     "an event cannot be shot twice or out of turn")

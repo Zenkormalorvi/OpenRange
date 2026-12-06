@@ -162,7 +162,17 @@ end
 function app:start_range(mode, rifle, venue, extra)
   local opts = { app = self, mode = mode, rifle = rifle, venue = venue, seed = os.time() }
   for k, v in pairs(extra or {}) do opts[k] = v end
+  A.clear()
   self:set_scene(Range.new(opts))
+end
+
+function app:go_challenges(challenge)
+  self:go_title()
+  local menu = Menu.new(self, "challenges")
+  for i, item in ipairs(D.challenges) do
+    if item.id == challenge.id then menu.sel = i; break end
+  end
+  self:set_scene(menu)
 end
 
 ---------------------------------------------------------------------------
@@ -195,6 +205,7 @@ function app:record_season(s, k, you, rivals)
   local best, who = res.you, "You"
   for i, v in ipairs(res.r) do if v > best then best, who = v, Season.RIVALS[i].name end end
   local info = { place = places[0], best = best, winner = who, over = Season.over(s) }
+  info.rival, info.progress = Season.rival_story(s, Season.standings(s))
   if info.over then
     info.final = Season.place(s)
     info.bonus = Season.BONUS[info.final] or 0
@@ -353,6 +364,9 @@ end
 function app:record_daily(key, score)
   local d = self.career.daily
   d.best = d.best or {}
+  if type(d.attempts) ~= "table" then d.attempts = {} end
+  local previous = d.attempts[key]
+  d.attempts[key] = score
   if not d.best[key] or score > d.best[key] then d.best[key] = score end
   if d.last ~= key then
     -- A streak counts consecutive days with a finished daily.
@@ -365,9 +379,13 @@ function app:record_daily(key, score)
   local keys = {}
   for k in pairs(d.best) do keys[#keys + 1] = k end
   table.sort(keys)
-  while #keys > 14 do d.best[table.remove(keys, 1)] = nil end
+  while #keys > 14 do
+    local old = table.remove(keys, 1)
+    d.best[old], d.attempts[old] = nil, nil
+  end
   if (d.streak or 0) >= 7 then self:award("daily7") end
   self:save()
+  return previous
 end
 
 function app:best_prs(venue, rifle)
@@ -385,6 +403,7 @@ function love.load()
   if love.graphics.setDefaultFilter then love.graphics.setDefaultFilter("linear", "linear") end
   if love.math and love.math.setRandomSeed then love.math.setRandomSeed(os.time()) end
   Fonts.load()
+  I.detect_device()
   app:load_save()
   app:apply_settings()
   A.load()
@@ -396,14 +415,14 @@ function love.quit()
   app:save()
 end
 
-function love.update(dt)
-  dt = math.min(dt, 1 / 20)
+function love.update(elapsed)
+  local dt = math.min(elapsed, 1 / 20)
   if app.career_msg then
     app.career_msg.t = app.career_msg.t - dt
     if app.career_msg.t <= 0 then app.career_msg = nil end
   end
   I.update(dt)
-  app.scene:update(dt)
+  app.scene:update(dt, elapsed)
   I.end_frame()
 end
 

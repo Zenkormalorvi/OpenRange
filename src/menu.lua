@@ -83,7 +83,7 @@ local TITLE_ITEMS = { "Range Day", "Match", "Season", "Wind Drill", "Field Stage
 M.VS_MODES = {
   { id = "score", name = "Score duel", info = "Both of you shoot the same six targets in the same weather. The higher score wins." },
   { id = "spotter", name = "Spotter and shooter", info = "One shoots with only a DOPE card. The other sees where each round lands, reads the wind and calls corrections." },
-  { id = "duel", name = "Sniper duel", info = "You are each other's target: A 4, C 2, D 1. First to 8 (12 up close) takes a round, best of 3. X ducks; left/right crawls." },
+  { id = "duel", name = "Sniper duel", info = "You are each other's target: A 4, C 2, D 1. First to 8 (12 up close) takes a round, best of 3. {x} ducks; left/right crawls." },
 }
 
 -- Overridable for tests: a function returning a transport (see src/net.lua).
@@ -363,9 +363,13 @@ function M:update(dt)
   if I.pressed("down") then self.sel = self.sel % n + 1; A.play("click", 0.3) end
   local s = self.app.settings
   if self.screen == "title" then
-    if I.pressed("a") or I.pressed("start") then
-      local item = TITLE_ITEMS[self.sel]
-      if item == "Range Day" then self.app:set_scene(M.new(self.app, "rifle", { mode = "range" }))
+    local item = TITLE_ITEMS[self.sel]
+    if item == "Range Day" and I.pressed("x") then
+      self.app:set_scene(M.new(self.app, "rifle", { mode = "range" }))
+    elseif I.pressed("a") or I.pressed("start") then
+      if item == "Range Day" then
+        self.app:start_range("range", D.rifle_by_id("308"), D.venue_by_id("prairie"),
+          { welcome = not self.app.career.range_intro_done })
       elseif item == "Match" then self.app:set_scene(M.new(self.app, "rifle", { mode = "match" }))
       elseif item == "Season" then self.app:set_scene(M.new(self.app, "season"))
       elseif item == "Wind Drill" then self.app:set_scene(M.new(self.app, "rifle", { mode = "drill" }))
@@ -728,7 +732,7 @@ function M:draw_share()
   end
   G.setFont(Fonts.small)
   G.setColor(0.65, 0.7, 0.74)
-  G.print("B back", 40, 432)
+  G.print(I.prompt("{b} back"), 40, 432)
 end
 
 function M:draw_entry()
@@ -772,7 +776,7 @@ function M:draw_entry()
   end
   G.setFont(Fonts.small)
   G.setColor(0.65, 0.7, 0.74)
-  G.print("A type    X delete    Y clear    START build it    B back", 40, 432)
+  G.print(I.prompt("{a} type    {x} delete    {y} clear    {start} build it    {b} back"), 40, 432)
 end
 
 ---------------------------------------------------------------------------
@@ -815,6 +819,7 @@ function M:season_tables(s)
     local unit = Season.EVENTS[#s.results].prs and "hit" or "pt"
     for _, row in ipairs(c.last) do row.text = row.v .. " " .. unit .. (row.v == 1 and "" or "s") end
   end
+  c.rival, c.progress = Season.rival_story(s, c.standings)
   self.season_cache = c
   return c
 end
@@ -883,13 +888,13 @@ function M:draw_season()
   G.setFont(Fonts.small)
   G.setColor(0.65, 0.7, 0.74)
   local keys
-  if not s then keys = "A pick a rifle   B back"
-  elseif not next_k then keys = "A new season   B back"
-  elseif not rifle then keys = "A pick a rifle   X abandon   B back"
-  else keys = "A shoot it   X abandon   B back" end
+  if not s then keys = I.prompt("{a} pick a rifle   {b} back")
+  elseif not next_k then keys = I.prompt("{a} new season   {b} back")
+  elseif not rifle then keys = I.prompt("{a} pick a rifle   {x} abandon   {b} back")
+  else keys = I.prompt("{a} shoot it   {x} abandon   {b} back") end
   if self.drop_confirm then
     G.setColor(1, 0.6, 0.5)
-    keys = "X again to abandon this season"
+    keys = I.prompt("{x} again to abandon this season")
   end
   G.print(keys, 36, 432)
 
@@ -911,6 +916,12 @@ function M:draw_season()
       G.print(p .. ".  " .. row.name, 350, y)
       G.print(tostring(row.pts), 530, y)
       G.print(tostring(row.wins), 578, y)
+    end
+    if cache.rival then
+      G.setFont(Fonts.small)
+      G.setColor(1, 0.85, 0.5)
+      G.printf(cache.rival, 350, 234, 256)
+      if cache.progress then G.printf(cache.progress, 350, 404, 256) end
     end
     -- The last event, score by score.
     local k = #s.results
@@ -986,7 +997,10 @@ function M:draw()
       G.printf(cm.text, 40, 432, 560, "center")
     end
     G.setColor(0.65, 0.68, 0.72)
-    G.printf("A select   B back   D-pad move", 0, 458, 640, "center")
+    local hint = TITLE_ITEMS[self.sel] == "Range Day"
+      and "{a} Quick start at Prairie Flats    {x} Customize    {move} move"
+      or "{a} select    {move} move"
+    G.printf(I.prompt(hint), 8, 458, 600, "center")
   elseif self.screen == "season" then
     self:draw_season()
   elseif self.screen == "share" then
@@ -1039,7 +1053,7 @@ function M:draw()
       G.printf(string.format("Too slow for the season, which needs %d fps or more.", Season.MIN_FPS), 272, 398, 330)
     end
     G.setColor(0.6, 0.66, 0.7)
-    G.print(self.opts.mode == "season" and "A shoot the season with this rifle   B back" or "A choose   B back", 272, 432)
+    G.print(self.opts.mode == "season" and I.prompt("{a} choose season rifle   {b} back") or I.prompt("{a} choose   {b} back"), 272, 432)
   elseif self.screen == "venue" then
     panel(20, 20, 220, 440)
     G.setFont(Fonts.big)
@@ -1106,8 +1120,8 @@ function M:draw()
     end
     G.setFont(Fonts.small)
     G.setColor(0.6, 0.66, 0.7)
-    G.print(self.opts.mode == "match" and ("A start   B back   Left/right: " .. (self.opts.prs and "rifle match" or "PRS course"))
-      or "A start   B back", 272, 432)
+    G.print(self.opts.mode == "match" and (I.prompt("{a} start   {b} back   Left/right: ") .. (self.opts.prs and "rifle match" or "PRS course"))
+      or I.prompt("{a} start   {b} back"), 272, 432)
   elseif self.screen == "workshop" then
     local custom = self.app.custom
     panel(20, 20, 300, 440)
@@ -1187,7 +1201,7 @@ function M:draw()
       end
       if self.del_confirm == self.sel then
         G.setColor(1, 0.55, 0.45)
-        G.printf("Press X again to delete this rifle.", 350, 392, 256)
+        G.printf(I.prompt("Press {x} again to delete this rifle."), 350, 392, 256)
       end
     elseif self.sel == #custom + (#custom < M.MAX_CUSTOM and 1 or 0) + 1 then
       G.setFont(Fonts.medium)
@@ -1206,7 +1220,7 @@ function M:draw()
       G.printf("Enter a code", 350, 40, 256)
       G.setFont(Fonts.small)
       G.setColor(0.75, 0.78, 0.8)
-      G.printf("Build a rifle someone else made, from its code. To get the code of one of yours, pick it here and press SELECT.", 350, 70, 256)
+      G.printf(I.prompt("Build a rifle someone else made, from its code. To get the code of one of yours, pick it here and press {select}."), 350, 70, 256)
     else
       G.setFont(Fonts.medium)
       G.setColor(0.9, 0.9, 0.86)
@@ -1222,8 +1236,8 @@ function M:draw()
     end
     G.setFont(Fonts.small)
     G.setColor(0.6, 0.66, 0.7)
-    G.print("A edit / new   X delete   Y re-barrel", 350, 424)
-    G.print("START bench   SELECT code   B back", 350, 440)
+    G.print(I.prompt("{a} edit / new   {x} delete   {y} re-barrel"), 350, 424)
+    G.print(I.prompt("{start} bench   {select} code   {b} back"), 350, 440)
   elseif self.screen == "goals" then
     panel(20, 20, 300, 440)
     G.setFont(Fonts.big)
@@ -1261,7 +1275,7 @@ function M:draw()
       G.printf("The workshop is full (six rifles). Delete one first.", 350, 320, 256)
     end
     G.setColor(0.6, 0.66, 0.7)
-    G.print("A start   B back", 350, 436)
+    G.print(I.prompt("{a} start   {b} back"), 350, 436)
   elseif self.screen == "versus" then
     local vs = self.vs or { stage = "menu", sel = 1, digits = { 0, 0, 0, 0 }, pos = 1, rifle = 2, venue = 1, mode = 1, swap = false }
     panel(100, 30, 440, 420)
@@ -1279,7 +1293,7 @@ function M:draw()
         G.print(m.name, 120, 262 + (i - 1) * 56)
         G.setFont(Fonts.small)
         G.setColor(0.75, 0.78, 0.8)
-        G.printf(m.info, 120, 282 + (i - 1) * 56, 400)
+        G.printf(I.prompt(m.info), 120, 282 + (i - 1) * 56, 400)
       end
       if vs.error then line(vs.error, 430, 1, 0.55, 0.45) end
     elseif vs.stage == "host" then
@@ -1294,15 +1308,15 @@ function M:draw()
       local linked = sess.state == "linked" or sess.state == "starting" or sess.state == "playing"
       if sess.state == "lost" then G.setColor(1, 0.55, 0.45); G.print("Lost contact.", 120, 130)
       elseif sess.state == "starting" then G.setColor(1, 0.9, 0.5); G.print("Starting...", 120, 130)
-      elseif linked then G.setColor(0.6, 1, 0.65); G.print((sess.peer_name or "Guest") .. " is connected. Press A to start.", 120, 130)
+      elseif linked then G.setColor(0.6, 1, 0.65); G.print((sess.peer_name or "Guest") .. I.prompt(" is connected. Press {a} to start."), 120, 130)
       else G.setColor(0.8, 0.82, 0.85); G.print("Waiting for the other handheld...", 120, 130) end
       local mode = M.VS_MODES[vs.mode]
       local rifles = self:vs_rifles()
       local rows = {
-        { "Mode", mode.name, "X" }, { "Rifle", rifles[vs.rifle].name, "Left / right" },
+        { "Mode", mode.name, I.prompt("{x}") }, { "Rifle", rifles[vs.rifle].name, "Left / right" },
         { "Venue", D.venues[vs.venue].name, "Up / down" },
       }
-      if mode.id == "spotter" then rows[#rows + 1] = { "You", vs.swap and "spot" or "shoot", "Y" } end
+      if mode.id == "spotter" then rows[#rows + 1] = { "You", vs.swap and "spot" or "shoot", I.prompt("{y}") } end
       for i, r in ipairs(rows) do
         G.setFont(Fonts.small)
         G.setColor(0.6, 0.66, 0.7)
@@ -1316,13 +1330,13 @@ function M:draw()
       end
       G.setFont(Fonts.small)
       G.setColor(0.8, 0.82, 0.85)
-      G.printf(mode.info, 120, 300, 400)
+      G.printf(I.prompt(mode.info), 120, 300, 400)
       if sess.refused and not linked then
         line(string.format("Turned a handheld away: it has %s and you have version %s. Install the same version on both.",
           Net.version_text(sess.refused.version), sess.version), 364, 1, 0.55, 0.45)
       end
       G.setColor(0.6, 0.66, 0.7)
-      G.print("A start   B cancel", 120, 420)
+      G.print(I.prompt("{a} start   {b} cancel"), 120, 420)
     elseif vs.stage == "join_code" then
       line("Type the four-digit code shown on the host's screen.", 96)
       G.setFont(Fonts.title)
@@ -1334,7 +1348,7 @@ function M:draw()
         G.rectangle("line", x, 150, 44, 60, 6, 6)
         G.print(tostring(vs.digits[i]), x + 12, 156)
       end
-      line("Up / down change a digit, left / right move.   A join   B back", 240, 0.6, 0.66, 0.7)
+      line(I.prompt("Up / down change a digit, left / right move.   {a} join   {b} back"), 240, 0.6, 0.66, 0.7)
       if vs.error then line(vs.error, 280, 1, 0.55, 0.45) end
     elseif vs.stage == "join_wait" then
       local sess = vs.sess
@@ -1361,14 +1375,14 @@ function M:draw()
           local r, v = D.rifle_by_id(sess.cfg.rifle), D.venue_by_id(sess.cfg.venue)
           G.setColor(0.95, 0.95, 0.9)
           G.print((mode and mode.name or "") .. "   " .. r.name .. "   " .. v.name, 120, 140)
-          line(mode and mode.info or "", 180)
+          line(I.prompt(mode and mode.info or ""), 180)
           if sess.cfg.mode == "spotter" then
             line(sess:my_role() == "shooter" and "You will be the shooter." or "You will be the spotter.", 240, 1, 0.9, 0.5)
           end
         end
         line("Waiting for the host to start.", 300, 0.6, 0.66, 0.7)
       end
-      line("B cancel", 420, 0.6, 0.66, 0.7)
+      line(I.prompt("{b} cancel"), 420, 0.6, 0.66, 0.7)
     end
   elseif self.screen == "challenges" then
     local app = self.app
@@ -1413,7 +1427,7 @@ function M:draw()
           " (career points).", 350, 296, 256)
       end
       G.setColor(0.6, 0.66, 0.7)
-      G.print("A start   B back", 350, 436)
+      G.print(I.prompt("{a} start   {b} back"), 350, 436)
     else
       G.setFont(Fonts.medium)
       G.setColor(0.9, 0.9, 0.86)
@@ -1422,7 +1436,7 @@ function M:draw()
       G.setColor(0.75, 0.78, 0.8)
       G.printf("Your longest hits, streaks, spotter and the badges you have earned.", 350, 70, 256)
       G.setColor(0.6, 0.66, 0.7)
-      G.print("A open   B back", 350, 436)
+      G.print(I.prompt("{a} open   {b} back"), 350, 436)
     end
   elseif self.screen == "records" then
     local app = self.app
@@ -1492,7 +1506,7 @@ function M:draw()
       G.printf(b.info .. string.format("  (%d points)", b.points or 0), 350, 330, 256)
     end
     G.setColor(0.6, 0.66, 0.7)
-    G.print("Up/down badges   B back", 350, 436)
+    G.print(I.prompt("Up/down badges   {b} back"), 350, 436)
   elseif self.screen == "builder" then
     local r, pv = self.edit, self.pv
     panel(14, 14, 318, 452)
@@ -1604,11 +1618,11 @@ function M:draw()
     G.setColor(0.8, 0.82, 0.85)
     if self.st.msg then G.setColor(1, 0.6, 0.5) end
     local help = self.st.msg or f and ((type(f.help) == "function" and f.help(r, self.st)) or f.help or (D.reticle_by_id(r.reticle).info))
-      or (self.sel == Builder.N + 2 and "Shoot five-shot groups and ladder tests with this load. B on the bench comes back here.")
-      or "A on Save keeps the rifle. B backs out without saving."
+      or (self.sel == Builder.N + 2 and I.prompt("Shoot five-shot groups and ladder tests with this load. {b} on the bench comes back here."))
+      or I.prompt("{a} on Save keeps the rifle. {b} backs out without saving.")
     G.printf(help, 358, help_y, 250)
     G.setColor(0.6, 0.66, 0.7)
-    G.printf("Left/right change   L1/R1 big steps   A cycle   B cancel", 358, 440, 250)
+    G.printf(I.prompt("Left/right change   {zoomout}/{zoomin} big steps   {a} cycle   {b} cancel"), 358, 440, 250)
   elseif self.screen == "logbook" then
     local app = self.app
     local lb = app.logbook
@@ -1712,7 +1726,7 @@ function M:draw()
     end
     G.setColor(0.6, 0.66, 0.7)
     G.setFont(Fonts.tiny)
-    G.print("Up/down scroll    B back    wind: + blows toward your right", 310, 438)
+    G.print(I.prompt("Up/down scroll   {b} back   + wind to right"), 310, 438)
   elseif self.screen == "settings" then
     panel(110, 20, 420, 450)
     G.setFont(Fonts.big)

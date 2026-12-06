@@ -2,6 +2,15 @@
 
 The version number lives in `src/version.lua`.
 
+## 0.19.0
+
+- Range Day opens Prairie Flats in one press. Customize opens the rifle and venue pickers. The optional first visit objective ends in the debrief.
+- Challenge results offer an immediate retry with the same seed and a shortcut back to the selected challenge.
+- Daily results include the previous attempt. Pass-and-play gives a guest the same course and reveals both scores together.
+- Season standings identify a nearby rival and report changes after each event.
+- Menu and results prompts follow keyboard or gamepad input and the A/B swap setting.
+- Stage clocks use elapsed play time, including frames longer than 50 ms.
+
 ## 0.18.0
 Fixes for the weak points listed after 0.17.0. Measurements are in
 `BALANCE.md`.
