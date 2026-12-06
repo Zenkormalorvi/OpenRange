@@ -1,0 +1,34 @@
+name: Publish PortMaster update
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'main.lua'
+      - 'conf.lua'
+      - 'ob/**'
+      - 'src/**'
+      - 'port/**'
+      - 'README.md'
+      - 'tools/build.sh'
+      - 'tools/publish-portmaster.sh'
+      - '.github/workflows/portmaster.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: portmaster-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Build and publish handheld update
+        run: sh tools/publish-portmaster.sh
+        env:
+          GH_TOKEN: ${{ github.token }}

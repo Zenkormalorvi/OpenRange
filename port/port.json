@@ -1,7 +1,7 @@
 {
   "version": 4,
   "name": "openrange.zip",
-  "items": ["Open Range.sh", "openrange"],
+  "items": ["Open Range.sh", "openrange/"],
   "items_opt": [],
   "attr": {
     "title": "Open Range",
@@ -11,7 +11,7 @@
     "genres": ["simulation"],
     "image": {},
     "rtr": true,
-    "runtime": "love_11.5",
+    "runtime": [],
     "reqs": [],
     "arch": ["aarch64", "armhf"]
   }

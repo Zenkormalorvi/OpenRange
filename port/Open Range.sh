@@ -4,7 +4,9 @@
 
 XDG_DATA_HOME=${XDG_DATA_HOME:-$HOME/.local/share}
 
-if [ -d "/opt/system/Tools/PortMaster/" ]; then
+if [ -f "/mnt/mmc/MUOS/PortMaster/control.txt" ]; then
+  controlfolder="/mnt/mmc/MUOS/PortMaster"
+elif [ -d "/opt/system/Tools/PortMaster/" ]; then
   controlfolder="/opt/system/Tools/PortMaster"
 elif [ -d "/opt/tools/PortMaster/" ]; then
   controlfolder="/opt/tools/PortMaster"
@@ -31,7 +33,7 @@ GAME="$GAMEDIR/openrange.love"
 runtime="love_11.5"
 
 # Fetch PortMaster's LÖVE runtime if it is missing (needs Wi-Fi once).
-if [ ! -f "$controlfolder/libs/${runtime}.squashfs" ] && [ -f "$controlfolder/harbourmaster" ]; then
+if [ ! -f "$controlfolder/runtimes/${runtime}/love.txt" ] && [ ! -f "$controlfolder/libs/${runtime}.squashfs" ] && [ -f "$controlfolder/harbourmaster" ]; then
   $ESUDO $controlfolder/harbourmaster --quiet --no-check runtime_check "${runtime}.squashfs"
 fi
 

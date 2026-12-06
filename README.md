@@ -9,7 +9,15 @@ solver. Current version: see `src/version.lua` (shown at the bottom right of the
 title screen). See `HANDOFF.md` for how the project is organised and `CHANGELOG.md`
 for what changed.
 
-## Install on muOS
+## Install or update over Wi-Fi on muOS
+
+1. Download [030_openrange.source.json](https://github.com/Zenkormalorvi/OpenRange/releases/latest/download/030_openrange.source.json) and copy it once to `MUOS/PortMaster/config/` on SD1. A network file transfer to `/mnt/mmc/MUOS/PortMaster/config/` works too.
+2. Connect the handheld to Wi-Fi. Open PortMaster, choose **Options → Update Ports**, then **All Ports → Open Range → Install**. If it is already installed, choose **Reinstall**.
+3. For later builds, refresh with **Options → Update Ports** and reinstall Open Range. Launch it from **Explore Content → Ports**.
+
+The publish workflow builds from changes on `main` and publishes the ZIP and matching catalog together in [GitHub Releases](https://github.com/Zenkormalorvi/OpenRange/releases). The handheld uses the latest release.
+
+## Manual install on muOS
 
 1. Build the package (or use the prebuilt `dist/openrange.zip`, which is the
    PortMaster package):
@@ -17,9 +25,7 @@ for what changed.
 2. Unzip it. Copy `Open Range.sh` to `ROMS/Ports/` and the `openrange/` folder
    to `ports/` on the SD card. (On muOS the port folders live in
    `/mnt/mmc/ports/` and the scripts in `/mnt/mmc/ROMS/Ports/`.)
-3. The game needs PortMaster's `love_11.5` runtime. The launcher fetches it
-   once if Wi-Fi is on. Otherwise install it from PortMaster → Options →
-   Runtime Manager.
+3. The game needs PortMaster's `love_11.5` runtime. Current PortMaster includes it. Update PortMaster if the runtime is missing.
 4. If your other LÖVE games use a different launcher that already works on
    your device, you can copy that script and point it at
    `ports/openrange/openrange.love` instead.

@@ -1,0 +1,9 @@
+{
+  "version": 2,
+  "prefix": "openrange",
+  "api": "PortMasterV3",
+  "name": "Open Range",
+  "url": "https://github.com/Zenkormalorvi/OpenRange/releases/latest/download/ports.json",
+  "last_checked": null,
+  "data": {}
+}
