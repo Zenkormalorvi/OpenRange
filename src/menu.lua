@@ -22,6 +22,8 @@ local Share = require("src.share")
 local UI = require("src.guide")
 local Title = require("src.title_menu")
 local SeasonMenu = require("src.season_menu")
+local Daily = require("src.daily_menu")
+local History = require("src.daily_history")
 local Challenges = require("src.challenge_menu")
 local G = love.graphics
 
@@ -106,16 +108,9 @@ function M:count()
   return 1
 end
 
--- Today's venue, rifle and weather: the same for everyone.
+-- Direct entry from the title shortcut.
 function M:start_daily()
-  local app = self.app
-  local key = app:daily_key()
-  local n = tonumber(key) or 0
-  local rifles = {}
-  for _, r in ipairs(D.rifles) do if r.id ~= "22lr" then rifles[#rifles + 1] = r end end
-  local venue = Title.daily_venue(key)
-  local rifle = rifles[math.floor(n / 7) % #rifles + 1]
-  app:start_range("daily", rifle, venue, { seed = n, daily_key = key })
+  Daily.start(self.app, self.app:daily_key())
 end
 
 -- Every badge, as a list (names, whether earned).
@@ -367,6 +362,7 @@ function M:update(dt)
     if I.pressed("y") then self.app:go_tour(); return end
     if Title.turn(self) then return end
     local item = Title.items[self.sel]
+    if item == "Daily" and I.pressed("x") then self:start_daily(); return end
     if item == "Range Day" and I.pressed("x") then
       self.app:set_scene(M.new(self.app, "rifle", { mode = "range" }))
     elseif I.pressed("a") or I.pressed("start") then
@@ -378,7 +374,7 @@ function M:update(dt)
       elseif item == "Wind Drill" then self.app:set_scene(M.new(self.app, "rifle", { mode = "drill" }))
       elseif item == "Field Stage" then self.app:set_scene(M.new(self.app, "rifle", { mode = "field" }))
       elseif item == "Challenges" then self.app:set_scene(M.new(self.app, "challenges"))
-      elseif item == "Daily" then self:start_daily()
+      elseif item == "Daily" then self.app:go_daily()
       elseif item == "Rifle Workshop" then self.app:set_scene(M.new(self.app, "workshop"))
       elseif item == "Logbook" then self.app:set_scene(M.new(self.app, "logbook"))
       elseif item == "Wi-Fi Play" then self.app:set_scene(M.new(self.app, "versus"))
@@ -1207,8 +1203,9 @@ function M:draw()
     local lvl = Spotter.level(c.spotter_n)
     local nxt = Spotter.to_next(c.spotter_n)
     line("Spotter", Spotter.LEVEL_NAMES[lvl] .. (nxt and string.format(" (%d to go)", nxt) or ""))
-    line("Daily streak", tostring(c.daily.streak or 0) .. " days")
     local key = app:daily_key()
+    local streak = History.streak(c.daily, key)
+    line("Daily streak", streak .. (streak == 1 and " day" or " days"))
     line("Today's daily", c.daily.best and c.daily.best[key] and (c.daily.best[key] .. " pts") or "not played")
     y = y + 8
     G.setColor(0.6, 0.66, 0.7)

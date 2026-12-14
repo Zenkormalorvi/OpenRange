@@ -102,6 +102,32 @@ If both are still equal, you place ahead of a rival.
   present in an older save. Earlier seasons that have already been replaced
   have no scorecards to import. Your existing title count stays intact.
 
+## Daily challenges and Local Cup
+
+Open **Play → Daily** and use **left and right** to switch pages. For a
+quick start, highlight **Daily** on the title screen and press **X**.
+The challenge changes with the handheld's local date.
+
+- **Today** shows your best score, latest attempt and streak. Press **A**
+  to play. When you finish, choose **A** for solo results or **X** to give
+  a guest the same challenge. The handoff keeps both scores hidden until
+  the reveal. Only player one earns career credit. The first finish of the
+  day pays points. On solo results, press **Y** to retry that date even if
+  midnight has passed.
+- **History** keeps the 14 most recent dates you played. Use **up and down**
+  to compare dates. Each date shows up to eight recent scores, oldest first.
+  The day's best stays visible even after it leaves the list. Older saves
+  keep their best and any recorded last attempt.
+- **Local Cup** is a friendly tournament for two players on one handheld.
+  Press **X** on Today or a Daily result, then **A** to begin. Play today's
+  challenge, yesterday's and the day before, alternating who goes first.
+  The higher score wins each round. Tied rounds give neither player a win.
+  Two wins clinch the cup early. Otherwise the player with more wins after
+  three rounds takes the cup, with equal wins sharing it. On results, **A**
+  continues or starts a rematch on the same dates. **B** leaves the cup.
+  Leaving ends the tournament. Cup games leave both players' career progress,
+  Daily scores and Logbook untouched.
+
 ## Performance on the handheld
 
 Turn on **Settings → System → Performance** to see FPS, the longest frame and counts of
@@ -204,11 +230,9 @@ cosine of the angle, or just watch your first round.
   weather meter away and sends a gust front through: read the flags and the
   mirage. From the result, **Try again** restarts the same stage and **Challenges**
   returns to that entry in the list.
-- **Daily**: one six-round stage, the same venue, rifle and weather for
-  everyone on a given date. After finishing, choose **Solo results** to see
-  your previous attempt, daily best and streak. Or choose **Hand to player
-  two** to replay the course on the same device. Both scores appear together
-  after the guest finishes. Only player one contributes to the saved career.
+- **[Daily](#daily-challenges-and-local-cup)** gives everyone the same
+  challenge for the date. Try for a personal best, share one round with a
+  guest or play a Local Cup.
 
 ## Wi-Fi play
 
@@ -513,11 +537,14 @@ texlua tests/perf.lua .
 texlua tests/tour_model.lua
 texlua tests/season_story.lua
 texlua tests/season_book.lua
+texlua tests/daily_history.lua
+texlua tests/local_cup.lua
 texlua tests/headless.lua . /tmp/shots handheld
 texlua tests/headless.lua . /tmp/shots results
 texlua tests/headless.lua . /tmp/shots guide
 texlua tests/headless.lua . /tmp/shots season_menu
 texlua tests/headless.lua . /tmp/shots season_flow
+texlua tests/headless.lua . /tmp/shots daily_flow
 texlua tests/headless.lua . /tmp/shots tour_flow
 sh tools/build.sh
 python3 tools/check_release.py

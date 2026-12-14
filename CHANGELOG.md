@@ -2,6 +2,13 @@
 
 The version number lives in `src/version.lua`.
 
+## 0.24.0
+
+- Daily now has Today, History and Local Cup pages. Press X with Daily highlighted on the title screen for a quick start.
+- Review the best and last eight scores for each of the 14 most recent dates played. Older saves keep their existing best and latest scores. Press Y on solo results to retry the same date.
+- Pass one handheld between two players in a Local Cup. The starting player alternates and scores stay hidden through the handoff. Two wins clinch the cup early. A rematch reuses the same dates.
+- Cup games leave the saved career, Daily streak and Logbook untouched. The original one-round handoff still records player one's result.
+
 ## 0.23.0
 
 - Five Season rivals have original pixel portraits and react to lead changes, ties, streaks and the final standings. Browse the Rivals page to see your record against each one.

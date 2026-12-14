@@ -26,7 +26,7 @@ local help = {
   ["Wind Drill"] = "Finish ten rounds and get a report on your consistency.",
   ["Field Stage"] = "Play a short event with five unknown distances and limited help.",
   Challenges = "Earn badges for challenges. Find records and the Tour map below the events.",
-  Daily = "Play today's course solo or pass the handheld to a friend for the same event.",
+  Daily = "Chase a personal best, browse your scores or share a best-of-three Local Cup.",
   ["Rifle Workshop"] = "Manage your saved builds, browse goals or enter a shared code.",
   Logbook = "Review recent results and your career statistics.",
   ["Wi-Fi Play"] = "Host or join a game on the same network. Both players need the same version.",
@@ -169,6 +169,7 @@ function Title.draw(self)
   end
   draw_career(app)
   if item == "Range Day" then UI.footer("{a} Quick start", "{x} Customize", self.tour_hint)
+  elseif item == "Daily" then UI.footer("{a} Daily", "{x} Quick start", self.tour_hint)
   else UI.footer("{a} Select", "{move} Move", self.tour_hint) end
   G.setColor(UI.muted)
   G.setFont(Fonts.medium)

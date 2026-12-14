@@ -4551,6 +4551,11 @@ function scripts.season_flow()
   assert(atlas_count == 2 and quad_count == 10, "reuse venue and rival sheets")
 end
 
+function scripts.daily_flow()
+  require("tests.daily_flow")(app, capture, step, press)
+  assert(atlas_count == 2 and quad_count == 9, "reuse venue and Daily sheets")
+end
+
 function scripts.results()
   require("tests.results")(app, capture, step, press)
 end

@@ -18,6 +18,7 @@ local Story = require("src.season_story")
 local Props = require("src.props")
 local Shop = require("src.shop")
 local TourPlay = require("src.tour_play")
+local Daily = require("src.daily_menu")
 
 local G = love.graphics
 local atan2 = math.atan2 or math.atan
@@ -166,6 +167,9 @@ function R.new(opts)
     elseif self.mode == "daily" then
       self.daily_key = opts.daily_key
       self.first_player = opts.first_player
+      self.cup = opts.cup
+      self.guest = self.first_player ~= nil or self.cup ~= nil
+      if self.cup then self.cup_round, self.cup_player = self.cup.round, self.cup.player end
       local n = tonumber(opts.daily_key) or 0
       st = { name = "Daily " .. tostring(opts.daily_key):gsub("^(%d%d%d%d)(%d%d)(%d%d)$", "%1-%2-%3"),
         pos = D.positions[(math.floor(n / 3) % 3) + 1].id, time = 240, seq = self:pick_targets(6, true),
@@ -208,7 +212,7 @@ end
 -- A finish can pay several times (score, badges, season bonus). Keep the
 -- whole event here, independent of the title's temporary announcement.
 function R:note_reward(points, money, unlocked)
-  if self.first_player or not (self.match or self.drill) then return end
+  if self.guest or not (self.match or self.drill) then return end
   local r = self.reward or { points = 0, money = 0 }
   r.points, r.money = r.points + points, r.money + money
   if #unlocked > 0 then
@@ -299,10 +303,9 @@ function R:finish_match()
     app:add_points(m.score, "Versus")
     app:save()
   elseif self.daily_key then
-    local first = not (app.career.daily.best and app.career.daily.best[self.daily_key])
-    if self.first_player then return end
-    self.previous_daily = app:record_daily(self.daily_key, m.score)
-    if first then app:add_points(m.score, "Daily") end
+    if self.guest or self.daily_recorded then return end
+    self.daily_recorded = true
+    self.previous_daily, self.prior_best = app:record_daily(self.daily_key, m.score, true)
   elseif self.field then
     if m.hits >= 4 then m.badge = app:award("hunter") end
     app:add_points(m.score, "Field Stage")
@@ -340,6 +343,8 @@ function R:season_open() return self.season ~= nil and self.season_live == true 
 -- Back to the title (or the season); ends a Wi-Fi session politely.
 function R:leave()
   if self.tour then return TourPlay.leave(self.app, self.tour) end
+  if self.cup then return self.app:go_daily(3) end
+  if self.daily_key and not self.first_player then return self.app:go_daily() end
   if self.versus then self.versus:bye(); self.versus:close() end
   if self.season then
     if self.previous_result and not self.season_live then
@@ -725,7 +730,7 @@ function R:resolve(fl)
     text = scored and "Hit." or (hit and not counts and "Edge." or "Miss.")
   end
   self:message(text, 5)
-  if not self.first_player then
+  if not self.guest then
     self.app:note_spotter_shot()
     self.spotter_level = Spotter.level(self.app.career.spotter_n)
   end
@@ -734,9 +739,9 @@ function R:resolve(fl)
     self.hits = self.hits + 1
     if zone and Targets.ZONE_VALUE[zone] then self.zones[zone] = (self.zones[zone] or 0) + 1 end
     if self.welcome == "plate" then self.welcome = "debrief" end
-    local rec = not self.first_player and self.app:note_hit(self, tg_hit, zone)
+    local rec = not self.guest and self.app:note_hit(self, tg_hit, zone)
     if rec then self:message(text .. "   " .. rec, 7) end
-  elseif not self.first_player then
+  elseif not self.guest then
     self.app:note_miss()
   end
 
@@ -876,7 +881,7 @@ function R:make_debrief(fl)
   self.debriefs[#self.debriefs + 1] = db
   if #self.debriefs > 30 then table.remove(self.debriefs, 1) end
   if self.overlay ~= "debrief" then self.db_i = #self.debriefs end
-  if not self.first_player and self.app.log_shot then
+  if not self.guest and self.app.log_shot then
     pcall(self.app.log_shot, self.app, self, fl, db)
   end
   return db
@@ -1102,18 +1107,7 @@ function R:update(dt, elapsed)
     return
   end
   if self.daily_key and self.match.state == "done" and #self.flights == 0 then
-    local m = self.match
-    if I.pressed("a") then
-      m.state = "summary"
-      self:finish_match()
-    elseif not self.first_player and I.pressed("x") then
-      self:finish_match()
-      self.app:save_log()
-      self.app:start_range("daily", self.preset, self.venue, {
-        seed = tonumber(self.daily_key), daily_key = self.daily_key, first_player = { score = m.score, hits = m.hits },
-      })
-    end
-    return
+    return Daily.finish(self)
   end
   self.time = self.time + dt
   local w = self.world
@@ -1446,7 +1440,8 @@ function R:pause_items()
   return {
     "Resume",
     (locked and "Position: " or "Position: ") .. self.pos.name .. (locked and " (set by stage)" or ""),
-    "Session summary", "Settings", self.tour and "Return to Tour" or (self:season_open() and "Quit (your score stands)" or "Quit to title"),
+    "Session summary", "Settings", self.cup and "Leave Local Cup" or (self.daily_key and not self.first_player and "Return to Daily")
+      or (self.tour and "Return to Tour") or (self:season_open() and "Quit (your score stands)" or "Quit to title"),
   }, locked
 end
 
@@ -1854,6 +1849,8 @@ function R:draw_match_overlay()
     if m.single then
       if self.challenge then
         rule = string.format("Goal: %s. Reward: badge and %d points.", D.goal_text(self.challenge.goal), self.challenge.reward)
+      elseif self.cup then
+        rule = "Local Cup    /    Round " .. self.cup_round .. "    /    Player " .. self.cup_player
       elseif self.daily_key then
         local best = self.app.career.daily.best and self.app.career.daily.best[self.daily_key]
         rule = self.first_player and "Player two. The scores will be revealed together."
@@ -1964,11 +1961,6 @@ function R:draw_match_overlay()
       else
         G.print(string.format("Waiting for %s (%d so far)", name, v.opp.known and v.opp.score or 0), x, y)
       end
-    elseif self.daily_key then
-      local d = self.app.career.daily
-      local days = d.streak or 1
-      G.print(string.format("Previous %s    Best %d    Streak %d day%s", tostring(self.previous_daily or "--"),
-        d.best and d.best[self.daily_key] or m.score, days, days == 1 and "" or "s"), x, y)
     elseif self.field then
       G.print(m.badge and "Hunter badge earned." or "Four hits earn the Hunter badge.", x, y)
     else
@@ -2450,36 +2442,9 @@ function R:draw_drill_overlay()
   G.print("Under 1.5 mph average error earns a bonus.", 58, y + ROW * 3)
 end
 
--- All handoff and comparison screens cover the previous player's HUD.
-function R:draw_daily_result()
-  local m, first = self.match, self.first_player
-  local comparison = m.state == "summary"
-  G.setColor(0.05, 0.07, 0.08)
-  G.rectangle("fill", 0, 0, 640, 480)
-  G.setColor(1, 0.86, 0.45)
-  G.setFont(Fonts.title)
-  G.printf(comparison and "Daily results" or "Daily complete", 32, 98, 576, "center")
-  G.setFont(Fonts.big)
-  G.setColor(0.92, 0.92, 0.88)
-  if comparison then
-    for i, result in ipairs({ first, m }) do
-      local x = 64 + (i - 1) * 256
-      G.printf("Player " .. i, x, 168, 256, "center")
-      G.printf(string.format("%d pts   %d/6 hits", result.score, result.hits), x, 206, 256, "center")
-    end
-    local winner = first.score > m.score and "Player one wins" or "Player two wins"
-    G.printf(first.score == m.score and "Tie game" or winner, 32, 270, 576, "center")
-  else
-    G.printf(first and "Both players have finished" or "Play with someone on this device?", 32, 196, 576, "center")
-  end
-  G.setFont(Fonts.medium)
-  local hint = comparison and "{a} Back to title" or (first and "{a} Reveal scores" or "{a} Solo results     {x} Hand to player two")
-  G.printf(#self.flights > 0 and "Waiting for impact..." or I.prompt(hint), 32, 356, 576, "center")
-end
-
 function R:draw()
-  if self.daily_key and (self.match.state == "done" or (self.first_player and self.match.state == "summary")) then
-    self:draw_daily_result()
+  if self.daily_key and self.match.state == "done" then
+    Daily.pending(self)
     if self.pause then self:draw_pause() end
     return
   end

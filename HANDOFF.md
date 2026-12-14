@@ -2,13 +2,13 @@
 
 ## Current release
 
-v0.23.0. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
+v0.24.0. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
 
 ## Where to make changes
 
 `src/menu.lua` routes the menus. The illustrated screens live in
 `src/title_menu.lua`, `src/venue_menu.lua`, `src/challenge_menu.lua`,
-`src/season_menu.lua` and `src/settings_menu.lua`. They share the header,
+`src/season_menu.lua`, `src/daily_view.lua` and `src/settings_menu.lua`. They share the header,
 tabs, palette and footer in `src/guide.lua`. `src/range.lua` draws event results.
 `main.lua` connects the optional counters in `src/perf.lua` and the two independent
 save slots in `src/storage.lua`. The plain-data reader lives in `src/util.lua`.
@@ -36,10 +36,12 @@ PortMaster publication. Check the candidate ZIP on the RG35XX Pro before merging
 - [ ] Enable Performance. Record FPS, longest frame and counts over 34 and 50 ms during a minute each on the title, in a busy venue and on results. Check both scenery settings. Aim for sustained 30 FPS or better in play and flag repeated stalls over 50 ms. Repeat with the display off to check input feel.
 - [ ] Read the five-stage scorecard and the bottom of a full Logbook at 640×480. Check for clipped prompts with Swap A/B enabled.
 - [ ] Open Wi-Fi Play on both devices and compare the lobby versions.
+- [ ] Try Daily with A and the quick start with X. Retry with Y, relaunch and check History, the payout and streak. Repeat with Swap A/B on.
+- [ ] Share a Daily and a Local Cup. Check the handoff hides the first score, player two opens round two, and a rematch uses the same dates. Leave a Cup in progress and check the career, Daily scores and Logbook.
 
 ## Known issues and next priorities
 
-Physical RG35XX Pro and two-device verification for v0.23.0 are pending.
+Physical RG35XX Pro and two-device verification for v0.24.0 are pending.
 Headless drawing operation counts measure scripted rendering work. Use the
 device for frame pacing and actual draw call measurements.
 
@@ -48,6 +50,15 @@ in LÖVE 11. Ballistics come from a Lua port of the OpenBallistics point-mass
 solver. The release number lives in `src/version.lua`.
 
 ## Test history
+
+For 0.24.0 all 29 scripted scenarios passed. Desktop LÖVE 11.5 at 640×480
+rendered 1,755 Daily frames across 297 configurations. All 72 pairs of
+handoff screens matched pixel for pixel below the diagnostics strip when
+the hidden scores and hit counts changed. History peaked at 44 draw calls
+with diagnostics and a save warning. The fresh title stayed at 15 draw
+calls per frame and 399,360 bytes of texture memory. The packaged game
+preserved Daily scores, Tour progress, Season records and the Logbook
+across a 0.23.0 upgrade, a restart and recovery from damaged primary files.
 
 For 0.23.0 all 28 scripted scenarios passed. On desktop LÖVE 11.5 at
 640×480, 117 configurations covered 2,097 Season menu and result frames.
@@ -99,6 +110,13 @@ rivals' scores, and typing a rifle code on the D-pad. Since 0.18.0 also: dives
 between two real handhelds, and how visible a small duel silhouette is on the
 real screen. `NOTES-FOR-OWNER.md` has
 the checklist.
+
+## Continuing from 0.24.0
+
+- `src/daily_history.lua` retains eight scores per date in `career.daily.runs` for the 14 latest dates played. The older `best` and `attempts` fields still hold the best and latest. Only a recorded attempt enters the chart. Calendar arithmetic works across leap days and daylight saving changes.
+- `src/daily_menu.lua` keeps the launch date through retries and handoffs. `src/local_cup.lua` holds the first score privately until the other player finishes. Only the original one-round handoff records an owner result. Cup state stays in memory.
+- `src/daily_view.lua` loads the 160×40 icon sheet on demand. Run `python3 tools/daily_art.py` with Pillow to recreate it. The screenshots under `docs/daily/` use synthetic scores.
+- Run `tests/daily_history.lua`, `tests/local_cup.lua` and the `daily_flow` scenario to check save migration, score limits, all 27 win and tie sequences, swapped controls, rematches and mid-Cup exits.
 
 ## Continuing from 0.23.0
 

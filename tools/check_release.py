@@ -6,6 +6,7 @@ root = Path(__file__).resolve().parents[1]
 sources = [root / "main.lua", root / "conf.lua"]
 sources.append(root / "src/art/venues.png")
 sources.append(root / "src/art/rivals.png")
+sources.append(root / "src/art/daily.png")
 for directory in ("ob", "src"):
     sources.extend((root / directory).rglob("*.lua"))
 

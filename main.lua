@@ -10,6 +10,8 @@ local Fonts = require("src.fonts")
 local Perf = require("src.perf")
 local Menu = require("src.menu")
 local TourMenu = require("src.tour_menu")
+local Daily = require("src.daily_menu")
+local History = require("src.daily_history")
 local Range = require("src.range")
 local Load = require("src.handload")
 local Shop = require("src.shop")
@@ -30,7 +32,7 @@ local app = {
     spotter_style = "standard", slowmo = "slow", ghost = true, forgiving = false,
   },
   scores = {},
-  career = { points = 0, records = {}, badges = {}, counts = {}, daily = {}, shop = { cash = 0, owned = {} } },
+  career = { points = 0, records = {}, badges = {}, counts = {}, daily = History.sanitize(), shop = { cash = 0, owned = {} } },
   logbook = {},
   custom = {},
 }
@@ -86,9 +88,10 @@ function app:load_save()
     if type(data.scores) == "table" then self.scores = data.scores end
     if type(data.career) == "table" and type(data.career.points) == "number" then self.career = data.career end
     if not (type(data.career) == "table" and data.career.shop ~= nil) then self.career.shop = nil end
-    for _, k in ipairs({ "records", "badges", "counts", "daily" }) do
+    for _, k in ipairs({ "records", "badges", "counts" }) do
       if type(self.career[k]) ~= "table" then self.career[k] = {} end
     end
+    self.career.daily = History.sanitize(self.career.daily)
     self.career.season = Season.sanitize(self.career.season)
     self.career.season_book = Book.sanitize(self.career.season_book)
     if type(self.career.titles) ~= "number" or not (self.career.titles >= 0) then self.career.titles = nil end
@@ -411,31 +414,21 @@ function app:daily_key()
   return os.date("%Y%m%d", os.time())
 end
 
-function app:record_daily(key, score)
+function app:go_daily(tab)
+  A.clear()
+  self:save_log()
+  if self.save_dirty then self:save() end
+  self:set_scene(Daily.new(self, tab))
+end
+
+function app:record_daily(key, score, pay)
   local d = self.career.daily
-  d.best = d.best or {}
-  if type(d.attempts) ~= "table" then d.attempts = {} end
-  local previous = d.attempts[key]
-  d.attempts[key] = score
-  if not d.best[key] or score > d.best[key] then d.best[key] = score end
-  if d.last ~= key then
-    -- A streak counts consecutive days with a finished daily.
-    local y, m, dd = key:match("(%d%d%d%d)(%d%d)(%d%d)")
-    local yesterday = os.date("%Y%m%d", os.time({ year = tonumber(y), month = tonumber(m), day = tonumber(dd) - 1, hour = 12 }))
-    d.streak = (d.last == yesterday) and ((d.streak or 0) + 1) or 1
-    d.last = key
-  end
-  -- Keep two weeks.
-  local keys = {}
-  for k in pairs(d.best) do keys[#keys + 1] = k end
-  table.sort(keys)
-  while #keys > 14 do
-    local old = table.remove(keys, 1)
-    d.best[old], d.attempts[old] = nil, nil
-  end
+  local previous, prior_best, accepted = History.record(d, key, score)
+  if not accepted then return nil, nil, false end
+  if pay and prior_best == nil then self:add_points(score, "Daily") end
   if (d.streak or 0) >= 7 then self:award("daily7") end
   self:save()
-  return previous
+  return previous, prior_best, true
 end
 
 function app:best_prs(venue, rifle)
