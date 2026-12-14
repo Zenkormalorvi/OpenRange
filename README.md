@@ -528,8 +528,14 @@ shadows and relief shading follow its height and direction. Venues with
 canyon walls (Red Canyon, Alpine Ridge) echo the shot. The sound of the wind
 rises and falls with the gusts. The ground is a smooth-shaded mesh with a
 procedural texture per venue (grass, rock, sand, scree), generated when the
-venue loads. Settings → Scenery detail → Low draws about
-half as much if the handheld struggles.
+venue loads. Each venue has its own illustrated horizon and vegetation.
+Look for windmills at Prairie Flats, red sandstone at Red Canyon, Joshua
+trees in the Mojave and pine stands on Alpine Ridge.
+
+Targets use bold edges at a distance and more detailed artwork up close.
+The number tags move aside if they would cover another target. If the
+handheld struggles, **Settings → Scenery detail → Low** thins the vegetation
+and reduces terrain detail while keeping the same target artwork.
 
 Each session also draws its own temperature, station pressure, humidity
 and a wind that wanders, gusts, and differs between four zones downrange.
@@ -601,6 +607,7 @@ texlua tests/headless.lua . /tmp/shots daily_flow
 texlua tests/headless.lua . /tmp/shots campaign_flow
 texlua tests/headless.lua . /tmp/shots campaign_targets
 texlua tests/headless.lua . /tmp/shots campaign_marker
+texlua tests/headless.lua . /tmp/shots range_art
 texlua tests/headless.lua . /tmp/shots tour_flow
 sh tools/build.sh
 python3 tools/check_release.py

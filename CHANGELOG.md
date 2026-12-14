@@ -2,6 +2,12 @@
 
 The version number lives in `src/version.lua`.
 
+## 0.27.0
+
+- All four venues have new illustrated horizons, plants, rock formations and ground textures. Low detail keeps the new target art and uses sparser scenery.
+- Target faces have stronger outlines at small sizes, more detail up close and shaded stands. Number tags use dark backings and move aside when another target is in the way.
+- The renderer groups terrain strips and skips scenery outside the view. The update keeps existing saves, target positions, scoring and Campaign progression.
+
 ## 0.26.2
 
 - Campaign shows a numbered gold arrow at the edge of the view when the current target is off-screen. When it comes into view, gold brackets and the same number mark the target.

@@ -2,7 +2,7 @@
 
 ## Current build
 
-v0.26.2. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
+v0.27.0. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
 
 ## Where to make changes
 
@@ -12,6 +12,11 @@ v0.26.2. The game reads its release number from `src/version.lua`. The handheld 
 tabs, palette and footer in `src/guide.lua`. `src/range.lua` draws event results.
 `main.lua` connects the optional counters in `src/perf.lua` and the two independent
 save slots in `src/storage.lua`. The plain-data reader lives in `src/util.lua`.
+
+`src/range_art.lua` loads the shared sprite sheets and one skyline at a time.
+`src/scope.lua` draws the terrain strips and scenery in depth order. Rebuild
+the six original PNGs with `python3 tools/range_art.py` and Pillow. The
+generator and the comparison images under `docs/range/` stay off the handheld.
 
 ## Run, test, and package
 
@@ -46,7 +51,7 @@ PortMaster publication. Check the candidate ZIP on the RG35XX Pro before merging
 
 ## Known issues and next priorities
 
-Physical RG35XX Pro and two-device verification for v0.26.2 are pending.
+Physical RG35XX Pro and two-device verification for v0.27.0 are pending.
 In Ten Rounds, check that the gold T2 arrows on the right change to
 brackets when T2 enters the view. Repeat with regular labels off.
 Headless drawing operation counts measure scripted rendering work. Use the
@@ -66,6 +71,12 @@ The `tour_flow` test covers the collection and the `guide` test covers
 the new navigation. Screens in `docs/title/` come from desktop LÖVE.
 
 ## Test history
+
+The 0.27.0 `range_art` scenario checks 144 views covering every target,
+both detail settings and two zoom levels. It checks artwork reuse, terrain
+batch bounds, decoration clearance and label placement. On device, pan
+across all four venues on both settings. Check Alpine T1 and T8 together
+and watch for frame spikes on the first visit to a venue.
 
 The 0.26.2 `campaign_marker` scenario checks eight directions, badge
 placement, label settings, camera transitions, pause and standalone play.

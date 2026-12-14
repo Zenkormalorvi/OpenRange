@@ -1,9 +1,8 @@
 -- src/groundtex.lua: a seamless ground texture for each venue, made from
 -- noise when the venue loads (no image files). It multiplies the terrain's
 -- own colour, so it holds only the detail: patches, grass streaks, grit,
--- strata, ripples. The terrain mesh maps it onto the ground in world
--- metres, so it foreshortens with perspective and mipmaps smooth it out
--- into the distance.
+-- strata, ripples. The terrain mesh blends world and angular
+-- coordinates. Mipmaps smooth out fine detail in the distance.
 local U = require("src.util")
 
 local T = {}
@@ -12,8 +11,8 @@ local floor, sin, cos, pi = math.floor, math.sin, math.cos, math.pi
 
 T.SIZE = 256
 
--- World metres covered by one repeat of the texture.
-T.TILE = { prairie = 18, canyon = 26, desert = 26, alpine = 18 }
+-- Base scale of the world-space part of the ground texture.
+T.TILE = { prairie = 13, canyon = 28, desert = 16, alpine = 33 }
 
 -- Seamless value noise on a px-by-py lattice, x and y in [0, 1).
 local function make_noise(px, py, seed)
@@ -39,13 +38,13 @@ end
 -- fleck: share of texels that are grit; ripple: sand ripples; tint: how far
 -- the colour wanders between two hues (a, b are RGB multipliers).
 local STYLES = {
-  prairie = { patch = 0.11, fine = 0.07, streak = 0.13, streak_p = { 112, 14 }, fleck = 0.012, fleck_dark = 0.78,
+  prairie = { patch = 0.18, fine = 0.12, streak = 0.075, streak_p = { 112, 14 }, fleck = 0.012, fleck_dark = 0.78,
     tint = 0.10, hue_a = { 0.94, 1.04, 0.92 }, hue_b = { 1.10, 1.0, 0.82 } },
-  canyon = { patch = 0.14, fine = 0.12, streak = 0.0, streak_p = { 40, 40 }, fleck = 0.05, fleck_dark = 0.72,
-    tint = 0.09, hue_a = { 1.05, 0.98, 0.93 }, hue_b = { 0.92, 0.96, 1.02 }, strata = 0.02 },
-  desert = { patch = 0.08, fine = 0.09, streak = 0.0, streak_p = { 96, 16 }, fleck = 0.035, fleck_dark = 0.8,
+  canyon = { patch = 0.20, fine = 0.13, streak = 0.0, streak_p = { 40, 40 }, fleck = 0.018, fleck_dark = 0.72,
+    tint = 0.09, hue_a = { 1.05, 0.98, 0.93 }, hue_b = { 0.92, 0.96, 1.02 }, strata = 0.07 },
+  desert = { patch = 0.16, fine = 0.15, streak = 0.0, streak_p = { 96, 16 }, fleck = 0.035, fleck_dark = 0.8,
     tint = 0.06, hue_a = { 1.04, 1.0, 0.94 }, hue_b = { 0.96, 0.98, 1.04 }, ripple = 0.03 },
-  alpine = { patch = 0.14, fine = 0.10, streak = 0.09, streak_p = { 96, 14 }, fleck = 0.03, fleck_dark = 0.7,
+  alpine = { patch = 0.20, fine = 0.12, streak = 0.045, streak_p = { 96, 14 }, fleck = 0.014, fleck_dark = 0.7,
     fleck_light = 0.02, tint = 0.10, hue_a = { 0.92, 1.04, 0.92 }, hue_b = { 1.04, 1.0, 0.94 } },
 }
 
