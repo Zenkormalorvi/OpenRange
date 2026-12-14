@@ -13,6 +13,8 @@ local Spotter = require("src.spotter")
 local Duel = require("src.duel")
 local Prs = require("src.prs")
 local Season = require("src.season")
+local SeasonResult = require("src.season_result")
+local Story = require("src.season_story")
 local Props = require("src.props")
 local Shop = require("src.shop")
 local TourPlay = require("src.tour_play")
@@ -191,6 +193,8 @@ function R.new(opts)
   if opts.season then
     -- A season event: the rivals shoot it now, on these targets.
     self.season, self.event = opts.season, opts.event
+    self.previous_result = opts.previous_result
+    self.story = Story.snapshot(self.season)
     self.help = Season.help(self.settings)
     self.rivals = Season.field(self, opts.event, self.help)
   end
@@ -237,7 +241,10 @@ end
 function R:go_live()
   local m = self.match
   m.state = "live"
-  if self.season then self.season_live = true end
+  if self.season then
+    self.season_live = true
+    self.previous_result, self.story = nil, nil
+  end
   -- On a PRS stage you start by getting onto the first prop.
   if m.stages[m.i].legs then self.settle = 0 end
   if m.stages[m.i].front then
@@ -308,7 +315,17 @@ function R:finish_match()
   else
     app:record_match(self.venue.id, self.preset.id, m.score)
   end
-  if self.season then self:season_record(m.score) end
+  if self.season then
+    self:season_record(m.score)
+    if self.season_info then
+      A.clear()
+      app:save_log()
+      for i, row in ipairs(m.results) do row.name = m.stages[i].name end
+      app:set_scene(SeasonResult.new(app, self.season, self.reward, m.results, self.season_info))
+    else
+      app:go_season()
+    end
+  end
   if self.tour then TourPlay.finish(self) end
 end
 
@@ -325,6 +342,10 @@ function R:leave()
   if self.tour then return TourPlay.leave(self.app, self.tour) end
   if self.versus then self.versus:bye(); self.versus:close() end
   if self.season then
+    if self.previous_result and not self.season_live then
+      A.clear()
+      return self.app:set_scene(self.previous_result)
+    end
     -- Once the clock has started the event counts, finished or not.
     if self:season_open() then
       local m = self.match
@@ -1146,7 +1167,7 @@ function R:update(dt, elapsed)
         else
           m.state = "summary"
           self:finish_match()
-          if self.tour then return end
+          if self.tour or self.season then return end
         end
       end
     elseif m.state == "summary" then
@@ -1850,7 +1871,8 @@ function R:draw_match_overlay()
     G.printf(I.prompt(rule), 146, 280, 350)
     G.setColor(1, 1, 1)
     G.setFont(Fonts.medium)
-    G.print(I.prompt("{a} Start stage     {b} Leave"), 146, 306)
+    G.print(I.prompt(self.previous_result and "{a} Start stage     {b} Results" or "{a} Start stage     {b} Leave"), 146, 306)
+    if self.story then SeasonResult.comment(self.story) end
   elseif m.state == "break" then
     local d = self.duel
     local r = d.history[#d.history]
@@ -1891,12 +1913,10 @@ function R:draw_match_overlay()
     G.setColor(1, 1, 1)
     G.print(#self.flights > 0 and "(waiting for impact...)" or I.prompt("{a} Continue"), 186, 266)
   elseif m.state == "summary" then
-    local si = self.season_info
     local title = m.single and m.stages[1].name or (self.mode == "prs" and "Course complete" or "Match complete")
-    local hint = self.challenge and "{a} Try again    {b} Challenges"
-      or (self.season and "{a} Back to the season" or "{a} Back to title")
+    local hint = self.challenge and "{a} Try again    {b} Challenges" or "{a} Back to title"
     local rows = m.single and 1 or (1 + #m.results)
-    local y = result_card(self, title, rows + (si and 2 or 1), hint)
+    local y = result_card(self, title, rows + 1, hint)
     if m.single then
       G.print(string.format("Hits    %d of %d", m.hits, #m.stages[1].seq), 58, y)
     else
@@ -1920,26 +1940,8 @@ function R:draw_match_overlay()
     end
     y = y + rows * ROW + 3
     G.setColor(0.8, 0.85, 0.88)
-    if si then
-      G.print(Season.ordinal(si.place) .. " of " .. (#Season.RIVALS + 1), 58, y)
-      G.setFont(Fonts.medium)
-      G.print(si.progress or si.rival, 58, y + ROW)
-      G.setFont(Fonts.menu)
-    end
-    local x = si and 166 or 58
-    if self.season then
-      if si and si.over then
-        if si.final == 1 then G.setColor(0.6, 1, 0.65) else G.setColor(1, 0.9, 0.5) end
-        G.print(si.final == 1 and string.format("You win the season! +%d points", si.bonus)
-          or string.format("Season over: you finished %s.%s", Season.ordinal(si.final),
-            si.bonus > 0 and string.format(" +%d points", si.bonus) or ""), x, y)
-      elseif si and si.place == 1 then
-        G.setColor(0.6, 1, 0.65)
-        G.print("You won the event!", x, y)
-      elseif si then
-        G.print(string.format("Winner here: %s, %d", si.winner, si.best), x, y)
-      end
-    elseif self.challenge then
+    local x = 58
+    if self.challenge then
       local ch = self.challenge
       if m.goal_ok then
         G.setColor(0.6, 1, 0.65)

@@ -4546,6 +4546,11 @@ function scripts.season_menu()
   require("tests.season_menu")(app, capture, step, press)
 end
 
+function scripts.season_flow()
+  require("tests.season_flow")(app, capture, step, press)
+  assert(atlas_count == 2 and quad_count == 10, "reuse venue and rival sheets")
+end
+
 function scripts.results()
   require("tests.results")(app, capture, step, press)
 end

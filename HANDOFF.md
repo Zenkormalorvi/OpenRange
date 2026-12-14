@@ -2,7 +2,7 @@
 
 ## Current release
 
-v0.22.0. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
+v0.23.0. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
 
 ## Where to make changes
 
@@ -30,6 +30,8 @@ PortMaster publication. Check the candidate ZIP on the RG35XX Pro before merging
 - [ ] Update over a copy of the previous installation and verify prior progress and settings where supported.
 - [ ] Press Y on the title and check Tour stamps against existing records. Replay a completed challenge, check its badge reward stays paid only once, then choose an earned postcard with X and relaunch.
 - [ ] Try Earn points on a locked stop and return to the map. Check the new points total, the next unlock and the button prompts with Swap A/B on.
+- [ ] On Season results, compare the scorecard and standings. Press Y for the next event, then back out before it starts. Check that viewing a rival and returning to results leaves points unchanged.
+- [ ] Open Records after a final. Start another season, relaunch and verify the previous finish, titles and points. Check all five portraits and the win, loss and tie indicators.
 - [ ] On a disposable copy, verify that a damaged primary loads its backup, displays a notice and survives a second restart.
 - [ ] Enable Performance. Record FPS, longest frame and counts over 34 and 50 ms during a minute each on the title, in a busy venue and on results. Check both scenery settings. Aim for sustained 30 FPS or better in play and flag repeated stalls over 50 ms. Repeat with the display off to check input feel.
 - [ ] Read the five-stage scorecard and the bottom of a full Logbook at 640×480. Check for clipped prompts with Swap A/B enabled.
@@ -37,7 +39,7 @@ PortMaster publication. Check the candidate ZIP on the RG35XX Pro before merging
 
 ## Known issues and next priorities
 
-Physical RG35XX Pro and two-device verification for v0.22.0 are pending.
+Physical RG35XX Pro and two-device verification for v0.23.0 are pending.
 Headless drawing operation counts measure scripted rendering work. Use the
 device for frame pacing and actual draw call measurements.
 
@@ -46,6 +48,14 @@ in LÖVE 11. Ballistics come from a Lua port of the OpenBallistics point-mass
 solver. The release number lives in `src/version.lua`.
 
 ## Test history
+
+For 0.23.0 all 28 scripted scenarios passed. On desktop LÖVE 11.5 at
+640×480, 117 configurations covered 2,097 Season menu and result frames.
+The peak was 44 draw calls with diagnostics and a save warning enabled.
+The fresh title stayed at 15 draw calls per frame and 399,360 bytes of
+texture memory. The package loaded a 0.22.0 profile, preserved Tour progress
+and a completed season, opened a new season, restored a damaged profile and
+Logbook from backups, and reopened the recovered files.
 
 For 0.22.0, all 27 scripted scenarios passed, including a Tour run with
 synthetic results. Desktop LÖVE 11.5 at 640×480 loaded a packaged 0.21.0
@@ -89,6 +99,13 @@ rivals' scores, and typing a rifle code on the D-pad. Since 0.18.0 also: dives
 between two real handhelds, and how visible a small duel silhouette is on the
 real screen. `NOTES-FOR-OWNER.md` has
 the checklist.
+
+## Continuing from 0.23.0
+
+- `src/season_story.lua` reads standings and results without changing either. `src/season_result.lua` keeps the scorecard while the next brief is open. Starting the event releases the previous card.
+- `src/season_book.lua` shows the completed table directly and saves its summary when a replacement season is confirmed. The optional `career.season_book` holds at most five entries. Archive keys combine season number and seed. Missing history leaves lifetime titles alone.
+- `src/season_cards.lua` loads the 200×40 portrait sheet only when a portrait appears. `python3 tools/rival_art.py` regenerates it with Pillow. Only the PNG goes into the game. The 640×480 examples under `docs/season/` use synthetic scores.
+- Run `tests/season_story.lua`, `tests/season_book.lua` and the `season_flow` scenario alongside `season_menu`. These cover dialogue, tiebreaks, repeat visits to results, interrupted events, history, archive limits and old profiles.
 
 ## Continuing from 0.22.0
 
@@ -287,8 +304,7 @@ the checklist.
 
 - Bench: compare two builds side by side, bullet and primer choices, a
   temperature test.
-- Season: harder or easier fields, a season record book, rivals who talk,
-  courses of your own.
+- Season difficulty options and custom courses.
 - More PRS: more venues with courses of their own, choosing the order of targets,
   skipping ahead to the next prop.
 - Duel: swapping ends, cover at different heights, a bank of earth drawn

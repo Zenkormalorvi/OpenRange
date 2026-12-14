@@ -4,28 +4,72 @@ local D = require("src.data")
 local Fonts = require("src.fonts")
 local I = require("src.input")
 local Season = require("src.season")
+local Book = require("src.season_book")
+local Cards = require("src.season_cards")
+local Story = require("src.season_story")
+local text = Cards.text
 local UI = require("src.guide")
 local G = love.graphics
 local M = {}
 
 local preview = { "Schedule", "Rivals" }
 local opening = { "Schedule", "Standings" }
-local active = { "Schedule", "Standings", "Last event" }
+local active = { "Schedule", "Standings", "Last event", "Rivals" }
+local with_records = {}
+for _, list in ipairs({preview, opening, active}) do
+  local copy = {}
+  for i, name in ipairs(list) do copy[i] = name end
+  copy[#copy+1] = "Records"
+  with_records[list] = copy
+end
 local overview = #Season.EVENTS .. " EVENTS    /    " .. #Season.RIVALS .. " RIVALS"
 local points = "Points by place    " .. table.concat(Season.POINTS, " / ")
 
-local function pages(s)
-  if not s then return preview end
-  return #s.results == 0 and opening or active
+local function pages(career)
+  local s = career.season
+  local list = not s and preview or (#s.results == 0 and opening or active)
+  if career.season_book or (s and Season.over(s)) then return with_records[list] end
+  return list
+end
+
+local function records(self)
+  local c = self.app.career
+  if not self.book or self.book_season ~= c.season then
+    self.book, self.book_season = Book.rows(c), c.season
+    self.book_index = 1
+  end
+  return self.book
+end
+
+local function story(self)
+  local s = self.app.career.season
+  local cache = self:season_tables(s)
+  if not cache.story or cache.story.index ~= self.rival_index then
+    cache.story = Story.snapshot(s, self.rival_index)
+    self.rival_index = cache.story.index
+  end
+  return cache.story
 end
 
 function M.update(self)
   local turn = I.pressed("right") and 1 or (I.pressed("left") and -1)
   if turn then
-    local count = #pages(self.app.career.season)
+    local count = #pages(self.app.career)
     self.season_tab = ((self.season_tab or 1) - 1 + turn) % count + 1
     self.drop_confirm = nil
     A.play("click", 0.3)
+    return true
+  end
+  local step = I.pressed("down") and 1 or (I.pressed("up") and -1)
+  if step then
+    self.drop_confirm = nil
+    local tab = pages(self.app.career)[self.season_tab or 1]
+    if tab == "Rivals" and self.app.career.season then
+      self.rival_index = (story(self).index - 1 + step) % #Season.RIVALS + 1
+    elseif tab == "Records" then
+      local rows = records(self)
+      self.book_index = (self.book_index - 1 + step) % #rows + 1
+    end
     return true
   end
   -- The second press returns to the empty schedule in the same menu.
@@ -88,12 +132,9 @@ local function rivals()
   for i, rival in ipairs(Season.RIVALS) do
     local y = 190 + (i - 1) * 46
     stripe(i, y, 46)
-    G.setColor(UI.line)
-    G.rectangle("fill", 27, y + 6, 34, 34, 5, 5)
+    Cards.portrait(rival, 24, y+3)
     G.setFont(Fonts.menu)
     G.setColor(UI.gold)
-    local initials = rival.name:sub(1, 1) .. (rival.name:match(" (%S)") or "")
-    G.printf(initials, 27, y + 13, 34, "center")
     G.setColor(UI.ink)
     G.print(rival.name, 76, y + 3)
     G.setFont(Fonts.medium)
@@ -141,34 +182,100 @@ local function leaderboard(cache, last)
   G.print(cache.progress or points, 26, 400)
 end
 
+local form_colors = { W = UI.mint, L = UI.danger, T = UI.gold }
+local function head_to_head(t)
+  for i, rival in ipairs(Season.RIVALS) do
+    local y = 190 + (i-1)*46
+    local active_row = i == t.index
+    G.setColor(active_row and UI.gold or UI.panel)
+    G.rectangle("fill", 18, y, 209, 44, 4)
+    Cards.portrait(rival, 21, y+2)
+    text(Fonts.menu, active_row and UI.dark or UI.ink, rival.name, 71, y+12)
+  end
+  text(Fonts.big, UI.gold, t.rival.name, 247, 190)
+  text(Fonts.medium, UI.muted, "Up/down to select", 0, 196, 617)
+  text(Fonts.menu, UI.ink, Cards.standing(t.them, t.rank), 247, 221)
+  text(Fonts.menu, UI.mint, "You    " .. Cards.standing(t.you, t.place), 247, 245)
+  for k = 1, #Season.EVENTS do
+    local x = 247 + (k-1)*62
+    local symbol = t.form[k]
+    G.setColor(form_colors[symbol] or UI.panel)
+    G.rectangle("fill", x, 279, 54, 34, 4)
+    G.setColor(symbol and UI.dark or UI.muted)
+    G.setFont(Fonts.menu)
+    G.printf(symbol or tostring(k), x, 286, 54, "center")
+  end
+  text(Fonts.menu, UI.ink, string.format("Your record    %d W   %d L   %d T", t.wins, t.losses, t.ties), 247, 323)
+  G.setColor(UI.line)
+  G.rectangle("fill", 247, 355, 365, 1)
+  Cards.quote(t, 247, 369, 365)
+end
+
+local names = { you = "You" }
+for _, rival in ipairs(Season.RIVALS) do names[rival.id] = rival.name end
+
+local function history(self)
+  local rows = records(self)
+  local selected = rows[self.book_index]
+  text(Fonts.medium, UI.muted, "SEASON", 28, 191)
+  text(Fonts.medium, UI.muted, "PLACE", 132, 191)
+  text(Fonts.medium, UI.muted, "POINTS", 0, 191, 268)
+  text(Fonts.medium, UI.muted, "WINS", 0, 191, 364)
+  text(Fonts.medium, UI.muted, "CHAMPION", 415, 191)
+  for i, row in ipairs(rows) do
+    local y = 213 + (i-1)*31
+    local on = row == selected
+    local ink = on and UI.dark or UI.ink
+    stripe(i, y, 31, on)
+    text(Fonts.menu, ink, tostring(row.n), 28, y+6)
+    text(Fonts.menu, not on and row.place == 1 and UI.mint or ink, Season.ordinal(row.place), 132, y+6)
+    text(Fonts.menu, ink, tostring(row.points), 0, y+6, 268)
+    text(Fonts.menu, ink, tostring(row.wins), 0, y+6, 364)
+    text(Fonts.menu, ink, names[row.champion], 415, y+6)
+  end
+  text(Fonts.menu, UI.mint, Cards.gap(names[selected.rival], selected.gap), 26, 376)
+  text(Fonts.medium, UI.muted, "Last five completed seasons. Up/down selects a finish.", 26, 401)
+end
+
 function M.draw(self)
   local app = self.app
   local s = app.career.season
-  local tabs = pages(s)
+  local tabs = pages(app.career)
   local tab = self.season_tab or 1
+  local page = tabs[tab]
   local cache = s and self:season_tables(s)
   local rifle = s and Season.rifle(app, s)
   local next_k = s and Season.next_event(s)
   local titles = app.career.titles or 0
-  local k = tab == 3 and cache.n or next_k or (s and #Season.EVENTS or 1)
+  local k = page == "Last event" and cache.n or next_k or (s and #Season.EVENTS or 1)
   local kicker = overview
-  if tab == 3 then kicker = "EVENT " .. k .. " OF " .. #Season.EVENTS
+  if page == "Records" then kicker = "SEASON    /    CAREER"
+  elseif page == "Last event" then kicker = "EVENT " .. k .. " OF " .. #Season.EVENTS
   elseif next_k then kicker = "NEXT    /    EVENT " .. next_k .. " OF " .. #Season.EVENTS
   elseif s then kicker = "SEASON COMPLETE"
   end
   if titles > 0 then kicker = kicker .. "    /    " .. titles .. (titles == 1 and " TITLE" or " TITLES") end
-  UI.banner(Season.EVENTS[k].venue, s and ("Season " .. s.n) or "Season", kicker)
+  local title = page == "Records" and "Record book" or (s and ("Season " .. s.n) or "Season")
+  UI.banner(Season.EVENTS[k].venue, title, kicker)
+  if app.storage_error then
+    G.setColor(UI.bg)
+    G.rectangle("fill", 0, 106, 640, 38)
+    text(Fonts.menu, UI.danger, app.storage_notice or "Progress not saved.", 24, 114)
+  end
   UI.tabs(tabs, tab)
   if tab == 1 then schedule(cache, next_k, rifle)
+  elseif page == "Records" then history(self)
   elseif not s then rivals()
-  else leaderboard(cache, tab == 3) end
+  elseif page == "Rivals" then head_to_head(story(self))
+  else leaderboard(cache, page == "Last event") end
 
+  local back = self.previous_result and "{b} Results" or "{b} Back"
   if self.drop_confirm then
-    UI.footer("{x} Abandon this season", "{move} Cancel", "{b} Back")
+    UI.footer("{x} Abandon this season", "{move} Cancel", back)
   elseif s and not next_k then
-    UI.footer("{a} New season", "{b} Back")
+    UI.footer("{a} New season", back)
   else
-    UI.footer(rifle and ("{a} Start event " .. next_k) or "{a} Pick a rifle", "{b} Back", s and "{x} Abandon" or nil)
+    UI.footer(rifle and ("{a} Start event " .. next_k) or "{a} Pick a rifle", back, s and "{x} Abandon" or nil)
   end
 end
 

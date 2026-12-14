@@ -22,7 +22,7 @@ local first = { 1, 8, 11 }
 local help = {
   ["Range Day"] = "Jump into Prairie Flats or customize a session. Stay as long as you like.",
   Match = "Play five timed stages or switch to a three-stage PRS course at venue selection.",
-  Season = "Compete against five rivals over six events. Progress saves between events.",
+  Season = "Face five rivals over six events. Compare results and build your record book.",
   ["Wind Drill"] = "Finish ten rounds and get a report on your consistency.",
   ["Field Stage"] = "Play a short event with five unknown distances and limited help.",
   Challenges = "Earn badges for challenges. Find records and the Tour map below the events.",
@@ -59,6 +59,7 @@ local function preview(app, item, max_custom)
     local s = app.career.season
     local k = s and Season.next_event(s)
     local ev = Season.EVENTS[k or 1]
+    if s and not k then return Season.EVENTS[#Season.EVENTS].venue, "Season " .. s.n .. " complete    /    View records" end
     return ev.venue, k and ("Event " .. k .. " / " .. #Season.EVENTS .. "    " .. ev.name) or "Start a new season"
   elseif item == "Daily" then
     local key = app:daily_key()

@@ -56,10 +56,6 @@ System. Up and down still cycle through all 12 choices. Range Day keeps
 the one-button quick start and the Customize shortcut. Clubhouse holds
 the Workshop, Logbook and Wi-Fi Play. System holds Settings and Quit.
 
-In Season, use **left and right** to browse the schedule and rivals before
-entering, or the standings and last event once results are available.
-Confirm starts the next event from any page during an active season.
-
 In Settings, use **L1 / R1** or **Q / E** to jump between Feedback, Play
 rules and System. Left and right change the highlighted value. Up and down
 still move through the full list.
@@ -83,6 +79,28 @@ through the regular modes too.
 - Collect three stamps at a venue to earn its postcard. Highlight that venue
   on the map and press **X** (**F** on keyboard) to use its landscape on the
   title screen. Press it again to restore the changing scenery.
+
+## Season rivals and records
+
+Open **Play → Season** and use **left and right** to turn pages. Before
+entering, meet the five rivals on the Rivals page. After the first event,
+use **up and down** there to compare yourself with each rival. The six boxes
+show your wins, losses and ties against that person in event order.
+
+The result screen compares you with the person just ahead in the standings,
+or the runner-up when you lead. Equal event scores share a place. Equal
+season points go to the player with more wins, then the higher total score.
+If both are still equal, you place ahead of a rival.
+
+- Press **Y** (**G** on keyboard) to go straight to the next brief. Back out
+  before the clock starts to return to the result. Once it starts, your score
+  counts even if you leave.
+- Press **A** for standings or **B** for the schedule. Use **left or right**
+  on the result to see the scorecard, career payout and any season bonus.
+- After the final, **Y** opens **Records**. Use **up and down** to browse
+  your five most recent finishes. The book includes a completed season still
+  present in an older save. Earlier seasons that have already been replaced
+  have no scorecards to import. Your existing title count stays intact.
 
 ## Performance on the handheld
 
@@ -493,10 +511,13 @@ mkdir -p /tmp/shots
 texlua tests/storage.lua
 texlua tests/perf.lua .
 texlua tests/tour_model.lua
+texlua tests/season_story.lua
+texlua tests/season_book.lua
 texlua tests/headless.lua . /tmp/shots handheld
 texlua tests/headless.lua . /tmp/shots results
 texlua tests/headless.lua . /tmp/shots guide
 texlua tests/headless.lua . /tmp/shots season_menu
+texlua tests/headless.lua . /tmp/shots season_flow
 texlua tests/headless.lua . /tmp/shots tour_flow
 sh tools/build.sh
 python3 tools/check_release.py

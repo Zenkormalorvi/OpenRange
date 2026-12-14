@@ -14,6 +14,7 @@ local Range = require("src.range")
 local Load = require("src.handload")
 local Shop = require("src.shop")
 local Season = require("src.season")
+local Book = require("src.season_book")
 local Prs = require("src.prs")
 local Storage = require("src.storage")
 
@@ -89,6 +90,7 @@ function app:load_save()
       if type(self.career[k]) ~= "table" then self.career[k] = {} end
     end
     self.career.season = Season.sanitize(self.career.season)
+    self.career.season_book = Book.sanitize(self.career.season_book)
     if type(self.career.titles) ~= "number" or not (self.career.titles >= 0) then self.career.titles = nil end
     if type(self.career.seasons) ~= "number" or not (self.career.seasons >= 0 and self.career.seasons < 100000) then self.career.seasons = nil end
     if type(data.custom) == "table" then
@@ -221,19 +223,22 @@ end
 ---------------------------------------------------------------------------
 
 function app:new_season(rifle_id)
+  -- Archive only when the player confirms a replacement. The completed
+  -- table in an older profile is already available to the record book.
+  Book.archive(self.career)
   self.career.seasons = math.floor(self.career.seasons or 0) + 1
   self.career.season = Season.new(rifle_id, os.time(), self.career.seasons)
   self:save()
 end
 
-function app:start_season_event()
+function app:start_season_event(previous_result)
   local s = self.career.season
   local k = s and Season.next_event(s)
   local rifle = k and Season.rifle(self, s)
   if not rifle then return false end
   local ev = Season.EVENTS[k]
   self:start_range(ev.prs and "prs" or "season", rifle, D.venue_by_id(ev.venue),
-    { season = s, event = k, seed = Season.event_seed(s, k) })
+    { season = s, event = k, seed = Season.event_seed(s, k), previous_result = previous_result })
   return true
 end
 
@@ -260,9 +265,11 @@ function app:record_season(s, k, you, rivals)
   return info
 end
 
-function app:go_season()
+function app:go_season(tab, previous_result)
   self:go_title()
-  self:set_scene(Menu.new(self, "season"))
+  local menu = Menu.new(self, "season")
+  menu.season_tab, menu.previous_result = tab or 1, previous_result
+  self:set_scene(menu)
 end
 
 local function score_key(venue, rifle) return venue .. ":" .. rifle end

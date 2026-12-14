@@ -797,18 +797,19 @@ function M:update_season()
   if I.pressed("a") then
     if not running then app:set_scene(M.new(app, "rifle", { mode = "season" }))
     elseif not Season.rifle(app, s) then app:set_scene(M.new(app, "rifle", { mode = "season", change = true }))
-    else app:start_season_event() end
+    else app:start_season_event(self.previous_result) end
   elseif I.pressed("x") and running then
     if self.drop_confirm then
-      app.career.season, self.drop_confirm = nil, nil
+      app.career.season, self.drop_confirm, self.previous_result = nil, nil, nil
       app:save()
       A.play("beep", 0.3)
     else
       self.drop_confirm = true
       A.play("click", 0.4)
     end
-  elseif I.pressed("b") then app:go_title()
-  elseif I.pressed("up") or I.pressed("down") then self.drop_confirm = nil end
+  elseif I.pressed("b") then
+    if self.previous_result then app:set_scene(self.previous_result) else app:go_title() end
+  end
 end
 
 -- The table and the last event's order only change when a result does, so

@@ -2,6 +2,13 @@
 
 The version number lives in `src/version.lua`.
 
+## 0.23.0
+
+- Five Season rivals have original pixel portraits and react to lead changes, ties, streaks and the final standings. Browse the Rivals page to see your record against each one.
+- The new event result compares two scores and explains the championship gap. Press Y for the next event, A for standings or B for the schedule. Left and right switch to the full scorecard.
+- Records shows the five latest completed seasons and keeps the last finished table from a previous save. Viewing records leaves career rewards unchanged.
+- Save errors remain visible across Season pages and results.
+
 ## 0.22.0
 
 - Press Y on the title screen to open a 12-stop Tour. Existing challenge badges and qualifying scores count toward the four venue postcards.
