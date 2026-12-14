@@ -93,7 +93,7 @@ function M.finish(range)
   local score, place
   if range.drill then score = range.drill.points or 0
   elseif range.match then score = range.match.score
-  else score = #range.log end
+  else score = range.hits end
   if range.season then
     -- Six players. A first place is six, last place one. An empty score
     -- cannot advance by tying the rest of a scoreless field.

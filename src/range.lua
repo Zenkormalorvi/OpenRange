@@ -118,7 +118,8 @@ function R.new(opts)
       for i = 1, 10 do seq[i] = pool[1 + math.floor(self.rng.next() * #pool) % #pool] end
     end
     self.drill = { n = 1, total = 10, hits = 0, pending = 0, seq = seq, state = "live", errs = {}, strength = {} }
-    self:message("Wind Drill: call the wind in the calculator (Y), then shoot.", 6)
+    self:message(self.campaign and "Start at T2. Each hit clears one step."
+      or "Wind Drill: call the wind in the calculator (Y), then shoot.", 6)
   elseif self.mode == "match" then
     local stages = D.matches[self.venue.id]
     if self.campaign and (self.venue.id == "prairie" or self.venue.id == "canyon") then
@@ -244,6 +245,7 @@ function R:start_brief()
   local m = self.match
   local st = m.stages[m.i]
   m.state = "brief"
+  m.brief_info = self.campaign and st.info:gsub("%f[%a]round", "hit") or st.info
   if st.pos then self.pos = D.position_by_id(st.pos) end
   m.seq_i = 1
   m.time_left = st.time
@@ -363,7 +365,7 @@ function R:season_open() return self.season ~= nil and self.season_live == true 
 -- Back to the title (or the season); ends a Wi-Fi session politely.
 function R:leave()
   if self.campaign then
-    if self.mode == "range" and #self.log > 0 then return Campaign.finish(self) end
+    if self.mode == "range" and self.hits > 0 then return Campaign.finish(self) end
     return self.app:go_campaign(self.campaign.index)
   end
   if self.cup then return self.app:go_daily(3) end
@@ -387,6 +389,8 @@ function R:leave()
 end
 
 function R:called_target()
+  -- First Day opens up for optional practice after the first confirmed hit.
+  if self.campaign and self.mode == "range" and self.hits == 0 then return self.world.targets[1] end
   local d = self.drill
   if d then
     if d.state ~= "live" or d.n > d.total then return nil end
@@ -467,7 +471,22 @@ function R:aim_view()
   return self.yaw + (sx + self.recoil.x) / 1000, self.pitch + (sy + self.recoil.y) / 1000
 end
 
+-- PRS movement is part of advancing a call. Campaign waits for the
+-- scoring result, while standalone events spend a slot on each attempt.
+local function advance_match(self)
+  local m = self.match
+  m.seq_i = m.seq_i + 1
+  local st = m.stages[m.i]
+  if st.legs and m.seq_i <= #st.seq then
+    local leg = Prs.leg_of(st, m.seq_i)
+    if leg ~= self.leg then self.moving = { t = Prs.MOVE, leg = leg } end
+  end
+end
+
 function R:fire()
+  if self.campaign and self.campaign.pending then
+    return self:message("Waiting for result...", 1)
+  end
   local yaw = self.yaw + (self.sway_x or 0) / 1000
   local pitch = self.pitch + (self.sway_y or 0) / 1000
   -- A small, random trigger disturbance.
@@ -475,6 +494,7 @@ function R:fire()
   yaw = yaw + self.rng.gauss() * jerk / 1000
   pitch = pitch + self.rng.gauss() * jerk / 1000
   local called = self:called_target()
+  if self.campaign and called then self.campaign.pending = true end
   local res = S.fire(self.rifle, self.world, self.settings, { yaw = yaw, pitch = pitch },
     { e = self.dial_e, w = self.dial_w }, self.rng, called, { heat = self.heat, cant = self.cant })
   res.wind_call = self.calc.touched and self:calc_cross() or nil
@@ -516,20 +536,15 @@ function R:fire()
   self.bolt = (self.preset.id == "50bmg") and 2.0 or 1.1
   A.later(0.55, "bolt", 0.6)
   if self.drill then
-    self.drill.n = self.drill.n + 1
+    if not self.campaign then self.drill.n = self.drill.n + 1 end
     self.drill.pending = self.drill.pending + 1
   end
   if self.match and self.match.state == "live" then
     local m = self.match
     self.flights[#self.flights].stage_idx = m.seq_i
-    m.seq_i = m.seq_i + 1
+    if not self.campaign then advance_match(self) end
     m.pending = m.pending + 1
     m.shots = m.shots + 1
-    local st = m.stages[m.i]
-    if st.legs and m.seq_i <= #st.seq then
-      local leg = Prs.leg_of(st, m.seq_i)
-      if leg ~= self.leg then self.moving = { t = Prs.MOVE, leg = leg } end
-    end
   end
 end
 
@@ -637,10 +652,12 @@ function R:resolve(fl)
   local w = self.world
   local c = res.call
   local called = fl.called
+  if self.campaign then self.campaign.pending = nil end
   local hit = imp and imp.kind == "target"
   local tg_hit = hit and imp.target or nil
   local counts = hit and imp.counts ~= false
   local scored = counts and (not called or tg_hit == called)
+  if self.campaign and called then fl.scored = not not scored end
   local zone = hit and imp.zone or nil
   local pts = scored and Targets.points(tg_hit.dist, zone) or 0
   if scored and self.vmode == "duel" then pts = ({ A = 4, C = 2, D = 1 })[zone] or 1 end
@@ -705,7 +722,8 @@ function R:resolve(fl)
     elseif not counts then
       self:popup(tg_hit.x, tg_hit.y + lift, tg_hit.z, "edge", { 1, 0.6, 0.45 })
     else
-      self:popup(tg_hit.x, tg_hit.y + lift, tg_hit.z, "wrong plate", { 1, 0.6, 0.45 })
+      local label = self.campaign and ("T" .. tg_hit.n .. " +0") or "wrong plate"
+      self:popup(tg_hit.x, tg_hit.y + lift, tg_hit.z, label, { 1, 0.6, 0.45 })
     end
   elseif near then
     self:popup(c.tx or c.target.x, (c.ty or c.target.y) + c.target.h * 0.6 + 0.5, c.tz or c.target.z, "close!", { 1, 0.85, 0.5 })
@@ -752,6 +770,14 @@ function R:resolve(fl)
   else
     text = scored and "Hit." or (hit and not counts and "Edge." or "Miss.")
   end
+  if self.campaign and called and not scored and (not self.match or self.match.state == "live") then
+    if hit then
+      text = tg_hit ~= called and ("Hit T" .. tg_hit.n .. ".") or "Edge. No score."
+    end
+    local retry = "Retry T" .. called.n .. "."
+    if Fonts.medium:getWidth(text .. "  " .. retry) > 616 then text = "Miss." end
+    text = text .. "  " .. retry
+  end
   self:message(text, 5)
   if not self.guest then
     self.app:note_spotter_shot()
@@ -771,7 +797,15 @@ function R:resolve(fl)
   if self.drill then
     local d = self.drill
     d.pending = math.max(0, d.pending - 1)
-    if scored then d.hits = d.hits + 1 end
+    if scored then
+      d.hits = d.hits + 1
+      if self.campaign then
+        if not d.retry then d.first_try = (d.first_try or 0) + 1 end
+        d.n, d.retry = d.n + 1, false
+      end
+    elseif self.campaign then
+      d.retry = true
+    end
     if db and db.call_err then
       d.errs[#d.errs + 1] = math.abs(db.call_err) / B.MPS_PER_MPH
       d.strength[#d.strength + 1] = db.call_strength / B.MPS_PER_MPH
@@ -782,7 +816,10 @@ function R:resolve(fl)
       for _, e in ipairs(d.errs) do mean = mean + e end
       mean = (#d.errs > 0) and mean / #d.errs or nil
       d.mean_err = mean
-      d.points = d.hits + ((mean and mean < 1.5) and 3 or 0)
+      -- Keep all three medals attainable even though every completed
+      -- campaign drill now has ten hits. Retrying always clears the step.
+      local base = self.campaign and (d.first_try or 0) or d.hits
+      d.points = base + ((mean and mean < 1.5) and 3 or 0)
       if self.app.add_points then self.app:add_points(d.points, "Wind Drill") end
       self.app:note_drill(mean)
     end
@@ -812,6 +849,7 @@ function R:resolve(fl)
       if zone == "A" then m.stage_a = (m.stage_a or 0) + 1 end
       if tg_hit.kind == "gong" then m.stage_gongs = (m.stage_gongs or 0) + 1 end
       if fl.stage_idx == 1 then m.first_hit = true end
+      if self.campaign then advance_match(self) end
     end
     if m.state == "live" and not self.duel and m.seq_i > #m.stages[m.i].seq and m.pending == 0 then
       self:end_stage("complete")
@@ -1468,7 +1506,7 @@ function R:pause_items()
     "Resume",
     (locked and "Position: " or "Position: ") .. self.pos.name .. (locked and " (set by stage)" or ""),
     "Session summary", "Settings",
-      self.campaign and (self.mode == "range" and #self.log > 0 and "Finish mission" or "Return to Campaign")
+      self.campaign and (self.mode == "range" and self.hits > 0 and "Finish mission" or "Return to Campaign")
       or (self.cup and "Leave Local Cup") or (self.daily_key and not self.first_player and "Return to Daily")
       or (self:season_open() and "Quit (your score stands)" or "Quit to title"),
   }, locked
@@ -1619,7 +1657,7 @@ function R:draw_hud()
     local d = self.drill
     label("DRILL", RX, 116)
     value(string.format("%d/%d", math.min(d.n, d.total), d.total), RX, 130)
-    label("ENGAGE", RX, 166)
+    label(self.campaign and "TARGET" or "ENGAGE", RX, 166)
     local tg = self:called_target()
     value(tg and ("T" .. tg.n) or "--", RX, 180, amber)
     label("HITS", RX, 216)
@@ -1647,12 +1685,12 @@ function R:draw_hud()
       else label("STAGE " .. m.i .. "/" .. #m.stages, RX, 116) end
       value(st.short or st.name, RX, 130, nil, Fonts.medium)
       local tg = self:called_target()
-      label("ENGAGE", RX, 160)
+      label(self.campaign and "TARGET" or "ENGAGE", RX, 160)
       value(tg and ("T" .. tg.n) or "--", RX, 174, amber)
     end
     label("TIME", RX, 210)
     value(string.format("%d", math.ceil(m.time_left)), RX, 224, m.time_left < 15 and { 1, 0.4, 0.3 } or nil)
-    label(d and "AMMO" or "ROUNDS", RX, 260)
+    label(d and "AMMO" or (self.campaign and "HITS LEFT" or "ROUNDS"), RX, 260)
     value(string.format("%d", math.max(0, #st.seq - m.seq_i + 1)), RX, 274)
     if d then
       label("YOU / " .. self.duel.target, RX, 310)
@@ -1693,8 +1731,8 @@ function R:draw_hud()
   if self.campaign and self.mode == "range" then
     G.setFont(Fonts.medium)
     G.setColor(1, 0.9, 0.6)
-    G.printf(I.prompt(#self.log > 0 and "Result logged    /    {start} then Finish mission"
-      or "First Day    /    Log one result"), 72, 16, 496, "center")
+    G.printf(I.prompt(self.hits > 0 and "T1 complete    /    {start} then Finish mission"
+      or "First Day    /    Hit T1 to finish"), 72, 16, 496, "center")
   elseif self.welcome then
     G.setFont(Fonts.medium)
     G.setColor(1, 0.9, 0.6)
@@ -1870,12 +1908,13 @@ function R:draw_match_overlay()
     G.print(self.duel and "Sniper duel" or st.name, 146, 138)
     G.setFont(Fonts.medium)
     G.setColor(0.92, 0.92, 0.88)
-    G.printf(st.info, 146, 180, 350)
+    G.printf(m.brief_info, 146, 180, 350)
     if not self.duel then
       local seq = {}
       for _, n in ipairs(st.seq) do seq[#seq + 1] = "T" .. n end
       G.print(st.where or ("Order: " .. table.concat(seq, "  ")), 146, 222)
-      G.print(string.format("Rounds: %d    Par time: %d s", #st.seq, st.time), 146, 246)
+      G.print(string.format(self.campaign and "Hits to clear: %d    Time: %d s"
+        or "Rounds: %d    Par time: %d s", #st.seq, st.time), 146, 246)
     end
     G.setFont(Fonts.small)
     G.setColor(0.6, 0.66, 0.7)
@@ -1899,10 +1938,11 @@ function R:draw_match_overlay()
     end
     if self.campaign then
       rule = "Mission " .. self.campaign.index .. "    /    " .. self.campaign.goal
+        .. "\nThe target stays until a hit or time runs out."
     elseif self.season then
       rule = string.format("Season event %d of %d. Once the clock starts, it counts.", self.event, #Season.EVENTS)
     end
-    G.printf(I.prompt(rule), 146, 280, 350)
+    G.printf(I.prompt(rule), 146, self.campaign and 271 or 280, 350)
     G.setColor(1, 1, 1)
     G.setFont(Fonts.medium)
     G.print(I.prompt(self.previous_result and "{a} Start stage     {b} Results" or "{a} Start stage     {b} Leave"), 146, 306)
@@ -2473,7 +2513,8 @@ function R:draw_drill_overlay()
   else
     G.print(I.prompt("No wind calls recorded (use the calculator, {y})."), 58, y)
   end
-  G.print(string.format("Drill award    %d points", d.points or 0), 58, y + ROW * 2)
+  local award = self.campaign and string.format("First try    %d / 10     ", d.first_try or 0) or ""
+  G.print(award .. string.format("Drill award    %d points", d.points or 0), 58, y + ROW * 2)
   G.setFont(Fonts.medium)
   G.setColor(0.74, 0.8, 0.84)
   G.print("Under 1.5 mph average error earns a bonus.", 58, y + ROW * 3)

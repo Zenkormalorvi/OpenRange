@@ -78,12 +78,18 @@ still move through the full list.
 Campaign is selected on startup. Press **A** to open the current mission.
 Once you finish the campaign the first row changes to **Replay Campaign**.
 
-Campaign has four chapters of four missions. In **First Day**, play until
-the screen says **Result logged**. Press **Start** (Esc on keyboard), then
-choose **Finish mission**. There is no timer or minimum score for this visit.
+Campaign has four chapters of four missions. In **First Day**, hit T1.
+When **T1 complete** appears, press **Start** (Esc on keyboard), then
+choose **Finish mission**. You can stay for extra hits to earn medals.
 
-**Ten Rounds** picks up after T1 with T2, T3 and T4. Later rounds repeat
-some targets before moving farther out. Campaign Field Stages and rival
+The highlighted target stays the same until a hit counts. A miss, a
+different plate or a non-scoring edge leaves that step open. Look for
+**Retry T2** or the current target number. Timed stages still end at zero.
+
+**Ten Rounds** picks up after T1 with T2, T3 and T4. Clear all ten steps
+to finish. Each first-try hit earns one point, plus the usual drill bonus
+when eligible. Retries count toward completion. Some steps repeat the same
+target before moving farther out. Campaign Field Stages and rival
 exhibitions also progress by distance. Daily Debut uses the shared Daily course.
 
 | Chapter | What to expect |
@@ -589,6 +595,7 @@ texlua tests/headless.lua . /tmp/shots season_menu
 texlua tests/headless.lua . /tmp/shots season_flow
 texlua tests/headless.lua . /tmp/shots daily_flow
 texlua tests/headless.lua . /tmp/shots campaign_flow
+texlua tests/headless.lua . /tmp/shots campaign_targets
 texlua tests/headless.lua . /tmp/shots tour_flow
 sh tools/build.sh
 python3 tools/check_release.py

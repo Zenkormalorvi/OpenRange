@@ -4557,6 +4557,10 @@ function scripts.season_flow()
   assert(atlas_count == 2 and quad_count == 10, "reuse venue and rival sheets")
 end
 
+function scripts.campaign_targets()
+  require("tests.campaign_targets")(app, capture, step, press)
+end
+
 function scripts.campaign_flow()
   require("tests.campaign_flow")(app, capture, step, press)
 end

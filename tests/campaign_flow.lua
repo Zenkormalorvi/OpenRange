@@ -19,7 +19,7 @@ return function(app, capture, step, press)
     local event=app.scene
     local run, m=event.campaign, event.match
     if event.mode=="range" then
-      for j=1,score do event.log[j]={n=j} end
+      event.hits=score
       pause_exit()
     elseif event.drill then
       event.drill.state,event.drill.points="done",score
