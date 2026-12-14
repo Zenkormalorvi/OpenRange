@@ -82,6 +82,10 @@ Campaign has four chapters of four missions. In **First Day**, hit T1.
 When **T1 complete** appears, press **Start** (Esc on keyboard), then
 choose **Finish mission**. You can stay for extra hits to earn medals.
 
+Follow the **gold marker**. If the target is off-screen, a pair of arrows
+at the edge points toward it. When it comes into view, gold brackets frame
+it. The target number stays visible even with regular labels turned off.
+
 The highlighted target stays the same until a hit counts. A miss, a
 different plate or a non-scoring edge leaves that step open. Look for
 **Retry T2** or the current target number. Timed stages still end at zero.
@@ -596,6 +600,7 @@ texlua tests/headless.lua . /tmp/shots season_flow
 texlua tests/headless.lua . /tmp/shots daily_flow
 texlua tests/headless.lua . /tmp/shots campaign_flow
 texlua tests/headless.lua . /tmp/shots campaign_targets
+texlua tests/headless.lua . /tmp/shots campaign_marker
 texlua tests/headless.lua . /tmp/shots tour_flow
 sh tools/build.sh
 python3 tools/check_release.py

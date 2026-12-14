@@ -4561,6 +4561,10 @@ function scripts.campaign_targets()
   require("tests.campaign_targets")(app, capture, step, press)
 end
 
+function scripts.campaign_marker()
+  require("tests.campaign_marker")(app, capture, step, press)
+end
+
 function scripts.campaign_flow()
   require("tests.campaign_flow")(app, capture, step, press)
 end

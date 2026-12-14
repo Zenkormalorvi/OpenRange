@@ -118,7 +118,7 @@ function R.new(opts)
       for i = 1, 10 do seq[i] = pool[1 + math.floor(self.rng.next() * #pool) % #pool] end
     end
     self.drill = { n = 1, total = 10, hits = 0, pending = 0, seq = seq, state = "live", errs = {}, strength = {} }
-    self:message(self.campaign and "Start at T2. Each hit clears one step."
+    self:message(self.campaign and "Follow the gold marker to T2. Each hit clears one step."
       or "Wind Drill: call the wind in the calculator (Y), then shoot.", 6)
   elseif self.mode == "match" then
     local stages = D.matches[self.venue.id]
@@ -2558,6 +2558,7 @@ function R:draw()
     yaw = yaw, pitch = pitch, mag = mag, time = self.time, reticle = self.preset.reticle,
     flights = self.flights, dust = self.dust, settings = self.settings,
     focus = self.lase and self.lase.d or (called and called.dist), called = called,
+    mark_call = self.campaign and not self.overlay and not self.pause and not self.moving and cm.b == 0,
     -- In a spotter team only the spotter's glass shows the mirage.
     no_mirage = self.vmode == "spotter" and self.vrole == "shooter",
     heat = self.match and self.match.stages[self.match.i].heat, flash = self.muzzle_flash,

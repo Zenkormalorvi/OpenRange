@@ -2,7 +2,7 @@
 
 ## Current build
 
-v0.26.1. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
+v0.26.2. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
 
 ## Where to make changes
 
@@ -46,7 +46,9 @@ PortMaster publication. Check the candidate ZIP on the RG35XX Pro before merging
 
 ## Known issues and next priorities
 
-Physical RG35XX Pro and two-device verification for v0.26.1 are pending.
+Physical RG35XX Pro and two-device verification for v0.26.2 are pending.
+In Ten Rounds, check that the gold T2 arrows on the right change to
+brackets when T2 enters the view. Repeat with regular labels off.
 Headless drawing operation counts measure scripted rendering work. Use the
 device for frame pacing and actual draw call measurements.
 
@@ -64,6 +66,10 @@ The `tour_flow` test covers the collection and the `guide` test covers
 the new navigation. Screens in `docs/title/` come from desktop LÖVE.
 
 ## Test history
+
+The 0.26.2 `campaign_marker` scenario checks eight directions, badge
+placement, label settings, camera transitions, pause and standalone play.
+Desktop LÖVE captures are in `docs/campaign/marker-*.png`.
 
 The 0.26.1 `campaign_targets` scenario simulates delayed results, misses,
 incorrect plates, non-scoring edges and successful retries. It checks

@@ -7,6 +7,7 @@ local U = require("src.util")
 local Mirage = require("src.mirage")
 local Props = require("src.props")
 local GroundTex = require("src.groundtex")
+local Marker = require("src.campaign_marker")
 local G = love.graphics
 
 local atan2 = math.atan2 or math.atan
@@ -461,7 +462,7 @@ local function draw_target(world, tg, time, called)
       G.circle("fill", px + m[1] * k, py - m[2] * k, mr)
     end
   end
-  tg._sx, tg._sy, tg._sw = px, py, w
+  tg._sx, tg._sy, tg._sw, tg._sh = px, py, w, h
 end
 
 local function draw_flag(world, fl, time)
@@ -653,11 +654,15 @@ function Scope.draw(world, view)
 
   -- Objects in view, far to near, merged with the terrain bands.
   local objs = {}
+  local objective = view.mark_call and view.called
+  if objective and objective.hidden then objective = nil end
   local hf = Scope.half_fov(view.mag) * 1.3
   local function visible_bearing(x, z)
     return math.abs(atan2(z, x) - cam.yaw) < hf
   end
   for _, tg in ipairs(world.targets) do
+    -- Off-screen objects are culled. Never reuse a label from an earlier frame.
+    tg._sx = nil
     if not tg.hidden and visible_bearing(tg.x, tg.z) then objs[#objs + 1] = { d = sqrt(tg.x * tg.x + tg.z * tg.z), kind = 1, o = tg } end
   end
   for _, fl in ipairs(world.flags) do
@@ -760,13 +765,12 @@ function Scope.draw(world, view)
   if view.settings.labels then
     local font = G.getFont()
     for _, tg in ipairs(world.targets) do
-      if not tg.hidden and tg._sx and in_view(tg._sx, tg._sy, -12) and visible_bearing(tg.x, tg.z) then
+      if tg ~= objective and tg._sx and in_view(tg._sx, tg._sy, -12) then
         local s = "T" .. tg.n
         local called = view.called == tg
         G.setColor(called and 1 or 1, called and 0.85 or 1, called and 0.2 or 1, called and 1 or 0.75)
         G.print(s, tg._sx - font:getWidth(s) / 2, tg._sy - math.max(tg._sw, 4) / 2 - font:getHeight() - 3)
       end
-      tg._sx = nil
     end
   end
   -- Score popups float up from the target.
@@ -784,6 +788,11 @@ function Scope.draw(world, view)
         G.print(s, sx - font:getWidth(s) / 2, sy - rise)
       end
     end
+  end
+  if objective then
+    local x, y = objective._sx, objective._sy
+    if not x then x, y = proj(objective.x, objective.y, objective.z) end
+    Marker.draw(Scope.cx, Scope.cy, Scope.r, x, y, objective._sw, objective._sh, objective.n, view.time or 0)
   end
 end
 

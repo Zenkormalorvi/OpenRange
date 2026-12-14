@@ -2,6 +2,11 @@
 
 The version number lives in `src/version.lua`.
 
+## 0.26.2
+
+- Campaign shows a numbered gold arrow at the edge of the view when the current target is off-screen. When it comes into view, gold brackets and the same number mark the target.
+- The Campaign marker stays visible with ordinary labels turned off. It clears during pauses, overlays and camera transitions.
+
 ## 0.26.1
 
 - Campaign waits for a scoring hit before advancing the highlighted target. Misses, other plates and non-scoring edges keep the same call. The retry message shows the target number.
