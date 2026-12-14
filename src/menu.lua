@@ -2,8 +2,6 @@
 local B = require("ob.ballistics")
 local U = require("src.util")
 local D = require("src.data")
-local W = require("src.world")
-local Scope = require("src.scope")
 local I = require("src.input")
 local A = require("src.audio")
 local Fonts = require("src.fonts")
@@ -21,7 +19,6 @@ local Season = require("src.season")
 local Share = require("src.share")
 
 local G = love.graphics
-local atan2 = math.atan2 or math.atan
 
 local M = {}
 M.__index = M
@@ -59,6 +56,8 @@ M.SETTINGS = {
     help = "If confirm and back feel reversed on your device." },
   { key = "volume", name = "Volume", values = { 0.8, 1.0, 0, 0.2, 0.4, 0.6 },
     labels = { "80%", "100%", "Mute", "20%", "40%", "60%" } },
+  { key = "perf", name = "Performance", values = { false, true }, labels = { "Off", "On" },
+    help = "Shows FPS, longest frame, counts over 34 and 50 ms, Lua memory and draw calls. Updates once a second." },
 }
 
 function M.new(app, screen, opts)
@@ -68,7 +67,6 @@ function M.new(app, screen, opts)
   self.sel = 1
   self.opts = opts or {}
   self.time = 0
-  if not M.backdrop then M.backdrop = W.new(D.venues[1], 11) end
   if self.screen == "rifle" then
     local _, i = app:rifle_by_id(app.settings.rifle); self.sel = i
   elseif self.screen == "venue" then
@@ -79,6 +77,21 @@ end
 
 local TITLE_ITEMS = { "Range Day", "Match", "Season", "Wind Drill", "Field Stage", "Challenges", "Daily", "Rifle Workshop", "Logbook",
   "Wi-Fi Play", "Settings", "Quit" }
+local TITLE_HELP = {
+  ["Range Day"] = "Jump into Prairie Flats, or customize your session. Stay as long as you like.",
+  Match = "Play five timed stages. On the venue screen, press left or right for a three-stage PRS course.",
+  Season = "Meet five rivals over six events. Your season is saved between events.",
+  ["Wind Drill"] = "A ten-round drill with a report on your consistency.",
+  ["Field Stage"] = "A short event with five unknown distances and limited help.",
+  Challenges = "Earn badges for completing challenges. Find your records at the end of the list.",
+  Daily = "Try today's course solo or pass the handheld to a friend for the same event.",
+  ["Rifle Workshop"] = "Manage your saved builds, browse goals or enter a shared code.",
+  Logbook = "Review recent results and your career statistics.",
+  ["Wi-Fi Play"] = "Host or join a game on the same network. Both devices need the same version.",
+  Settings = "Adjust controls, sound, scenery and the performance display.",
+  Quit = "Close Open Range and return to the launcher.",
+}
+local LOG_ROWS = 22
 
 M.VS_MODES = {
   { id = "score", name = "Score duel", info = "Both of you shoot the same six targets in the same weather. The higher score wins." },
@@ -356,7 +369,6 @@ end
 
 function M:update(dt)
   self.time = self.time + dt
-  M.backdrop:update(dt)
   if self.screen == "versus" then return self:update_versus(dt) end
   local n = self:count()
   if I.pressed("up") then self.sel = (self.sel - 2) % n + 1; A.play("click", 0.3) end
@@ -540,7 +552,7 @@ function M:update(dt)
   elseif self.screen == "logbook" then
     local n = #self.app.logbook
     if I.pressed("up") then self.scroll = math.max(0, (self.scroll or 0) - 1) end
-    if I.pressed("down") then self.scroll = math.min(math.max(0, n - 14), (self.scroll or 0) + 1) end
+    if I.pressed("down") then self.scroll = math.min(math.max(0, n - LOG_ROWS), (self.scroll or 0) + 1) end
     if I.pressed("b") or I.pressed("a") then self.app:go_title() end
   elseif self.screen == "settings" then
     local item = M.SETTINGS[self.sel]
@@ -953,54 +965,156 @@ function M:draw_season()
   end
 end
 
-function M:draw_backdrop()
-  local w = M.backdrop
-  local t = self.time
-  local tg = w.targets[4]
-  G.setFont(Fonts.small)
-  Scope.draw(w, {
-    yaw = atan2(tg.z, tg.x) + 0.02 * math.sin(t / 9),
-    pitch = 0.004 + 0.003 * math.sin(t / 7), mag = 7, time = t,
-    settings = { trace = false, labels = false }, flights = {}, dust = {},
-  })
-  G.setColor(0, 0, 0, 0.35)
-  G.rectangle("fill", 0, 0, 640, 480)
+-- Keep menus independent of the live terrain renderer and venue textures.
+local function title_banner()
+  G.setColor(0.93, 0.69, 0.4)
+  G.rectangle("fill", 0, 0, 640, 92)
+  G.setColor(1, 0.91, 0.63)
+  G.circle("fill", 490, 49, 26)
+  G.setColor(0.73, 0.46, 0.25)
+  G.polygon("fill", 285, 92, 421, 43, 560, 92)
+  G.polygon("fill", 430, 92, 599, 32, 640, 45, 640, 92)
+  G.setColor(0.38, 0.32, 0.2)
+  G.polygon("fill", 305, 92, 390, 64, 566, 92)
+  G.polygon("fill", 420, 92, 610, 60, 640, 68, 640, 92)
+  G.setColor(0.08, 0.15, 0.14)
+  G.polygon("fill", 330, 92, 579, 75, 640, 73, 640, 92)
+  G.setFont(Fonts.huge)
+  G.print("OPEN RANGE", 19, 14)
+  G.setFont(Fonts.medium)
+  G.print("Powered by OpenBallistics", 22, 68)
+end
+
+local function title_status(app, item)
+  if item == "Season" then
+    local s = app.career.season
+    local k = s and Season.next_event(s)
+    if k then return k .. " / " .. #Season.EVENTS .. "    " .. Season.EVENTS[k].name end
+    return "Start a new season"
+  elseif item == "Daily" then
+    local d = app.career.daily
+    local score = type(d.best) == "table" and d.best[app:daily_key()]
+    return type(score) == "number" and ("Today's best    " .. score .. " pts") or "Six rounds today"
+  elseif item == "Logbook" then
+    return #app.logbook == 1 and "1 entry" or (#app.logbook .. " entries")
+  elseif item == "Rifle Workshop" then
+    return #app.custom .. " / " .. M.MAX_CUSTOM .. " builds saved"
+  end
+end
+
+function M:draw_title()
+  local app, item = self.app, TITLE_ITEMS[self.sel]
+  if app.career_msg then
+    -- Reserve the full header for long unlock lists, even with diagnostics on.
+    G.setFont(Fonts.medium)
+    G.setColor(1, 0.86, 0.45)
+    G.print("CAREER UPDATE", 24, 17)
+    G.setColor(0.62, 1, 0.75)
+    G.printf(app.career_msg.text, 24, 39, 592, "left")
+  else
+    title_banner()
+  end
+  panel(16, 102, 213, 308)
+  G.setFont(Fonts.menu)
+  for i, name in ipairs(TITLE_ITEMS) do
+    local y = 109 + (i - 1) * 24 + (i > 7 and 5 or 0) + (i > 10 and 5 or 0)
+    if i == 8 or i == 11 then
+      G.setColor(0.22, 0.28, 0.28)
+      G.rectangle("fill", 30, y - 6, 182, 1)
+    end
+    if i == self.sel then
+      G.setColor(1, 0.82, 0.38)
+      G.rectangle("fill", 23, y - 2, 199, 23, 3, 3)
+      G.setColor(0.07, 0.12, 0.12)
+    else
+      G.setColor(0.89, 0.9, 0.86)
+    end
+    G.print(name, 34, y)
+  end
+
+  panel(241, 102, 383, 150)
+  G.setFont(Fonts.title)
+  G.setColor(1, 0.86, 0.45)
+  G.print(item, 258, 112)
+  G.setFont(Fonts.menu)
+  G.setColor(0.93, 0.93, 0.88)
+  G.printf(TITLE_HELP[item], 259, 152, 347, "left")
+  local status = title_status(app, item)
+  if status then
+    G.setColor(0.62, 0.9, 0.78)
+    G.print(status, 259, 220)
+  end
+
+  panel(241, 262, 383, 148)
+  local pts = app:points()
+  local next_venue
+  for _, v in ipairs(D.venues) do
+    if not app:unlocked(v) and (not next_venue or v.unlock < next_venue.unlock) then next_venue = v end
+  end
+  G.setFont(Fonts.medium)
+  G.setColor(0.68, 0.78, 0.77)
+  G.print("CAREER", 259, 275)
+  G.setFont(Fonts.big)
+  G.setColor(1, 0.86, 0.45)
+  G.print(D.rank_for(pts), 258, 296)
+  G.setFont(Fonts.menu)
+  G.setColor(0.93, 0.93, 0.88)
+  G.print(pts .. (pts == 1 and " point" or " points"), 259, 330)
+  G.printf(app.settings.career_locks and Shop.money(Shop.cash(app)) or "Locks off", 440, 330, 165, "right")
+  G.setColor(0.62, 0.9, 0.78)
+  if next_venue then
+    local needed = next_venue.unlock - pts
+    G.print(next_venue.name .. " in " .. needed .. (needed == 1 and " pt" or " pts"), 259, 368)
+    G.setColor(0.22, 0.28, 0.28)
+    G.rectangle("fill", 259, 358, 346, 4)
+    G.setColor(0.62, 0.9, 0.78)
+    if pts > 0 then G.rectangle("fill", 259, 358, math.floor(346 * pts / next_venue.unlock), 4) end
+  else
+    G.print("All venues open", 259, 368)
+  end
+
+  if app.storage_notice then
+    G.setFont(Fonts.medium)
+    if app.storage_error then G.setColor(1, 0.65, 0.52) else G.setColor(1, 0.86, 0.45) end
+    G.printf(app.storage_notice, 16, 418, 608, "center")
+  end
+  G.setFont(Fonts.medium)
+  G.setColor(0.84, 0.88, 0.86)
+  local hint = item == "Range Day" and "{a} Quick start    {x} Customize    {move} Move" or "{a} Select    {move} Move"
+  G.printf(I.prompt(hint), 18, 449, 510, "left")
+  G.printf("v" .. Version.number, 532, 449, 90, "right")
+end
+
+local function log_totals(app)
+  local lb = app.logbook
+  local hits = 0
+  local bands = { { "under 600 yd", 0, 600 }, { "600-1,000 yd", 600, 1000 }, { "1,000-1,500 yd", 1000, 1500 }, { "over 1,500 yd", 1500, 1e9 } }
+  for _, b in ipairs(bands) do b.n, b.h = 0, 0 end
+  local per = {}
+  local ce, cs, cn = 0, 0, 0
+  for _, e in ipairs(lb) do
+    if e.hit then hits = hits + 1 end
+    for _, b in ipairs(bands) do
+      if e.rng and e.rng >= b[2] and e.rng < b[3] then b.n = b.n + 1; if e.hit then b.h = b.h + 1 end end
+    end
+    local p = per[e.rifle] or { n = 0, h = 0 }
+    p.n = p.n + 1; if e.hit then p.h = p.h + 1 end
+    per[e.rifle] = p
+    if e.call and e.eff and math.abs(e.eff) > 0.5 then
+      ce = ce + math.abs(e.call - e.eff)
+      cs = cs + (e.call - e.eff) * (e.eff >= 0 and 1 or -1)
+      cn = cn + 1
+    end
+  end
+  return { bands = bands, per = per, hits = hits, calls = cn, err = ce, bias = cs, rifles = app:all_rifles() }
 end
 
 function M:draw()
-  self:draw_backdrop()
+  G.setColor(0.08, 0.15, 0.14)
+  G.rectangle("fill", 0, 0, 640, 480)
   local s = self.app.settings
   if self.screen == "title" then
-    G.setFont(Fonts.huge)
-    G.setColor(0, 0, 0, 0.5)
-    G.printf("OPEN RANGE", 2, 92, 640, "center")
-    G.setColor(1, 0.86, 0.45)
-    G.printf("OPEN RANGE", 0, 90, 640, "center")
-    G.setFont(Fonts.medium)
-    G.setColor(0.9, 0.9, 0.85)
-    G.printf("long range shooting sim", 0, 144, 640, "center")
-    G.setFont(Fonts.small)
-    G.setColor(0.7, 0.72, 0.75)
-    G.printf("trajectories by the OpenBallistics solver", 0, 164, 640, "center")
-    G.setFont(Fonts.small)
-    G.setColor(0.6, 0.64, 0.68)
-    G.printf("v" .. Version.number, 0, 458, 630, "right")
-    panel(222, 180, 196, 232)
-    item_list(TITLE_ITEMS, self.sel, 246, 187, 19, 152)
-    G.setFont(Fonts.small)
-    G.setColor(1, 0.85, 0.5)
-    local pts = self.app:points()
-    G.printf(string.format("%s  -  %d career points", D.rank_for(pts), pts), 0, 414, 640, "center")
-    local cm = self.app.career_msg
-    if cm then
-      G.setColor(0.6, 1, 0.65)
-      G.printf(cm.text, 40, 432, 560, "center")
-    end
-    G.setColor(0.65, 0.68, 0.72)
-    local hint = TITLE_ITEMS[self.sel] == "Range Day"
-      and "{a} Quick start at Prairie Flats    {x} Customize    {move} move"
-      or "{a} select    {move} move"
-    G.printf(I.prompt(hint), 12, 458, 515, "left")
+    self:draw_title()
   elseif self.screen == "season" then
     self:draw_season()
   elseif self.screen == "share" then
@@ -1634,64 +1748,48 @@ function M:draw()
     G.setFont(Fonts.medium)
     G.setColor(0.92, 0.92, 0.88)
     local pts = app:points()
-    G.print(D.rank_for(pts) .. ", " .. pts .. " pts", 36, 66)
+    G.print(D.rank_for(pts) .. ", " .. pts .. " pts", 36, 58)
     local nxt
     for _, it in ipairs(D.rifles) do if (it.unlock or 0) > pts and (not nxt or it.unlock < nxt.unlock) then nxt = it end end
     for _, it in ipairs(D.venues) do if (it.unlock or 0) > pts and (not nxt or it.unlock < nxt.unlock) then nxt = it end end
     G.setFont(Fonts.small)
     G.setColor(0.65, 0.7, 0.75)
-    G.print(nxt and string.format("Next unlock: %s at %d", nxt.name, nxt.unlock) or "Everything unlocked.", 36, 86)
-    -- Totals.
-    local shots, hits = #lb, 0
-    local bands = { { "under 600 yd", 0, 600 }, { "600-1,000 yd", 600, 1000 }, { "1,000-1,500 yd", 1000, 1500 }, { "over 1,500 yd", 1500, 1e9 } }
-    for _, b in ipairs(bands) do b.n, b.h = 0, 0 end
-    local per = {}
-    local ce, cs, cn = 0, 0, 0
-    for _, e in ipairs(lb) do
-      if e.hit then hits = hits + 1 end
-      for _, b in ipairs(bands) do
-        if e.rng and e.rng >= b[2] and e.rng < b[3] then b.n = b.n + 1; if e.hit then b.h = b.h + 1 end end
-      end
-      local p = per[e.rifle] or { n = 0, h = 0 }
-      p.n = p.n + 1; if e.hit then p.h = p.h + 1 end
-      per[e.rifle] = p
-      if e.call and e.eff and math.abs(e.eff) > 0.5 then
-        ce = ce + math.abs(e.call - e.eff)
-        cs = cs + (e.call - e.eff) * (e.eff >= 0 and 1 or -1)
-        cn = cn + 1
-      end
-    end
-    local y = 112
+    G.print(nxt and string.format("Next unlock: %s at %d", nxt.name, nxt.unlock) or "Everything unlocked.", 36, 78)
+    -- The entry list cannot change while this menu is open.
+    self.totals = self.totals or log_totals(app)
+    local t = self.totals
+    local shots, hits, cn = #lb, t.hits, t.calls
+    local y = 97
     G.setFont(Fonts.medium)
     G.setColor(0.92, 0.92, 0.88)
     G.print(string.format("%d shots, %d hits (%.0f%%)", shots, hits, shots > 0 and hits / shots * 100 or 0), 36, y)
-    y = y + 28
+    y = y + 24
     G.setFont(Fonts.small)
     G.setColor(0.6, 0.66, 0.7)
     G.print("HIT RATE BY RANGE", 36, y); y = y + 16
     G.setColor(0.9, 0.9, 0.86)
-    for _, b in ipairs(bands) do
+    for _, b in ipairs(t.bands) do
       G.print(string.format("%-16s %3d / %-3d  %s", b[1], b.h, b.n, b.n > 0 and string.format("%.0f%%", b.h / b.n * 100) or "--"), 36, y)
       y = y + 15
     end
-    y = y + 10
+    y = y + 4
     G.setColor(0.6, 0.66, 0.7)
     G.print("BY RIFLE", 36, y); y = y + 16
     G.setColor(0.9, 0.9, 0.86)
-    for _, r in ipairs(app:all_rifles()) do
-      local p = per[r.id]
+    for _, r in ipairs(t.rifles) do
+      local p = t.per[r.id]
       if p then
         G.print(string.format("%-18s %3d / %-3d  %.0f%%", r.name, p.h, p.n, p.h / p.n * 100), 36, y)
-        y = y + 15
+        y = y + 14
       end
     end
-    y = y + 10
+    y = y + 4
     G.setColor(0.6, 0.66, 0.7)
     G.print("WIND CALLS", 36, y); y = y + 16
     G.setColor(1, 0.78, 0.25)
     if cn > 0 then
-      G.print(string.format("%d calls, off by %.1f mph", cn, ce / cn), 36, y); y = y + 15
-      local bias = cs / cn
+      G.print(string.format("%d calls, off by %.1f mph", cn, t.err / cn), 36, y); y = y + 15
+      local bias = t.bias / cn
       G.setColor(0.9, 0.9, 0.86)
       G.print(math.abs(bias) < 0.7 and "No clear bias." or string.format("Tend to call it %s (%.1f mph).", bias < 0 and "too light" or "too strong", math.abs(bias)), 36, y)
     else
@@ -1703,13 +1801,13 @@ function M:draw()
     G.setFont(Fonts.medium)
     G.setColor(1, 0.85, 0.4)
     G.print("Recent shots", 310, 30)
-    G.setFont(Fonts.tiny)
+    G.setFont(Fonts.small)
     G.setColor(0.6, 0.66, 0.7)
     G.print("rifle", 310, 58); G.print("yd", 414, 58); G.print("result", 446, 58)
-    G.print("miss " .. U.angle_name(), 494, 58); G.print("wind mph", 566, 58)
+    G.print("miss " .. U.angle_name(), 494, 58); G.print("mph", 574, 58)
     G.setFont(Fonts.small)
     local sc = self.scroll or 0
-    for row = 1, 22 do
+    for row = 1, LOG_ROWS do
       local e = lb[#lb - sc - row + 1]
       if not e then break end
       local yy = 72 + (row - 1) * 16
@@ -1726,7 +1824,7 @@ function M:draw()
       if e.eff then G.print(string.format("%+.0f", e.eff), 578, yy) end
     end
     G.setColor(0.6, 0.66, 0.7)
-    G.setFont(Fonts.tiny)
+    G.setFont(Fonts.small)
     G.print(I.prompt("Up/down scroll   {b} back   + wind to right"), 310, 438)
   elseif self.screen == "settings" then
     panel(110, 20, 420, 450)
@@ -1747,7 +1845,7 @@ function M:draw()
         G.setColor(1, 0.8, 0.3, 0.18)
         G.rectangle("fill", 124, y - 4, 392, 24, 4, 4)
       end
-      G.setFont(Fonts.medium)
+      G.setFont(Fonts.menu)
       G.setColor(on and 1 or 0.8, on and 0.9 or 0.8, on and 0.5 or 0.78)
       if item then
         G.print(item.name, 134, y)
@@ -1760,10 +1858,13 @@ function M:draw()
     end
     local item = M.SETTINGS[self.sel]
     if item and item.help then
-      G.setFont(Fonts.small)
-      G.setColor(0.7, 0.74, 0.78)
-      G.printf(item.help, 134, 396, 380)
+      G.setFont(Fonts.medium)
+      G.setColor(0.78, 0.82, 0.85)
+      G.printf(item.help, 134, 382, 366)
     end
+    G.setFont(Fonts.medium)
+    G.setColor(1, 0.86, 0.49)
+    G.print(I.prompt(item and "{a} Change    {b} Back" or "{a} Done    {b} Back"), 134, 442)
   end
 end
 

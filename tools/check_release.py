@@ -1,23 +1,24 @@
-"""Verify the built handheld and desktop menus against this checkout."""
+"""Verify that PortMaster includes this checkout's game and launcher."""
 from pathlib import Path
 from zipfile import ZipFile
 
 root = Path(__file__).resolve().parents[1]
-files = {
-    "src/version.lua": "src/version.lua",
-    "src/menu.lua": "src/menu.lua",
-}
-
-
-def check_game(archive, prefix=""):
-    for member, source in files.items():
-        if archive.read(prefix + member) != (root / source).read_bytes():
-            raise SystemExit(f"Stale packaged file: {prefix}{member}")
+sources = [root / "main.lua", root / "conf.lua"]
+for directory in ("ob", "src"):
+    sources.extend((root / directory).rglob("*.lua"))
 
 desktop = root / 'dist/openrange.love'
 with ZipFile(desktop) as game:
-    check_game(game)
+    for source in sources:
+        name = source.relative_to(root).as_posix()
+        if game.read(name) != source.read_bytes():
+            raise SystemExit(f"Stale packaged file: {name}")
 with ZipFile(root / 'dist/openrange.zip') as handheld:
     if handheld.read('openrange/openrange.love') != desktop.read_bytes():
         raise SystemExit("Embedded game differs from the desktop build")
+    for name, source in (("Open Range.sh", "port/Open Range.sh"),
+                         ("openrange/port.json", "port/port.json"),
+                         ("openrange/README.md", "README.md")):
+        if handheld.read(name) != (root / source).read_bytes():
+            raise SystemExit(f"Stale packaged file: {name}")
 print("Release packages match the checkout.")

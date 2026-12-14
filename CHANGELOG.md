@@ -2,6 +2,13 @@
 
 The version number lives in `src/version.lua`.
 
+## 0.20.0
+
+- The title shows your rank, funds and next venue unlock. Menus and scorecards skip live scenery. Settings uses larger labels, and the Logbook calculates totals once per visit.
+- Results give each stage its own row and keep career rewards, rank changes and unlocks visible until you leave. The title's career notice waits until you get back.
+- Settings → Performance adds an optional one-second view of frame times, FPS, Lua memory and draw calls. It starts off.
+- The profile and Logbook keep separate verified backups and skip unchanged writes. The title reports recovery and save errors. Saves load as plain data using the existing file format.
+
 ## 0.19.1
 
 - The title footer reserves space for the release number. Wi-Fi menus show the installed version so players can compare devices before joining.

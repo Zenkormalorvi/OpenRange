@@ -7,11 +7,13 @@ local D = require("src.data")
 local I = require("src.input")
 local A = require("src.audio")
 local Fonts = require("src.fonts")
+local Perf = require("src.perf")
 local Menu = require("src.menu")
 local Range = require("src.range")
 local Load = require("src.handload")
 local Shop = require("src.shop")
 local Season = require("src.season")
+local Storage = require("src.storage")
 
 local SAVE = "openrange.sav"
 
@@ -21,6 +23,7 @@ local app = {
     trace = true, labels = true, swap_ab = false, volume = 0.8,
     rifle = "308", venue = "prairie",
     help = "calc", career_locks = true, detail = "high",
+    perf = false,
     spotter_style = "standard", slowmo = "slow", ghost = true, forgiving = false,
   },
   scores = {},
@@ -32,21 +35,48 @@ local app = {
 local LOGFILE = "openrange.log"
 local LOG_MAX = 300
 
+local profile = Storage.new(SAVE, "Profile", function(data)
+  for _, key in ipairs({ "settings", "scores", "career", "custom" }) do
+    if data[key] ~= nil and type(data[key]) ~= "table" then return false end
+  end
+  -- The earliest profiles predate career points.
+  if not data.career then return data.settings and (data.scores or data.custom) end
+  local pts = data.career.points
+  return type(pts) == "number" and pts >= 0 and pts == math.floor(pts)
+end)
+
+local log = Storage.new(LOGFILE, "Logbook", function(data)
+  local count = 0
+  for index, row in pairs(data) do
+    count = count + 1
+    if type(index) ~= "number" or index < 1 or index > #data or index ~= math.floor(index)
+      or type(row) ~= "table" or type(row.rifle) ~= "string" then return false end
+    for _, key in ipairs({ "rng", "up", "right", "eff", "call" }) do
+      if row[key] ~= nil and type(row[key]) ~= "number" then return false end
+    end
+    if row.up and not row.right then return false end
+  end
+  return count == #data and count <= LOG_MAX
+end)
+
 function app:save()
   if not love.filesystem then return end
-  love.filesystem.write(SAVE, U.serialize({ settings = self.settings, scores = self.scores, career = self.career, custom = self.custom }))
+  self.save_dirty = not profile:save({ settings = self.settings, scores = self.scores, career = self.career, custom = self.custom })
+  self.storage_notice, self.storage_error = Storage.notice(profile, log)
+  return not self.save_dirty
 end
 
 function app:save_log()
   if not love.filesystem or not self.log_dirty then return end
-  love.filesystem.write(LOGFILE, U.serialize(self.logbook))
-  self.log_dirty = false
+  self.log_dirty = not log:save(self.logbook)
+  self.storage_notice, self.storage_error = Storage.notice(profile, log)
+  return not self.log_dirty
 end
 
 function app:load_save()
-  if not (love.filesystem and love.filesystem.getInfo and love.filesystem.getInfo(SAVE)) then return end
-  local data = U.deserialize(love.filesystem.read(SAVE) or "")
-  if type(data) == "table" then
+  if not love.filesystem then return end
+  local data = profile:load()
+  if data then
     for k, v in pairs(data.settings or {}) do
       if self.settings[k] ~= nil and type(v) == type(self.settings[k]) then self.settings[k] = v end
     end
@@ -93,10 +123,12 @@ function app:load_save()
   end
   -- A career saved before the parts budget keeps what it had.
   Shop.ensure(self)
-  if love.filesystem.getInfo(LOGFILE) then
-    local lb = U.deserialize(love.filesystem.read(LOGFILE) or "")
-    if type(lb) == "table" then self.logbook = lb end
+  local lb = log:load()
+  if lb then
+    self.logbook = lb
+    self.log_dirty = not log.primary or not log.backup
   end
+  self.storage_notice, self.storage_error = Storage.notice(profile, log)
 end
 
 function app:apply_settings()
@@ -268,6 +300,7 @@ function app:add_points(n, why)
   if rank1 ~= rank0 then msg = msg .. ". New rank: " .. rank1 end
   if #new > 0 then msg = msg .. ". Unlocked: " .. table.concat(new, ", ") end
   self.career_msg = { text = msg, t = 8 }
+  if self.scene and self.scene.note_reward then self.scene:note_reward(n, money, new) end
   self:save()
 end
 
@@ -416,8 +449,10 @@ function love.quit()
 end
 
 function love.update(elapsed)
+  Perf.update(elapsed, app.settings.perf)
   local dt = math.min(elapsed, 1 / 20)
-  if app.career_msg then
+  -- Time spent in results, gameplay or a submenu cannot use up a title notice.
+  if app.career_msg and app.scene.screen == "title" then
     app.career_msg.t = app.career_msg.t - dt
     if app.career_msg.t <= 0 then app.career_msg = nil end
   end
@@ -435,6 +470,7 @@ function love.draw()
   G.translate(math.floor((w - 640 * s) / 2), math.floor((h - 480 * s) / 2))
   G.scale(s, s)
   app.scene:draw()
+  if app.settings.perf then Perf.draw() end
   G.pop()
 end
 

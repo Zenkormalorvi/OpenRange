@@ -2,11 +2,13 @@
 
 ## Current release
 
-v0.19.1. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
+v0.20.0. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
 
 ## Where to make changes
 
-src/menu.lua (title, Settings and Wi-Fi lobby), src/input.lua and main.lua.
+`src/menu.lua` handles the title, Settings and Logbook. `src/range.lua` draws event results.
+`main.lua` connects the optional counters in `src/perf.lua` and the two independent
+save slots in `src/storage.lua`. The plain-data reader lives in `src/util.lua`.
 
 ## Run, test, and package
 
@@ -14,24 +16,38 @@ From the repository root run `love .` for local play. Build with `sh tools/build
 
 ## Release checks
 
-The netver headless suite passed. Desktop LÖVE 11.5 rendered the packaged title, and the release check matched the embedded and standalone game.
+Run the checks in the README first. Merging game changes to `main` triggers
+PortMaster publication. Check the candidate ZIP on the RG35XX Pro before merging.
 
 - [ ] Record the commit, release number, package filename, runtime or device, and result.
 - [ ] Start the package with a fresh profile. Read the lower-right version and use the focused primary action.
 - [ ] Open Settings, change a preference, back out and relaunch. Verify the preference and active input prompts.
 - [ ] Start play, open the in-game menu, resume, then use the labeled exit action.
 - [ ] Update over a copy of the previous installation and verify prior progress and settings where supported.
+- [ ] On a disposable copy, verify that a damaged primary loads its backup, displays a notice and survives a second restart.
+- [ ] Enable Performance. Record FPS, longest frame and counts over 34 and 50 ms during a minute each on the title, in a busy venue and on results. Check both scenery settings. Aim for sustained 30 FPS or better in play and flag repeated stalls over 50 ms. Repeat with the display off to check input feel.
+- [ ] Read the five-stage scorecard and the bottom of a full Logbook at 640×480. Check for clipped prompts with Swap A/B enabled.
 - [ ] Open Wi-Fi Play on both devices and compare the lobby versions.
 
 ## Known issues and next priorities
 
-Physical RG35XX Pro verification for v0.19.1 is pending. Record the installed build and device result above.
+Physical RG35XX Pro and two-device verification for v0.20.0 are pending.
+Headless drawing operation counts measure scripted rendering work. Use the
+device for frame pacing and actual draw call measurements.
 
 A long range shooting sim for the Anbernic RG35XX Pro (muOS, 640x480), written
 in LÖVE 11. Ballistics come from a Lua port of the OpenBallistics point-mass
 solver. The release number lives in `src/version.lua`.
 
-## State
+## Test history
+
+For 0.20.0, all 24 headless scenarios, visibility, reference and package
+checks passed. The storage and performance tests ran under Lua 5.3 and
+LuaJIT. Desktop LÖVE 11.5 loaded the packaged game at 640×480, upgraded a
+0.19.1 profile and Logbook, recovered both after truncation, and reopened
+the repaired files. The desktop test used synthetic frame intervals.
+
+### Previous release checks
 
 All 22 headless scenarios passed for 0.19.0, alongside visibility and the
 Rust reference comparison. A Linux offscreen smoke test in real LÖVE 11.5
@@ -51,6 +67,12 @@ rivals' scores, and typing a rifle code on the D-pad. Since 0.18.0 also: dives
 between two real handhelds, and how visible a small duel silhouette is on the
 real screen. `NOTES-FOR-OWNER.md` has
 the checklist.
+
+## Continuing from 0.20.0
+
+- `handheld` checks menu navigation, progress, warning text, settings persistence and a 300-entry Logbook. `results` covers stage spacing, multiple rewards, retries and guest isolation.
+- `tests/perf.lua` checks raw elapsed time, slow-frame thresholds, the disabled path and runtimes without graphics stats.
+- `tests/storage.lua` simulates legacy data, damaged copies, interrupted writes and SD card failures. Each save has one backup generation. A read error blocks writes to the affected pair until a clean restart.
 
 ## Continuing from 0.19.0
 

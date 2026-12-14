@@ -36,6 +36,28 @@ The publish workflow builds from changes on `main` and publishes the ZIP and mat
 
 On a desktop: `love .` from this folder, or `love dist/openrange.love` (keyboard, or any gamepad).
 
+## Saves and recovery
+
+The included launcher keeps your data under `ports/openrange/save/`. Keep that
+folder when updating. The profile (`openrange.sav`) and Logbook (`openrange.log`)
+each have a separate `.bak` file. The game checks the backup before replacing
+the main file, then reads back the new data to verify it.
+
+If a file is missing or damaged, the game loads its last valid backup when
+available. The most recent change may be lost. Check the title screen for
+recovery and save messages. If saving is disabled, copy the whole save folder
+before checking the SD card, free space and file permissions. Restart after
+resolving the issue. A file with two unreadable copies stays untouched.
+
+## Performance on the handheld
+
+Turn on **Settings → Performance** to see FPS, the longest frame and counts of
+frames over 34 and 50 ms in the last sample. The display refreshes about once a
+second. The 50 ms count is included in the 34 ms count. **Lua** measures the
+Lua heap in MiB. **Draws** samples one frame when supported by the runtime.
+The display starts off and saves your choice. Try **Scenery detail → Low** if
+you see frequent slow frames during play.
+
 ## Controls
 
 | Device | Keyboard | Action |
@@ -428,6 +450,20 @@ Added on top, and not from the library:
   wobble and breathing.
 
 ## Development
+
+Run the handheld checks from the root of this repository.
+
+```sh
+mkdir -p /tmp/shots
+texlua tests/storage.lua
+texlua tests/perf.lua .
+texlua tests/headless.lua . /tmp/shots handheld
+texlua tests/headless.lua . /tmp/shots results
+sh tools/build.sh
+python3 tools/check_release.py
+```
+
+Other regression checks and captures follow.
 
 ```sh
 texlua tests/compare.lua . > /tmp/lua.txt && python3 tests/check.py /tmp/lua.txt   # solver vs Rust

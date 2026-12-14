@@ -121,13 +121,57 @@ function U.serialize(v, indent)
   return "{\n" .. table.concat(parts, ",\n") .. "\n" .. indent .. "}"
 end
 
+-- Read only the plain values emitted above. Never execute a save as Lua.
+local escapes = { ['"'] = '"', ["\\"] = "\\", a = "\a", b = "\b", f = "\f",
+  n = "\n", r = "\r", t = "\t", v = "\v", ["\n"] = "\n" }
+
+local function parse(s)
+  local i = 1
+  local function take(pattern)
+    local a, b = s:find(pattern, i)
+    if a then i = b + 1; return s:sub(a, b) end
+  end
+  local function scalar()
+    if take('^"') then
+      local out = {}
+      repeat
+        out[#out + 1] = take('^[^"\\]*')
+        if take('^"') then return table.concat(out) end
+        assert(take("^\\"))
+        -- %q uses decimal escapes as well as escaped literal newlines.
+        local digits = take("^%d%d?%d?")
+        out[#out + 1] = digits and string.char(tonumber(digits)) or assert(escapes[take("^.")])
+      until false
+    end
+    if take("^true") then return true end
+    if take("^false") then return false end
+    local n = assert(tonumber(take("^[-+%d.eE]+")))
+    assert(math.abs(n) < math.huge)
+    return n
+  end
+  local function value(depth)
+    if not take("^{%s*") then return scalar() end
+    assert(depth < 32)
+    local t = {}
+    if take("^}") then return t end
+    repeat
+      assert(take("^%[%s*"))
+      local k = scalar()
+      assert(t[k] == nil and take("^%s*%]%s*=%s*"))
+      t[k] = value(depth + 1)
+    until not take("^%s*,%s*")
+    assert(take("^%s*}"))
+    return t
+  end
+  take("^%s*")
+  local v = value(0)
+  assert(take("^%s*$"))
+  return v
+end
+
 function U.deserialize(s)
-  local loader = loadstring or load
-  local ok, f = pcall(loader, "return " .. s)
-  if not ok or not f then return nil end
-  if setfenv then setfenv(f, {}) end
-  local ok2, v = pcall(f)
-  if ok2 then return v end
+  local ok, v = pcall(parse, s)
+  if ok then return v end
   return nil
 end
 

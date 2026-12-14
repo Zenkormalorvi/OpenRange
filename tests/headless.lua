@@ -4494,6 +4494,59 @@ function scripts.balance()
   print(fails == 0 and "balance checks passed" or (fails .. " checks FAILED"))
 end
 
+function scripts.results()
+  require("tests.results")(app, capture, step, press)
+end
+
+function scripts.handheld()
+  local Menu = require("src.menu")
+  local version = require("src.version").number
+  local function screen(name)
+    capture(name)
+    assert(ncalls < 90, "live scenery drew behind a menu")
+    local input = assert(io.open(OUT .. "/" .. name .. ".jsonl"))
+    local text = input:read("*a")
+    input:close()
+    return text
+  end
+  local title = screen("fresh_title")
+  assert(title:find("v" .. version, 1, true) and title:find("A Quick start") and title:find("Red Canyon in 40 pts"))
+  assert(tex_count == 0 and not app.settings.perf, "boot should not build a venue or enable diagnostics")
+  press("dpup"); press("dpup"); press("a")
+  assert(app.scene.screen == "settings")
+  press("dpup"); press("dpup")
+  assert(Menu.SETTINGS[app.scene.sel].key == "perf")
+  press("dpright"); step(31)
+  assert(screen("perf_settings"):find("30 FPS"), "setting does not show raw frame rate")
+  press("b")
+  assert(require("src.util").deserialize(files["openrange.sav"]).settings.perf)
+  app.storage_notice, app.storage_error = "Profile not saved. Check the SD card.", true
+  app.settings.swap_ab = true; app:apply_settings()
+  local status = screen("storage_warning")
+  assert(status:find("B Quick start") and status:find(app.storage_notice, 1, true) and status:find("30 FPS"))
+  app.settings.swap_ab = false; app:apply_settings()
+  app.storage_notice, app.storage_error = nil, false
+  for _ = 1, 12 do
+    press("dpdown")
+    love.draw()
+  end
+  assert(app.scene.sel == 1 and tex_count == 0, "all menu rows should wrap without loading scenery")
+
+  for i = 1, 6 do app.custom[i] = { id = "test" .. i, name = "Custom " .. i } end
+  local list = app:all_rifles()
+  for i = 1, 300 do
+    app.logbook[i] = { rifle = list[1 + i % #list].id, hit = i % 3 == 0, rng = i, call = 1, eff = 1 }
+  end
+  app:set_scene(Menu.new(app, "logbook"))
+  capture("full_logbook")
+  local totals = app.scene.totals
+  assert(totals and totals.hits == 100 and #totals.rifles == #list)
+  for _ = 1, 300 do press("dpdown", 1) end
+  love.draw()
+  assert(app.scene.scroll == 278 and app.scene.totals == totals, "scroll to last full page and reuse totals")
+  print("handheld menu checks passed")
+end
+
 local S = scripts[SCRIPT]
 assert(S, "no script " .. SCRIPT)
 S()
