@@ -1,6 +1,7 @@
 -- Shared range sprites and a single resident skyline. All art is baked
 -- offline by tools/range_art.py. Positions stay fixed as the view moves.
 local G, U = love.graphics, require("src.util")
+local Air = require("src.atmosphere")
 local A = {}
 local abs, atan = math.abs, math.atan
 local rows = {prairie=0, canyon=1, desert=2, alpine=3}
@@ -33,11 +34,12 @@ function A.sky(world, cam, cx, cy, radius)
   end
   -- The horizon follows the far terrain crest. Repeat in world space,
   -- keeping the painted scale fixed while the camera pans.
-  local s = cam.ppr / 7900
+  Air.sky(world,cam,cx,cy,radius,crowns[id])
+  local s = cam.ppr / 9600
   local y = cy + (cam.pitch-crowns[id])*cam.ppr - 203*s
   if y > cy+radius or y+256*s < cy-radius then return end
   local L = cam.light
-  G.setColor(L[1],L[2],L[3])
+  G.setColor(L[1],L[2],L[3],1-cam.air.mist*.76)
   local period = 1024*s
   local x = cx - radius - ((cam.yaw*cam.ppr + 668*s - radius) % period)
   while x < cx+radius do
@@ -86,10 +88,13 @@ local function scatter(world)
     local extent=size/d
     local el=atan(world:ground(d*math.cos(az),d*math.sin(az))/d)
     for _,t in ipairs(clear) do
-      if abs(az-t.az)<extent*.55+t.half and el+extent>t.bottom and el-extent*.15<t.top then return end
+      if abs(az-t.az)<extent*.58+t.half and el+extent>t.bottom and el-extent*.15<t.top then return end
     end
     local bin=out[math.floor(az*40)]
+    local organic = col<2 or col==4 or (col>=5 and venue~="canyon")
     bin[#bin+1]={d=d, kind=3, az=az, el=el, size=extent, sprite=plant[row+col],
+      sway=organic and (col<2 and .057 or .021) or 0,
+      height=col>=5 and .85 or .43,
       light=rng.range(.83,1), fade=math.min(.42,d/5500), sparse=#bin%5==0 or (col>=5 and #bin%3==0)}
   end
   for _,s in ipairs(world.scrub) do
@@ -115,6 +120,16 @@ local function scatter(world)
       for j=1,(venue=="canyon" and 3 or 7) do
         place(d+rng.range(-28,28),az+rng.range(-.009,.009),
           rng.range(4,12),j%2+5)
+      end
+    end
+  end
+  -- Add small groups of wildflowers last to preserve the main layout.
+  if venue=="prairie" or venue=="alpine" then
+    for i=1,38 do
+      local az = rng.range(-.115,.115)
+      local d = rng.range(105,395)
+      for j=1,3 do
+        place(d+j*1.5,az+j*.002,rng.range(.56,.92),j==2 and 0 or 1)
       end
     end
   end
@@ -145,10 +160,22 @@ function A.draw(s,cam,cx,cy)
   local y=cy+(cam.pitch-s.el)*cam.ppr
   local L=cam.light
   local k=s.light
-  local opacity=math.min(1,(size-3)/3,(124-size)/16)-s.fade
+  local opacity=math.min(1,(size-3)/3,(124-size)/16)-s.fade*(1+cam.air.mist)
   if opacity<=0 then return end
+  local shear = 0
+  if not cam.low and size>10 then
+    local len = cam.shadow*s.height*size*.7
+    local width = size*.7+abs(len)
+    G.setColor(1,1,1,opacity*(.8-cam.air.mist))
+    G.draw(plants,plant[7],x+len*.45-width*.5,y-size*.155,0,width/64,size*.31/64)
+    if s.sway>0 then
+      local phase = cam.clock*2.2+s.az*48+s.d*.04
+      shear = s.sway*cam.breeze*(math.sin(phase)+.38*math.sin(phase*2.7))
+    end
+  end
   G.setColor(k*L[1],k*L[2],k*L[3],opacity)
-  G.draw(plants,s.sprite,x-size*.5,y-size*.86,0,size/64,size/64)
+  -- Shear about the roots. The ground contact stays fixed.
+  G.draw(plants,s.sprite,x-size*.5+size*.86*shear,y-size*.86,0,size/64,size/64,0,0,-shear,0)
 end
 
 return A

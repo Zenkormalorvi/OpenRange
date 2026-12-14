@@ -2,6 +2,13 @@
 
 The version number lives in `src/version.lua`.
 
+## 0.28.0
+
+- Added changing light between sessions, drifting clouds, haze, prairie rain, desert and canyon dust, and alpine snow. Animated foliage and smoother flags bring the scenery to life.
+- Redrew the mountain layers and ground materials. Close targets have print grain, chipped paint, shaded hardware and highlights that follow the existing swing.
+- Low detail keeps the same target artwork and lighter scenery workload. The handheld loads prebuilt terrain textures and skips terrain strips hidden behind hills.
+- The new effects leave gameplay, scoring and save data unchanged.
+
 ## 0.27.0
 
 - All four venues have new illustrated horizons, plants, rock formations and ground textures. Low detail keeps the new target art and uses sparser scenery.

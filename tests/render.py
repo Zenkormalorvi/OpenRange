@@ -38,12 +38,11 @@ def load_tex(dirname, tid):
     """Texture mip chain (box filtered) as float arrays, level 0 first."""
     key = (dirname, tid)
     if key in _tex: return _tex[key]
-    path = os.path.join(dirname, "tex_%d.rgb" % tid)
+    path = os.path.join(dirname, "tex_%d.png" % tid)
     if not os.path.exists(path):
         _tex[key] = None; return None
-    raw = open(path, "rb").read()
-    w, h = struct.unpack("<II", raw[:8])
-    img = Image.frombytes("RGB", (w, h), raw[8:])
+    with Image.open(path) as image:
+        img = image.convert("RGB")
     chain = []
     while True:
         chain.append(np.asarray(img, dtype=np.float32) / 255.0)

@@ -2,7 +2,7 @@
 
 ## Current build
 
-v0.27.0. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
+v0.28.0. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
 
 ## Where to make changes
 
@@ -15,8 +15,14 @@ save slots in `src/storage.lua`. The plain-data reader lives in `src/util.lua`.
 
 `src/range_art.lua` loads the shared sprite sheets and one skyline at a time.
 `src/scope.lua` draws the terrain strips and scenery in depth order. Rebuild
-the six original PNGs with `python3 tools/range_art.py` and Pillow. The
-generator and the comparison images under `docs/range/` stay off the handheld.
+the illustrated range assets with `python3 -B tools/range_art.py` using
+Pillow and NumPy. This includes the ground tiles and sky from
+`tools/landscape.py`. The generators and comparison captures in
+`docs/range/` and `docs/weather/` stay off the handheld.
+`src/atmosphere.lua` selects cosmetic weather using the venue, sun and
+existing session seed, with no new save data. Terrain uses a single
+texture sample for distance haze and falls back to vertex tint if the
+shader is unavailable.
 
 ## Run, test, and package
 
@@ -51,7 +57,7 @@ PortMaster publication. Check the candidate ZIP on the RG35XX Pro before merging
 
 ## Known issues and next priorities
 
-Physical RG35XX Pro and two-device verification for v0.27.0 are pending.
+Physical RG35XX Pro and two-device verification for v0.28.0 are pending.
 In Ten Rounds, check that the gold T2 arrows on the right change to
 brackets when T2 enters the view. Repeat with regular labels off.
 Headless drawing operation counts measure scripted rendering work. Use the
@@ -71,6 +77,14 @@ The `tour_flow` test covers the collection and the `guide` test covers
 the new navigation. Screens in `docs/title/` come from desktop LÖVE.
 
 ## Test history
+
+The 0.28.0 `atmosphere` test covers all eight conditions, deterministic
+motion, particle clearance, Low detail and independence from game state.
+The 800-frame desktop pan and zoom check across all venues at both settings
+averaged 63.8 draw calls per frame with seed 7567, compared with 65.9 for
+0.27.0. Peak reported texture memory rose from 3.56 to 4.06 MiB.
+These desktop counts do not establish frame rate on the RG35XX Pro.
+Check rain, dust and snow on device as well as clear skies.
 
 The 0.27.0 `range_art` scenario checks 144 views covering every target,
 both detail settings and two zoom levels. It checks artwork reuse, terrain

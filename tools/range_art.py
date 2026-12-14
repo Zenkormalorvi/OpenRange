@@ -1,8 +1,9 @@
-"""Draw the range atlases from scratch with Pillow. Only needed to rebuild the art."""
+"""Rebuild the original game art with Pillow and NumPy."""
 from math import cos, sin, pi
 from pathlib import Path
 from random import Random
 from PIL import Image, ImageDraw
+import landscape
 
 OUT = Path(__file__).resolve().parents[1] / "src/art"
 rng = Random(8274)
@@ -70,8 +71,13 @@ def plants():
         for col in range(8):
             cell = Image.new("RGBA",(64,64))
             d = ImageDraw.Draw(cell)
-            d.ellipse((5,51,60,59),(37,24,27,85))
-            d.ellipse((12,52,50,57),(39,21,20,117))
+            if col==7:
+                # Shared soft cast shadow. Stretch along the projected sunlight.
+                for i in range(20,0,-1):
+                    d.ellipse((32-i*1.5,32-i,32+i*1.5,32+i),(18,16,28,145-i*7))
+                atlas.paste(cell,(64*col,64*row))
+                continue
+            d.ellipse((12,52,50,57),(39,21,20,130))
             if col < 2:
                 tuft(d,30,55,31,grass,col==1)
                 tuft(d,44,56,17,grass)
@@ -81,12 +87,14 @@ def plants():
                 if col==3:
                     tuft(d,16,56,17,grass)
             elif col==4:
-                for _ in range(48):
+                for _ in range(65):
                     x,y=rand(14,48),rand(32,49)
-                    r=rand(4,10)
+                    r=rand(2,7)
                     d.ellipse((x-r,y-r,x+r,y+r),grass[0])
                     d.ellipse((x-r,y-r,x+2,y+1),grass[1])
-                    d.line((x-r+3,y-r+2,x,y-r+1),grass[2])
+                    d.line((x-r+2,y-r+1,x,y-r+1),grass[2])
+                    if _%4==0:
+                        d.rectangle((x-1,y-r-1,x+1,y-r),grass[3])
                 tuft(d,35,56,13,grass)
             elif row==3:
                 pine(d,32,55,51,grass)
@@ -107,12 +115,12 @@ def plants():
                     rock(d,rand(12,48),55,25,rand(9,18),stone)
                 tuft(d,42,55,13,grass)
             else:
-                for x,h in [(31,49),(18,32),(44,39)]:
+                for x,h in ([(31,49),(16,31),(48,38)] if col==5 else [(30,49)]):
                     y0=54-h*.7
                     d.line((x,54,x,y0),'#594231',3)
-                    for i in range(26):
-                        u,v=x+rand(-8,8),y0+rand(-11,8)
-                        r=rand(3,7)
+                    for i in range(85):
+                        u,v=x+rand(-10,10),y0+rand(-13,8)
+                        r=rand(2,5)
                         d.ellipse((u-r,v-r,u+r,v+r),pick(('#36462f','#50582e','#697432')))
                         d.ellipse((u-r,v-r,u+1,v),pick(('#a39538','#88913e','#d0aa39')))
             atlas.paste(cell,(64*col,64*row))
@@ -157,14 +165,46 @@ def faces():
                     shape((10,10,85,85),outline='#82919a',width=3)
                     shape((17,17,78,78),outline='#e05923',width=5)
             if not small:
+                # Print grain, flaked paint and a directional metallic sheen.
+                wear = Random(355+i)
+                for y in range(96):
+                    for x in range(96):
+                        r,g,b,a=cell.getpixel((x,y))
+                        if not a or r<30:
+                            continue
+                        if i==0:
+                            v=wear.randint(-5,5)+int(6*sin(x/4))-y//7
+                            if x%13==0: v-=8
+                        else:
+                            v=int(14*cos((x+y*.68)*.084)-y*.26+6)+wear.randint(-7,7)
+                            if 48<x+y*.68<60: v+=26
+                            if i==4: v+=int(24*cos((x-y)*.13))
+                        d.point((x,y),tuple(min(255,max(0,c+v)) for c in (r,g,b)))
+                if i==0:
+                    for x in (10,79):
+                        d.line((x,36,x+5,36),'#402d29',3)
+                        d.line((x,35,x+4,35),'#f1ede2',1)
+                    d.line((4,84,91,84),'#aa6b3b')
+                    d.line((4,85,91,85),'#fcd48a')
+                else:
+                    for _ in range(85):
+                        x,y=wear.randrange(96),wear.randrange(96)
+                        dist=max(abs(x-48),abs(y-48)) if i<=2 else ((x-48)**2+(y-48)**2)**.5
+                        if 32<dist<43:
+                            d.line((x,y,x+wear.randrange(4),y-1),wear.choice(['#8a6656','#686976','#f7f2df']))
+                    if i>=3:
+                        d.arc((4,4,91,91),193,297,'#fffcec',3)
+                        d.arc((4,4,91,91),22,138,'#484456',3)
                 for _ in range(145):
                     x,y=rand(1,94),rand(1,94)
                     r,g,b,a=cell.getpixel((x,y))
                     if a and r>90:
                         d.point((x,y),(r-28,g-20,max(0,b-18)))
                 for x in (() if i==0 else (27,68)):
-                    d.ellipse((x-3,10,x+3,16),ink)
-                    d.ellipse((x-2,10,x+1,13),'#d7d0bc')
+                    d.ellipse((x-4,9,x+5,19),ink)
+                    d.ellipse((x-3,10,x+3,16),'#a2a6ab')
+                    d.arc((x-3,10,x+3,16),180,300,'#fffdf1',2)
+                    d.line((x-2,14,x+1,12),ink)
             atlas.paste(cell,(96*i,96*int(small)))
     atlas.save(OUT/"faces.png",optimize=True)
 
@@ -183,102 +223,10 @@ def mill(d,x,y):
     d.rectangle((x+16,y-34,x+21,y-30),'#a14e34')
 
 
-def horizon(index, sky, sunlight, ridge, shade, fore):
-    w,h = 1024,256
-    card = Image.new("RGB",(w,h))
-    d = ImageDraw.Draw(card)
-    for y in range(h):
-        d.line((0,y,w,y),mix(sky,sunlight,(y/147)**1.6))
-    for i in range(28):
-        x,y=rand(0,w-1),rand(27,137)
-        size=rand(28,120)
-        for j in range(14):
-            a,b=rand(-size,size),rand(3,13)
-            height=int(b*(1-abs(a)/size))
-            for u in ((x+a)%w,(x+a)%w-w,(x+a)%w+w):
-                d.ellipse((u-b*2,y-height,u+b*2,y+3),'#fff5d9')
-                d.line((u-b*3,y+3,u+b*2,y+3),'#ffeed4',2)
-                d.line((u-b,y+5,u+b*4,y+5),mix(sunlight,sky,.16))
-    # Periodic, faceted mountain ranges. The first and last columns meet.
-    for layer in range(3):
-        profile=[]
-        for count,amp in [(6,28),(16,13),(64,5),(256,2),(1024,1)]:
-            heights=[rng.uniform(-amp,amp) for _ in range(count)]
-            for x in range(w):
-                t=x*count/w
-                a,b=heights[int(t)],heights[(int(t)+1)%count]
-                v=a+(b-a)*(t%1)
-                if layer==1 and index==1 and count==6:
-                    v=max(-42,min(15,(v+2)*5))
-                if count==6:
-                    profile.append(v)
-                else:
-                    profile[x]+=v
-        top=[int(125+layer*31+v*(.55 if layer==2 else 1)) for v in profile]
-        for x,y in enumerate(top):
-            dark=(top[(x+12)%w]-top[x-12])/28+.45
-            dark=min(1,max(0,round(dark*4)*.25))
-            lit=mix(shade,fore,dark*.5+.35) if layer==2 else mix(ridge,shade,.5)
-            d.line((x,y,x,h),lit)
-        # Slanted facets shaded towards the foot of each ridge.
-        if layer < 2:
-            for x in range(-36,w+36):
-                y=top[x%w]
-                dark=(top[(x+11)%w]-top[(x-11)%w])/25+.45
-                dark=min(1,max(0,round(dark*4)*.25))
-                offset = int(16*sin(x*pi/128))
-                lit=mix(ridge,shade,dark)
-                if layer==0:
-                    lit=tuple((a+b)//2 for a,b in zip(lit,bytes.fromhex(sunlight)))
-                d.line((x,y,x+offset,y+83),lit,3)
-        for x,y in enumerate(top):
-            dark=(top[(x+11)%w]-top[x-11])/25+.45
-            if layer<2:
-                depth=int((1-dark)*12+20+sin(x*pi/32)*10+rand(-3,3))
-                if index==3:
-                    d.line((x,y,x+int(8*sin(x*pi/128)),y+depth),mix('fff9e2','90b5d4',dark),2)
-                elif index==1:
-                    for dy in [0,4,13,15,28,39]:
-                        d.line((x,y+dy,x,y+dy+1),mix('ffba76',shade,dark))
-                else:
-                    d.line((x,y,x+int(6*sin(x*pi/128)),y+depth),mix(ridge,shade,dark*.82),2)
-        if layer==2:
-            for x in range(0,w,2):
-                d.line((x,top[x],x,top[x]-rand(1,3)), '#'+fore)
-            if index==0:
-                for x in [226,792]:
-                    mill(d,x,top[x]+1)
-                    d.rectangle((x+26,top[x]-9,x+47,top[x]+3),'#aa5b39')
-                    d.polygon([(x+24,top[x]-8),(x+33,top[x]-16),(x+44,top[x]-16),(x+49,top[x]-8)],'#624639')
-                    d.rectangle((x+31,top[x]-7,x+36,top[x]+2),'#523d34')
-                for x in range(10,w-18,7):
-                    if abs(x-226)<60 or abs(x-792)<60 or sin(x/19)<0:
-                        continue
-                    r=rand(3,9)
-                    d.ellipse((x-r,top[x]-2*r,x+r,top[x]+3),'#626836')
-                    d.ellipse((x-r,top[x]-2*r,x+1,top[x]-r),'#a59942')
-            elif index==2:
-                for x in range(24,w-20,45):
-                    joshua(d,x,top[x]+3,rand(10,25),['#675353','#786045','#907652'])
-            elif index==3:
-                for x in range(8,w-8,4):
-                    pine(d,x,top[x]+3,rand(9,31),['#234254','#2a5059','#527778'])
-    # Feather the top into the dynamic sky at high camera angles.
-    card=card.convert("RGBA")
-    d=ImageDraw.Draw(card)
-    for y in range(24):
-        d.line((0,y,w,y),(*mix(sky,sunlight,(y/147)**1.6),round(255*y/24)))
-    return card
-
-
 if __name__=="__main__":
     faces()
     plants()
-    scenes = [
-        ('prairie','4a9eca','ffeab8','91afaf','677d92','77713c'),
-        ('canyon','459bcc','ffe3ac','ed9562','99505a','a9492c'),
-        ('desert','70b4d7','ffdfa3','db9978','845875','bb754c'),
-        ('alpine','468bba','edfbff','72a1c6','455981','2c575d'),
-    ]
-    for i,(name,*colors) in enumerate(scenes):
-        horizon(i,*colors).save(OUT/(name+'.png'),optimize=True)
+    landscape.skies()
+    for index in range(4):
+        landscape.ground(index)
+        landscape.panorama(index,mill,pine,joshua)

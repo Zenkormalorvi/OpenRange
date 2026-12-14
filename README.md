@@ -526,16 +526,21 @@ typical published figures for those loads) and four venues: Prairie Flats
 Each session draws its own weather and its own sun: the light colour,
 shadows and relief shading follow its height and direction. Venues with
 canyon walls (Red Canyon, Alpine Ridge) echo the shot. The sound of the wind
-rises and falls with the gusts. The ground is a smooth-shaded mesh with a
-procedural texture per venue (grass, rock, sand, scree), generated when the
-venue loads. Each venue has its own illustrated horizon and vegetation.
+rises and falls with the gusts. The terrain uses prebuilt grass, sandstone,
+sand and alpine textures. Each venue has its own horizon and vegetation.
 Look for windmills at Prairie Flats, red sandstone at Red Canyon, Joshua
 trees in the Mojave and pine stands on Alpine Ridge.
+
+The light changes between sessions. You may see dawn, sunset, bright
+daylight, cloud cover or fog. Rain falls on the prairie, dust drifts
+through the canyon and desert, and snow falls in the mountains. These
+effects are cosmetic. On High, the clouds drift and plants sway.
 
 Targets use bold edges at a distance and more detailed artwork up close.
 The number tags move aside if they would cover another target. If the
 handheld struggles, **Settings → Scenery detail → Low** thins the vegetation
 and reduces terrain detail while keeping the same target artwork.
+Low also skips airborne particles, cloud drift and foliage movement.
 
 Each session also draws its own temperature, station pressure, humidity
 and a wind that wanders, gusts, and differs between four zones downrange.
@@ -608,6 +613,7 @@ texlua tests/headless.lua . /tmp/shots campaign_flow
 texlua tests/headless.lua . /tmp/shots campaign_targets
 texlua tests/headless.lua . /tmp/shots campaign_marker
 texlua tests/headless.lua . /tmp/shots range_art
+texlua tests/headless.lua . /tmp/shots atmosphere
 texlua tests/headless.lua . /tmp/shots tour_flow
 sh tools/build.sh
 python3 tools/check_release.py

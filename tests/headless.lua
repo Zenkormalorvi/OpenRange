@@ -120,6 +120,10 @@ love.graphics.newImage = function(data)
     local png = file:read("*a")
     file:close()
     assert(png:sub(1, 8) == "\137PNG\r\n\26\n", "Expected a PNG atlas: " .. data)
+    if data:match("/ground%-") then
+      tex_count = tex_count + 1
+      return setmetatable({id=tex_count, png=png}, Image)
+    end
     atlas_count = atlas_count + 1
     return setmetatable({ atlas = atlas_count, png = png }, Image)
   end
@@ -160,12 +164,8 @@ love.graphics.draw = function(obj, q, x, y, rotation, sx, sy)
   local tex = obj.tex
   if tex and not written_tex[tex.id] then
     written_tex[tex.id] = true
-    local f = assert(io.open(OUT .. "/tex_" .. tex.id .. ".rgb", "wb"))
-    f:write(string.pack("<I4I4", tex.data.w, tex.data.h))
-    for i = 1, tex.data.w * tex.data.h do
-      local p = tex.data.px[i] or { 1, 1, 1 }
-      f:write(string.char(math.floor(p[1] * 255 + 0.5), math.floor(p[2] * 255 + 0.5), math.floor(p[3] * 255 + 0.5)))
-    end
+    local f = assert(io.open(OUT .. "/tex_" .. tex.id .. ".png", "wb"))
+    f:write(assert(tex.png))
     f:close()
   end
   local map, v = obj.map, obj.verts
@@ -4559,6 +4559,10 @@ end
 
 function scripts.campaign_targets()
   require("tests.campaign_targets")(app, capture, step, press)
+end
+
+function scripts.atmosphere()
+  require("tests.atmosphere")()
 end
 
 function scripts.range_art()
