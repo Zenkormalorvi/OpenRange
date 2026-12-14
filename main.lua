@@ -11,7 +11,7 @@ local Perf = require("src.perf")
 local Menu = require("src.menu")
 local Campaign = require("src.campaign")
 local CampaignMenu = require("src.campaign_menu")
-local TourMenu = require("src.tour_menu")
+local PostcardMenu = require("src.postcard_menu")
 local Daily = require("src.daily_menu")
 local History = require("src.daily_history")
 local Range = require("src.range")
@@ -183,7 +183,18 @@ local function end_session(self)
   self.paused_range = nil
 end
 
+-- Back from a menu goes up one level. Finishing play goes home.
+function app:back_menu()
+  local parent = self.menu_parent
+  if not parent or self.campaign_visit then return self:go_title() end
+  end_session(self)
+  self.menu_parent = nil
+  parent.cover, parent.campaign = nil, nil
+  self:set_scene(parent)
+end
+
 function app:go_title()
+  self.menu_parent = nil
   end_session(self)
   -- A guide visit can span several screens. Consume the return address
   -- only when leaving the whole activity, never on a change of page.
@@ -210,7 +221,7 @@ function app:close_settings()
   local back = self.settings_return
   self.settings_return = nil
   if back and back.settings_changed then back:settings_changed() end
-  if back and getmetatable(back) == Range then
+  if back and (getmetatable(back) == Range or back.screen == "title") then
     self:set_scene(back)
   else
     self:go_title()
@@ -224,11 +235,11 @@ function app:start_range(mode, rifle, venue, extra)
   self:set_scene(Range.new(opts))
 end
 
-function app:go_tour(card, stop, focus)
+function app:go_postcards()
   A.clear()
   self:save_log()
   if self.save_dirty then self:save() end
-  self:set_scene(TourMenu.new(self, card, stop, focus))
+  self:set_scene(PostcardMenu.new(self))
 end
 
 function app:go_challenges(challenge)
@@ -338,7 +349,10 @@ function app:add_points(n, why)
   local msg = string.format("+%d career points, %s (%s)", n, Shop.money(money), why or "")
   if rank1 ~= rank0 then msg = msg .. ". New rank: " .. rank1 end
   if #new > 0 then msg = msg .. ". Unlocked: " .. table.concat(new, ", ") end
-  self.career_msg = { text = msg, t = 8 }
+  local summary = "+" .. n .. " career points"
+  if rank1 ~= rank0 then summary = summary .. "    /    " .. rank1 end
+  if #new > 0 then summary = summary .. "    /    " .. #new .. " unlocked" end
+  self.career_msg = { text = msg, summary = summary, t = 8 }
   if self.scene and self.scene.note_reward then self.scene:note_reward(n, money, new) end
   self:save()
 end
@@ -482,7 +496,7 @@ function love.update(elapsed)
   Perf.update(elapsed, app.settings.perf)
   local dt = math.min(elapsed, 1 / 20)
   -- Time spent in results, gameplay or a submenu cannot use up a title notice.
-  if app.career_msg and app.scene.screen == "title" and app.scene.sel == 1 then
+  if app.career_msg and app.scene.screen == "title" and not app.scene.page and not app.scene.quitting and not app.storage_notice then
     app.career_msg.t = app.career_msg.t - dt
     if app.career_msg.t <= 0 then app.career_msg = nil end
   end

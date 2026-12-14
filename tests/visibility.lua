@@ -3,10 +3,25 @@
 package.path = "./?.lua;" .. package.path
 local U = require("src.util"); U.settings = {units="yd_mil"}
 local D = require("src.data"); local W = require("src.world")
+love = love or { graphics = {} }
+local Scope = require("src.scope")
 local bad = 0
 for _, v in ipairs(D.venues) do
   for seed = 1, 5 do
     local w = W.new(v, seed)
+    -- Terrain clearance alone missed Prairie T10 obscuring T5. Check
+    -- screen space too, including space for the number tags at 640x480.
+    if v.id == "prairie" then
+      local pixels = Scope.ppr(5)
+      local t5 = w.targets[5]
+      for _, other in ipairs(w.targets) do
+        if other ~= t5 then
+          local span = other.motion and math.atan(other.motion.amp / other.dist) or 0
+          local gap = math.abs(t5.bearing - other.bearing) - span
+          assert(gap * pixels >= 24, "Prairie T" .. other.n .. " overlaps T5 or its label")
+        end
+      end
+    end
     for _, tg in ipairs(w.targets) do
       local worst, at = math.huge, 0
       for f = 3 / tg.dist, 0.98, 0.0005 do

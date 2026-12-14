@@ -49,12 +49,25 @@ recovery and save messages. If saving is disabled, copy the whole save folder
 before checking the SD card, free space and file permissions. Restart after
 resolving the issue. A file with two unreadable copies stays untouched.
 
-## Menu shortcuts
+## Main menu
 
-Use **left and right** on the title to jump between Play, Clubhouse and
-System. Up and down cycle through all 13 choices. Range Day keeps
-the one-button quick start and the Customize shortcut. Clubhouse holds
-the Workshop, Logbook and Wi-Fi Play. System holds Settings and Quit.
+![Open Range title screen](docs/title/fresh.png)
+
+Use **up and down** to choose, **A** to select and **B** to go back.
+On a keyboard use the arrows, **Enter** and **Backspace**. On the title
+screen **B** opens a quit prompt. Confirm with **A** or cancel with **B**.
+
+| Choice | Inside |
+| --- | --- |
+| Campaign | Start, continue or replay the 16 missions |
+| Range Day | Quick Start, Customize, Wind Drill |
+| Competition | Season, Quick Match, PRS, Multiplayer |
+| Challenges | Today's Challenge, Skill Challenges, Field Stage, Local Cup |
+| Clubhouse | Workshop, Logbook, Records and Badges, Postcard Collection |
+| Settings | Feedback, Play rules, System |
+
+**Competition → Multiplayer** offers Local Cup on one handheld and Wi-Fi
+Play on two. The Local Cup under Challenges opens the same event.
 
 In Settings, use **L1 / R1** or **Q / E** to jump between Feedback, Play
 rules and System. Left and right change the highlighted value. Up and down
@@ -62,13 +75,16 @@ still move through the full list.
 
 ## Campaign
 
-The title opens on **Campaign**. Press **A** to start or continue, **X** for
-instant Range Day or **Y** for Tour. On a keyboard these are **Enter**,
-**F** and **G**. All the original modes remain available from the title.
+Campaign is selected on startup. Press **A** to open the current mission.
+Once you finish the campaign the first row changes to **Replay Campaign**.
 
 Campaign has four chapters of four missions. In **First Day**, play until
 the screen says **Result logged**. Press **Start** (Esc on keyboard), then
 choose **Finish mission**. There is no timer or minimum score for this visit.
+
+**Ten Rounds** picks up after T1 with T2, T3 and T4. Later rounds repeat
+some targets before moving farther out. Campaign Field Stages and rival
+exhibitions also progress by distance. Daily Debut uses the shared Daily course.
 
 | Chapter | What to expect |
 | --- | --- |
@@ -90,33 +106,26 @@ choose **Finish mission**. There is no timer or minimum score for this visit.
 - The game saves your best result between missions. Older careers start
   at First Day and keep their existing progress in the other modes.
   Campaign provides each event, so regular venue locks cannot stop your run.
-- Daily and Tour credit follow the regular rules. The two rival events are
+- Daily and postcard credit follow the regular rules. The two rival events are
   exhibitions. Earn at least one point and reach the required place. Ties
   share a place and your active Season standings stay intact.
 
-## Tour
+## Postcard Collection
 
-Press **Y** on any title page (**G** on keyboard), or open **Play → Challenges →
-Tour map**. The Tour has 12 stops across four venues. Past challenge badges
-and qualifying personal bests count immediately. You can keep earning stamps
-through the regular modes too.
+Open **Clubhouse → Postcard Collection**. The collection keeps all 12
+stamps from the former Tour. Each venue has three goals. Challenge badges
+and personal bests automatically count, including those in older saves.
 
-- Choose a venue and press **A** to see its three stops. Left and right switch
-  venues. Up and down select a stop. Press **A** again to start or replay it.
-- On the map, **Y** continues the selected route. If a stop is locked, **Earn
-  points** starts a regular Prairie Flats match. The map shows how many career
-  points you still need. With career locks on, the last venue opens at 200
-  points and its final challenge opens at 400.
-- On results, press **Y** for the next available stop, **A** to retry the
-  same event or **B** to return to the map. The usual payouts apply. Each
-  challenge pays its badge reward only once.
-- Collect three stamps at a venue to earn its postcard. Highlight that venue
-  on the map and press **X** (**F** on keyboard) to use its landscape on the
-  title screen. Press it again to restore the changing scenery.
+- Press **A** on a venue to see its goals. Switch venues with left and
+  right and move between goals with up and down. Each goal shows where
+  to play it in Challenges or Competition.
+- Collect all three stamps at a venue to earn its landscape. In the
+  collection list, press **X** on an earned postcard to pin it to the
+  title screen. Press **X** again to follow the campaign scenery.
 
 ## Season rivals and records
 
-Open **Play → Season** and use **left and right** to turn pages. Before
+Open **Competition → Season** and use **left and right** to turn pages. Before
 entering, meet the five rivals on the Rivals page. After the first event,
 use **up and down** there to compare yourself with each rival. The six boxes
 show your wins, losses and ties against that person in event order.
@@ -138,8 +147,7 @@ If both are still equal, you place ahead of a rival.
 
 ## Daily challenges and Local Cup
 
-Open **Play → Daily** and use **left and right** to switch pages. For a
-quick start, highlight **Daily** on the title screen and press **X**.
+Open **Challenges → Today's Challenge** and use **left and right** to switch pages.
 The challenge changes with the handheld's local date.
 
 - **Today** shows your best score, latest attempt and streak. Press **A**
@@ -226,14 +234,12 @@ cosine of the angle, or just watch your first round.
 
 - **[Campaign](#campaign)** guides you through 16 missions with optional
   visits to the other modes. Each chapter ends with a qualifying match.
-- **Range Day** offers unlimited practice. Confirm on the title row to jump
-  straight into Prairie Flats. An optional first visit goal ends when you ring
-  a plate and open the debrief. Choose **Customize** (X on a pad, F on a
-  keyboard) to pick your rifle and venue.
-- **Match**: five timed stages per venue, one round per called target.
+- **Range Day** offers unlimited practice. Choose **Quick Start** for
+  Prairie Flats or **Customize** to pick a setup and venue.
+- **Quick Match** offers five timed stages per venue, one round per called target.
   Hits score 1 point per 100 yd of distance (scaled by zone, below). Best
   scores are saved per rifle and venue.
-- **PRS course** (Match → rifle → venue, then D-pad left or right): three
+- **Competition → PRS** offers three
   timed stages of six rounds shot off awkward props: a barricade at three
   heights, a pitched roof, a tank trap, a tire stack, a slung rope and finally
   prone. You can see what you are resting on at the edges of the scope
@@ -256,11 +262,11 @@ cosine of the angle, or just watch your first round.
   keeps the points you had. The standings track the rival one place ahead, or
   the runner-up when you lead. After each subsequent event you can see how
   the gap changed. The season is saved between sessions. The top three earn 30, 15 and 8 career points, and the winner the Champion badge.
-- **Wind Drill**: ten rounds at far plates, with a wind call before each.
-- **Field Stage**: five targets at unknown ranges. The DOPE card is yours, the
+- **Range Day → Wind Drill** has ten rounds at far plates, with a wind call before each.
+- **Challenges → Field Stage** has five targets at unknown ranges. The DOPE card is yours, the
   calculator is not, and the rangefinder has three lases. Mil-range off the
   target sizes. Four hits earn the Hunter badge.
-- **Challenges**: eleven named stages with a goal (first-round hit, A-zone
+- **Skill Challenges** has eleven named stages with a goal (first-round hit, A-zone
   hits, gong rings, a moving target, a small plate at 500 yd, and so on).
   Meeting the goal earns a badge and career points. **No Meter** takes the
   weather meter away and sends a gust front through: read the flags and the
@@ -272,7 +278,7 @@ cosine of the angle, or just watch your first round.
 
 ## Wi-Fi play
 
-Title screen → Wi-Fi Play. Two handhelds on the same Wi-Fi network (a phone
+Open **Competition → Multiplayer → Wi-Fi Play**. Two handhelds on the same Wi-Fi network (a phone
 hotspot works). One hosts and shows a four-digit code; the other types the
 code to join. The host picks the rifle, venue and mode (career locks do not
 apply). Game data goes over UDP port 47810, so a firewall must allow it.
@@ -342,7 +348,7 @@ Settings → Forgiving plates makes targets 30% larger.
   better with the number of shots: after 30 he reads the wind within about
   1 mph, after 100 within 0.4 mph and notes gusts. He keeps quiet about the
   wind in matches and drills.
-- **Records and badges** (title screen → Challenges → Records and badges): longest hit per
+- **Records and badges** (Clubhouse → Records and Badges): longest hit per
   rifle, best streak, wind-call accuracy, and fifteen badges.
 
 ## Realism you have to manage
@@ -381,13 +387,13 @@ Settings → Forgiving plates makes targets 30% larger.
   before each shot. You are scored on hits and on how close your calls were;
   the debrief and session summary show whether you tend to call the wind too
   light or too strong.
-- **Logbook** (title screen): every shot is saved (the last 300) with range,
+- **Logbook** (Clubhouse): every shot is saved (the last 300) with range,
   miss, effective wind and your call, plus hit rates by range and rifle.
 - **Session summary** (pause menu): what moved your bullets on average.
 
 ## Rifle Workshop
 
-Title screen → Rifle Workshop builds your own rifle (up to six, saved with
+Clubhouse → Workshop builds your own rifle (up to six, saved with
 your settings). Start from any preset, then set:
 
 - caliber, bullet weight and length, drag model (G1/G7) and ballistic

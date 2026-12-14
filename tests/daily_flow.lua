@@ -36,8 +36,9 @@ return function(app, capture, step, press)
     return r
   end
 
-  for _ = 1, 7 do press("dpdown") end
-  screen("entry", {"A Daily", "X Quick start"})
+  for _ = 1, 3 do press("dpdown") end
+  press("a")
+  screen("entry", {"Today's Challenge", "Local Cup"})
   press("a")
   assert(app.scene.screen == "daily" and app.scene.tab == 1)
   key("right")
@@ -45,8 +46,8 @@ return function(app, capture, step, press)
   key("down"); key("return")
   assert(app.scene.tab == 1)
   press("b")
-  for _ = 1, 7 do press("dpdown") end
-  press("x")
+  assert(app.scene.page == "Challenges" and app.scene.sel == 1)
+  press("a"); press("a")
   local first = finish(33)
   screen("choice", {"Solo results", "Hand to player two"}, {"33", "4 / 6"})
   press("a")

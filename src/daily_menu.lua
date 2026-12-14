@@ -84,7 +84,7 @@ local function browse(self)
   local turn = I.pressed("right") and 1 or (I.pressed("left") and -1)
   local step = I.pressed("down") and 1 or (I.pressed("up") and -1)
   if I.pressed("b") then
-    self.app:go_title()
+    self.app:back_menu()
   elseif turn then
     self.tab = (self.tab - 1 + turn) % 3 + 1
     A.play("click", 0.3)

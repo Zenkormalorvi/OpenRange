@@ -1,5 +1,4 @@
--- Tab jumps are shortcuts only. The original flat list, locks and
--- button mapping must still work from the illustrated menus.
+-- Check the six main choices, nested navigation, locks and button mapping.
 return function(app, screen, step, press)
   local Menu = require("src.menu")
   local D = require("src.data")
@@ -9,31 +8,54 @@ return function(app, screen, step, press)
   end
   local function has(text, phrase) assert(text:find(phrase, 1, true), "missing " .. phrase) end
   local title = screen("play")
-  has(title, "Campaign")
-  has(title, "A Start")
-  has(title, "X Quick start")
-  has(title, '"src":[0,288,154,24]')
-  press("dpdown")
-  local range = screen("range_day")
-  has(range, "A Quick start")
-  has(range, "X Customize")
-  for i = 1, 6 do press("dpdown") end
-  assert(app.scene.sel == 8)
-  local day = screen("daily")
-  has(day, D.venues[tonumber(app:daily_key()) % #D.venues + 1].name)
-  press("dpright")
-  assert(app.scene.sel == 9)
+  local function tap(...)
+    for _,button in ipairs({...}) do press(button) end
+  end
+  local function at(page, row)
+    assert(app.scene.screen=="title" and app.scene.page==page and app.scene.sel==row, tostring(page))
+  end
+  assert(app.scene:count()==6)
+  for _,name in ipairs({"Start Campaign", "Range Day", "Competition", "Challenges", "Clubhouse",
+      "Settings", "A Select", "B Quit", "Mission 1 of 16", '"src":[0,288,154,24]'}) do has(title, name) end
+  for _,name in ipairs({"Tour", "X Quick start", "Wind Drill", "Season", "System", "Rookie"}) do
+    assert(not title:find(name,1,true))
+  end
+  tap("x","y","dpleft","dpright"); at(nil,1)
+  tap("dpdown","a"); at("Range Day",1)
+  has(screen("range_day"), "Quick Start")
+  tap("dpup","a"); assert(app.scene.opts.mode=="drill")
+  press("b"); at("Range Day",3)
+  tap("b","dpdown","a"); at("Competition",1)
+  has(screen("competition"), "Quick Match")
+  tap("a","b"); at("Competition",1)
+  for i=2,3 do
+    tap("dpdown","a")
+    assert(app.scene.opts.mode=="match" and (not not app.scene.opts.prs)==(i==3))
+    press("a")
+    assert(app.scene.screen=="venue")
+    has(screen("format"..i), i==3 and "Best hits" or "Best score")
+    tap("b","b"); at("Competition",i)
+  end
+  tap("dpdown","a"); at("Multiplayer",1)
+  tap("a"); assert(app.scene.tab==3)
+  tap("b","dpdown","a"); assert(app.scene.screen=="versus")
+  tap("b"); at("Multiplayer",2)
+  tap("b"); at("Competition",4)
+  tap("b","dpdown","a"); at("Challenges",1)
+  has(screen("challenges"), "Skill Challenges")
+  tap("dpdown","a"); assert(app.scene.screen=="challenges")
+  tap("b","dpdown","a"); assert(app.scene.opts.mode=="field")
+  tap("b","dpdown","a"); assert(app.scene.tab==3)
+  tap("b","b","dpdown","a"); at("Clubhouse",1)
   has(screen("clubhouse"), "Logbook")
-  press("dpdown")
-  press("dpright")
-  assert(app.scene.sel == 12)
-  has(screen("system"), "Settings")
-  press("dpright")
-  assert(app.scene.sel == 8, "remember Play focus")
-  key("right")
-  assert(app.scene.sel == 10, "remember Clubhouse focus")
+  for i, name in ipairs({"workshop","logbook","records","postcards"}) do
+    press("a"); assert(app.scene.screen==name)
+    press("b"); at("Clubhouse",i)
+    press("dpdown")
+  end
+  key("backspace"); at(nil,5)
   has(screen("keyboard"), "Enter Select")
-  key("right"); key("return")
+  key("down"); key("return")
   local menu = app.scene
   assert(menu.screen == "settings" and menu.sel == 1)
   local prefs = U.serialize(app.settings)
@@ -50,6 +72,17 @@ return function(app, screen, step, press)
   assert(menu.sel == 7 and prefs == U.serialize(app.settings))
   press("b")
   assert(app.scene.screen == "title")
+  at(nil,6)
+  app.career.campaign={1,5}
+  app:go_title()
+  local returning=screen("returning")
+  has(returning,"Continue Campaign")
+  has(returning,"Mission 3 of 16")
+  for i,m in ipairs(require("src.campaign").missions) do app.career.campaign[i]=m.marks[3] end
+  app:go_title()
+  has(screen("completed"),"Replay Campaign")
+  app.career.campaign=nil
+  app:go_title()
 
   -- Check every venue strip, both match formats and the blocked action.
   local ids = { prairie = 0, canyon = 72, desert = 144, alpine = 216 }
@@ -94,10 +127,6 @@ return function(app, screen, step, press)
   end
   assert(seen_lock)
   press("dpdown")
-  has(screen("badges"), "Records and badges")
-  press("a")
-  assert(app.scene.screen == "records")
-  press("b")
-  assert(app.scene.screen == "challenges")
+  assert(menu2.sel==1, "skill challenges wrap without extra menus")
   print("illustrated menu checks passed")
 end

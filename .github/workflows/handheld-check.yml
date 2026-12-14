@@ -26,6 +26,7 @@ jobs:
           lua5.3 tests/season_story.lua
           lua5.3 tests/daily_history.lua
           lua5.3 tests/campaign.lua
+          lua5.3 tests/visibility.lua .
           lua5.3 tests/local_cup.lua
           lua5.3 tests/headless.lua . "$RUNNER_TEMP" handheld
           lua5.3 tests/headless.lua . "$RUNNER_TEMP" results

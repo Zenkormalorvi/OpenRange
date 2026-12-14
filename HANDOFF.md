@@ -1,8 +1,8 @@
 # Open Range: handoff
 
-## Current release
+## Current build
 
-v0.25.0. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
+v0.26.0. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
 
 ## Where to make changes
 
@@ -24,27 +24,28 @@ PortMaster publication. Check the candidate ZIP on the RG35XX Pro before merging
 
 - [ ] Record the commit, release number, package filename, runtime or device, and result.
 - [ ] Start the package with a fresh profile. Read the lower-right version and use the focused primary action.
-- [ ] Confirm Campaign is first. Check X for Range Day and Y for Tour. Open Campaign with A and try the controls guide with X. Return to First Day and check the Finish mission action after one result.
+- [ ] Check that Prairie T5 is clear of T10 on both detail settings. Continue from First Day into Ten Rounds and confirm the first three calls are T2, T3 and T4.
+- [ ] Confirm Campaign is first. Check all six rows and cancel the quit prompt. Open Campaign with A and try the controls guide with X. Return to First Day and check the Finish mission action after one result.
 - [ ] Restart between missions. Check the current mission and the last medal, including with swapped buttons. Try a locked preview and an optional guide visit.
 - [ ] Try each chapter's closing match with career locks on. Check that the two rival exhibitions leave a running Season unchanged. Compare difficulty across chapters with a new player.
 - [ ] Open Settings, change a preference, back out and relaunch. Verify the preference and active input prompts.
-- [ ] Cycle through all four venue headers and read the lock text. Try left/right on the title and Season screens, then L1/R1 in Settings. Verify that repeated up/down still wraps.
+- [ ] Cycle through all four venue headers and read the lock text. Try left/right in Season, then L1/R1 in Settings. Verify that repeated up/down still wraps.
 - [ ] Start play, open the in-game menu, resume, then use the labeled exit action.
 - [ ] Update over a copy of the previous installation and verify prior progress and settings where supported.
-- [ ] Press Y on the title and check Tour stamps against existing records. Replay a completed challenge, check its badge reward stays paid only once, then choose an earned postcard with X and relaunch.
-- [ ] Try Earn points on a locked stop and return to the map. Check the new points total, the next unlock and the button prompts with Swap A/B on.
+- [ ] Open Clubhouse → Postcard Collection and check stamps against existing records. Replay a completed challenge, check its badge reward stays paid only once, then choose an earned postcard with X and relaunch.
+- [ ] Inspect a locked postcard goal. Use Back to return to the same Clubhouse row. Check the button prompts with Swap A/B on.
 - [ ] On Season results, compare the scorecard and standings. Press Y for the next event, then back out before it starts. Check that viewing a rival and returning to results leaves points unchanged.
 - [ ] Open Records after a final. Start another season, relaunch and verify the previous finish, titles and points. Check all five portraits and the win, loss and tie indicators.
 - [ ] On a disposable copy, verify that a damaged primary loads its backup, displays a notice and survives a second restart.
 - [ ] Enable Performance. Record FPS, longest frame and counts over 34 and 50 ms during a minute each on the title, in a busy venue and on results. Check both scenery settings. Aim for sustained 30 FPS or better in play and flag repeated stalls over 50 ms. Repeat with the display off to check input feel.
 - [ ] Read the five-stage scorecard and the bottom of a full Logbook at 640×480. Check for clipped prompts with Swap A/B enabled.
 - [ ] Open Wi-Fi Play on both devices and compare the lobby versions.
-- [ ] Try Daily with A and the quick start with X. Retry with Y, relaunch and check History, the payout and streak. Repeat with Swap A/B on.
+- [ ] Open Challenges → Today’s Challenge and start with A. Retry with Y, relaunch and check History, the payout and streak. Repeat with Swap A/B on.
 - [ ] Share a Daily and a Local Cup. Check the handoff hides the first score, player two opens round two, and a rematch uses the same dates. Leave a Cup in progress and check the career, Daily scores and Logbook.
 
 ## Known issues and next priorities
 
-Physical RG35XX Pro and two-device verification for v0.25.0 are pending.
+Physical RG35XX Pro and two-device verification for v0.26.0 are pending.
 Headless drawing operation counts measure scripted rendering work. Use the
 device for frame pacing and actual draw call measurements.
 
@@ -52,7 +53,25 @@ A long range shooting sim for the Anbernic RG35XX Pro (muOS, 640x480), written
 in LÖVE 11. Ballistics come from a Lua port of the OpenBallistics point-mass
 solver. The release number lives in `src/version.lua`.
 
+## Menu navigation in 0.26.0
+
+`src/title_menu.lua` defines the six choices and their submenus. Use
+`app:back_menu()` to restore a parent menu or guide and `app:go_title()`
+for the default Campaign selection after play. The postcard view in
+`src/postcard_menu.lua` reads existing profile data through `src/tour.lua`.
+The `tour_flow` test covers the collection and the `guide` test covers
+the new navigation. Screens in `docs/title/` come from desktop LÖVE.
+
 ## Test history
+
+For 0.26.0 a desktop walkthrough used synthetic results for all 16 missions.
+An isolated 0.25.0 save with two completed missions, a running Season and
+a pinned landscape survived upgrade, restart and backup recovery.
+
+For 0.25.1 all 30 headless scenarios passed. The packaged 16-mission
+walkthrough used synthetic results. Desktop LÖVE renders at 640×480
+showed T5 clear of T10 at four zoom levels on both detail settings.
+Run `lua tests/visibility.lua .` for spacing and `campaign_flow` for ordering.
 
 For 0.25.0 the scripted walkthrough completed all 16 missions with synthetic
 results, visited every guide destination and checked chapter saves, failed

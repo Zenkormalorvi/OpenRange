@@ -3,7 +3,6 @@
 local A = require("src.audio")
 local Fonts = require("src.fonts")
 local I = require("src.input")
-local Play = require("src.tour_play")
 local Tour = require("src.tour")
 local UI = require("src.guide")
 local G = love.graphics
@@ -27,16 +26,16 @@ local function suggested(card)
   end
 end
 
-function M.new(app, card, stop, selected)
+function M.new(app)
   local data = Tour.snapshot(app)
-  local index = card or selected or focus(data)
+  local index = focus(data)
   local names = {}
   for i, c in ipairs(data.cards) do names[i] = c.venue.name end
   local next_up = suggested(data.cards[index])
   return setmetatable({
-    screen = "tour", app = app, data = data, names = names,
-    page = card and "route" or "map", card = index,
-    stop = stop or (next_up and next_up.index) or 1,
+    screen = "postcards", app = app, data = data, names = names,
+    page = "map", card = index,
+    stop = (next_up and next_up.index) or 1,
   }, M)
 end
 
@@ -46,7 +45,7 @@ function M:update()
   local step = I.pressed("down") and 1 or (I.pressed("up") and -1)
   local turn = I.pressed("right") and 1 or (I.pressed("left") and -1)
   if I.pressed("b") then
-    if map then self.app:go_title() else self.page = "map" end
+    if map then self.app:back_menu() else self.page = "map" end
   elseif step or turn then
     if map or turn then
       self.card = (self.card - 1 + (turn or step)) % #self.names + 1
@@ -56,19 +55,13 @@ function M:update()
       self.stop = (self.stop - 1 + step) % #card.stops + 1
     end
     A.play("click", 0.3)
-  elseif I.pressed("a") or I.pressed("start") then
-    if map then
-      self.page = "route"
-    elseif not Play.start(self.app, self.card, self.stop) then
-      A.play("beep", 0.3)
-    end
+  elseif map and (I.pressed("a") or I.pressed("start")) then
+    self.page = "route"
   elseif map and I.pressed("x") and card.count == #card.stops then
-    Play.pin(self.app, card)
-  elseif I.pressed("y") then
-    if map and card.count == #card.stops then return end
-    local stop = map and suggested(card) or card.stops[self.stop]
-    if not stop.open then Play.start(self.app, self.card)
-    elseif map then Play.start(self.app, self.card, stop.index) end
+    local app, id = self.app, card.venue.id
+    app.settings.postcard = app.settings.postcard == id and "" or id
+    app:save()
+    A.play("click", 0.4)
   end
 end
 
@@ -107,7 +100,7 @@ end
 
 function M:draw_map(card)
   local data, app = self.data, self.app
-  UI.banner(card.venue.id, data.collected == #data.cards and "Tour complete" or "Tour map", "OPEN RANGE    /    CAREER")
+  UI.banner(card.venue.id, "Postcards", "OPEN RANGE    /    CLUBHOUSE")
   text(Fonts.menu, UI.mint, data.count .. " / 12 stamps", 27, 155)
   text(Fonts.menu, UI.ink, data.collected .. " / 4 postcards", 248, 155)
   text(Fonts.menu, UI.gold, app:points() .. " pts", 437, 155, 611)
@@ -131,24 +124,22 @@ function M:draw_map(card)
   if not stop then
     local pinned = app.settings.postcard == card.venue.id
     text(Fonts.menu, UI.mint, card.venue.name .. " postcard collected", 27, 370)
-    notice(app, pinned and "This landscape appears on the title screen." or "Use this landscape on the title screen or open the route to replay.")
+    notice(app, pinned and "This landscape appears on the title screen." or "Use this landscape on the title screen.")
     hint = pinned and "{x} Reset title" or "{x} Set title"
   elseif stop.open then
-    text(Fonts.menu, UI.gold, "Next stop    " .. stop.name .. "    /    " .. stop.goal, 27, 370)
+    text(Fonts.menu, UI.gold, "Next goal    " .. stop.name .. "    /    " .. stop.goal, 27, 370)
     notice(app, "Collect all three stamps to unlock this landscape for the title screen.")
-    hint = "{y} Continue"
   else
     text(Fonts.menu, UI.gold, stop.name .. " needs " .. remaining(stop.need), 27, 370)
-    notice(app, "Preview any route or earn career points in a Prairie Flats match.")
-    hint = "{y} Earn points"
+    notice(app, "Earn career points in Campaign, Competition or Challenges.")
   end
-  UI.footer("{a} View stops", app.campaign_visit and "{b} Campaign" or "{b} Title", hint)
+  UI.footer("{a} View goals", app.campaign_visit and "{b} Campaign" or "{b} Back", hint)
 end
 
-local formats = { challenge = "Challenge", match = "Match", prs = "PRS course" }
+local formats = { challenge = "Challenge", match = "Quick Match", prs = "PRS course" }
 function M:draw_route(card)
   local venue = card.venue
-  UI.banner(venue.id, venue.name, "TOUR    /    " .. card.count .. " OF 3 STAMPS")
+  UI.banner(venue.id, venue.name, "POSTCARDS    /    " .. card.count .. " OF 3 STAMPS")
   UI.tabs(self.names, self.card)
   for i, stop in ipairs(card.stops) do
     local on = self.stop == i
@@ -169,22 +160,13 @@ function M:draw_route(card)
     goal = goal .. "     /     Best " .. (stop.best or "--")
   end
   text(Fonts.menu, UI.ink, goal, 27, 345)
-  if stop.open then
-    local detail
-    if stop.challenge then
-      detail = stop.done and "Badge earned. Replays keep your stamp."
-        or "First clear    +" .. stop.challenge.reward .. " career points and a badge"
-    else
-      detail = "Reach the goal in one event to earn a stamp."
-    end
-    text(Fonts.menu, UI.mint, detail, 27, 372)
-    notice(self.app, "Up/down selects a stop. Left/right changes the venue.")
-    UI.footer(stop.done and "{a} Replay" or "{a} Start", "{b} Tour map")
-  else
-    text(Fonts.menu, UI.danger, "Locked    /    " .. remaining(stop.need) .. " to play", 27, 372)
-    notice(self.app, "Earn points in a Prairie Flats match. Completed stamps stay yours.")
-    UI.footer("{y} Earn points", "{b} Tour map")
-  end
+  local path = stop.challenge and "Challenges  /  Skill Challenges" or
+    "Competition  /  " .. formats[stop.mode]
+  text(Fonts.menu, UI.mint, path, 27, 372)
+  local hint = stop.done and "Stamp collected" or (stop.open and "Complete this goal to earn a stamp."
+    or remaining(stop.need) .. " to unlock")
+  notice(self.app, hint)
+  UI.footer("{move} Browse", "{b} Postcards")
 end
 
 function M:draw()

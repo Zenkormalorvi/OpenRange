@@ -17,7 +17,6 @@ local SeasonResult = require("src.season_result")
 local Story = require("src.season_story")
 local Props = require("src.props")
 local Shop = require("src.shop")
-local TourPlay = require("src.tour_play")
 local Daily = require("src.daily_menu")
 local Campaign = require("src.campaign_menu")
 
@@ -34,7 +33,6 @@ function R.new(opts)
   self.app = opts.app
   self.settings = opts.app.settings
   self.mode = opts.mode
-  self.tour = opts.tour
   self.campaign = opts.campaign
   self.welcome = opts.welcome and "plate" or nil
   self.preset = opts.rifle
@@ -104,23 +102,35 @@ function R.new(opts)
   self.calc = { range = 400 * B.M_PER_YD, angle = 0, speed = 0, clock = 3, field = 1 }
 
   if self.mode == "drill" then
-    -- Wind Drill: ten rounds at plates in the far half of the range; the
-    -- score is hits and how close your wind calls were.
-    local reach = self.dope[#self.dope] and self.dope[#self.dope].range or 0
-    local pool = {}
-    local nt = #self.world.targets
-    for i = math.min(nt, math.ceil(nt / 2)), nt do
-      local tg = self.world.targets[i]
-      if tg.x <= reach and not tg.motion and tg.kind ~= "popper" and tg.w >= 0.2 then pool[#pool + 1] = i end
-    end
-    if #pool == 0 then pool = { 1 } end
     local seq = {}
-    for i = 1, 10 do seq[i] = pool[1 + math.floor(self.rng.next() * #pool) % #pool] end
+    if self.campaign then
+      seq = self:pick_targets(10, false)
+    else
+      -- Standalone Wind Drill keeps its random far-half selection.
+      local reach = self.dope[#self.dope] and self.dope[#self.dope].range or 0
+      local pool = {}
+      local nt = #self.world.targets
+      for i = math.min(nt, math.ceil(nt / 2)), nt do
+        local tg = self.world.targets[i]
+        if tg.x <= reach and not tg.motion and tg.kind ~= "popper" and tg.w >= 0.2 then pool[#pool + 1] = i end
+      end
+      if #pool == 0 then pool = { 1 } end
+      for i = 1, 10 do seq[i] = pool[1 + math.floor(self.rng.next() * #pool) % #pool] end
+    end
     self.drill = { n = 1, total = 10, hits = 0, pending = 0, seq = seq, state = "live", errs = {}, strength = {} }
     self:message("Wind Drill: call the wind in the calculator (Y), then shoot.", 6)
   elseif self.mode == "match" then
+    local stages = D.matches[self.venue.id]
+    if self.campaign and (self.venue.id == "prairie" or self.venue.id == "canyon") then
+      -- Only the opening stage changes. Never edit the shared match table.
+      local original, opening = stages, {}
+      for k, v in pairs(original[1]) do opening[k] = v end
+      opening.seq = self:pick_targets(#opening.seq, false)
+      stages = { opening }
+      for i = 2, #original do stages[i] = original[i] end
+    end
     self.match = {
-      stages = D.matches[self.venue.id], i = 1, state = "brief",
+      stages = stages, i = 1, state = "brief",
       score = 0, hits = 0, shots = 0, results = {},
     }
     self:start_brief()
@@ -270,6 +280,11 @@ function R:pick_targets(n, movers)
     if tg.dist <= reach * 0.97 and (movers or not tg.motion) and tg.w >= 0.2 then pool[#pool + 1] = i end
   end
   if #pool == 0 then pool = { 1 } end
+  -- The dated Daily must stay identical for all players. Other generated
+  -- campaign sequences introduce the next eligible distance in order.
+  if self.campaign and self.mode ~= "daily" then
+    return Campaign.order(self.world.targets, pool, n, self.mode == "drill")
+  end
   local seq, used = {}, {}
   for k = 1, n do
     local pick
@@ -335,7 +350,6 @@ function R:finish_match()
       app:go_season()
     end
   end
-  if self.tour then TourPlay.finish(self) end
 end
 
 function R:season_record(score)
@@ -352,7 +366,6 @@ function R:leave()
     if self.mode == "range" and #self.log > 0 then return Campaign.finish(self) end
     return self.app:go_campaign(self.campaign.index)
   end
-  if self.tour then return TourPlay.leave(self.app, self.tour) end
   if self.cup then return self.app:go_daily(3) end
   if self.daily_key and not self.first_player then return self.app:go_daily() end
   if self.versus then self.versus:bye(); self.versus:close() end
@@ -1175,7 +1188,7 @@ function R:update(dt, elapsed)
         else
           m.state = "summary"
           self:finish_match()
-          if self.tour or self.season or self.campaign then return end
+          if self.season or self.campaign then return end
         end
       end
     elseif m.state == "summary" then
@@ -1457,7 +1470,7 @@ function R:pause_items()
     "Session summary", "Settings",
       self.campaign and (self.mode == "range" and #self.log > 0 and "Finish mission" or "Return to Campaign")
       or (self.cup and "Leave Local Cup") or (self.daily_key and not self.first_player and "Return to Daily")
-      or (self.tour and "Return to Tour") or (self:season_open() and "Quit (your score stands)" or "Quit to title"),
+      or (self:season_open() and "Quit (your score stands)" or "Quit to title"),
   }, locked
 end
 

@@ -1,15 +1,13 @@
 -- Challenge picker. Keep the current event in view when a result returns
--- to the list. The last two entries open Records and the Tour map.
+-- to the list.
 local D = require("src.data")
 local Fonts = require("src.fonts")
 local UI = require("src.guide")
-local Tour = require("src.tour")
 local G = love.graphics
 local M = {}
 
 local VISIBLE, ROW = 8, 29
 local X, W = 308, 312
-local RECORDS = "Records and badges"
 
 local function completed(app, ch)
   return app.career.badges["ch_" .. ch.id] == true
@@ -20,7 +18,7 @@ local function locked(app, ch)
 end
 
 local function draw_list(app, sel)
-  local total = #D.challenges + 2
+  local total = #D.challenges
   local first = math.max(1, math.min(sel - 3, total - VISIBLE + 1))
   G.setFont(Fonts.medium)
   G.setColor(UI.muted)
@@ -30,15 +28,15 @@ local function draw_list(app, sel)
     local ch = D.challenges[i]
     local y = 181 + (i - first) * ROW
     local on = i == sel
-    local closed = ch and locked(app, ch)
-    local done = ch and completed(app, ch)
+    local closed = locked(app, ch)
+    local done = completed(app, ch)
     if on then
       G.setColor(UI.gold)
       G.rectangle("fill", 20, y, 259, ROW - 1, 4)
     end
     G.setColor(on and UI.dark or (closed and UI.muted or UI.ink))
     G.setFont(Fonts.menu)
-    G.print(ch and ch.name or (i == total and "Tour map" or RECORDS), 28, y + 4)
+    G.print(ch.name, 28, y + 4)
     if closed or done then
       G.setFont(Fonts.medium)
       G.setColor(on and UI.dark or (closed and UI.muted or UI.mint))
@@ -98,35 +96,13 @@ end
 
 function M.draw(self)
   local app, ch = self.app, D.challenges[self.sel]
-  local tour = self.sel == #D.challenges + 2
-  local venue = D.venue_by_id(ch and ch.venue or app.settings.venue)
-  UI.banner(venue.id, "Challenges", ch and venue.name or "Career")
+  local venue = D.venue_by_id(ch.venue)
+  UI.banner(venue.id, "Skill Challenges", venue.name)
   draw_list(app, self.sel)
   G.setFont(Fonts.title)
   G.setColor(UI.gold)
-  G.print(ch and ch.name or (tour and "Tour map" or RECORDS), X, 153)
-  if ch then return draw_event(app, ch, venue) end
-  if tour then
-    self.tour = self.tour or Tour.snapshot(app)
-    G.setFont(Fonts.menu)
-    G.setColor(UI.ink)
-    G.printf("Collect three stamps at each venue to earn a postcard for the title screen.", X, 190, W, "left")
-    stat(277, "Stamps", self.tour.count .. " / 12", UI.mint)
-    stat(306, "Postcards", self.tour.collected .. " / 4", UI.mint)
-    stat(335, "Career points", tostring(app:points()))
-    UI.footer("{a} Open", "{b} Back")
-    return
-  end
-
-  G.setFont(Fonts.menu)
-  G.setColor(UI.ink)
-  G.printf("Review your best results, streaks and earned badges.", X, 190, W, "left")
-  stat(260, "Rank", D.rank_for(app:points()))
-  stat(285, "Career points", tostring(app:points()))
-  stat(310, "Best streak", tostring(app.career.records.streak_best or 0))
-  stat(335, "Daily streak", tostring(app.career.daily.streak or 0))
-  draw_progress(app)
-  UI.footer("{a} Open", "{b} Back", "{move} Browse")
+  G.print(ch.name, X, 153)
+  draw_event(app, ch, venue)
 end
 
 return M

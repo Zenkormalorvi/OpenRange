@@ -2,6 +2,8 @@
 return function(app, capture, step, press)
   local C, U = require("src.campaign"), require("src.util")
   local Season = require("src.season")
+  local D = require("src.data")
+  local originalMatches = U.serialize(D.matches)
   local day = "20280229"
   function app:daily_key() return day end
   local function key(k)
@@ -59,8 +61,8 @@ return function(app, capture, step, press)
   assert(app.career.campaign==nil,"unplayed mission must stay open")
 
   -- Open every optional side visit on the way through the route.
-  local pages = { "settings","logbook","daily","records","tour","workshop","challenges","daily",
-    "settings","workshop","versus","tour","season","daily","season","records" }
+  local pages = { "settings","logbook","daily","records","postcards","workshop","challenges","daily",
+    "settings","workshop","versus","postcards","season","daily","season","records" }
   for i,m in ipairs(C.missions) do
     at(i)
     assert(C.status(app).done==i-1)
@@ -76,6 +78,24 @@ return function(app, capture, step, press)
     press("a")
     local event=app.scene
     assert(event.mode==m.mode and event.campaign.index==i)
+    if i==2 or i==4 or i==8 or m.mode=="field" or m.event then
+      local seq = event.drill and event.drill.seq or event.match.stages[1].seq
+      if i==2 then
+        assert(#seq==10 and event:called_target().n==2, "First Day should lead to T2")
+        assert(seq[2]==3 and seq[3]==4, "Ten Rounds should continue to T3 and T4")
+      elseif i==4 then
+        assert(table.concat(seq,",")=="1,2,3,4,5", "Prairie Open should introduce T1 through T5 in order")
+      else
+        assert(seq[1]==1 and seq[2]==2, "Start with the nearest pair in "..m.name)
+      end
+      local previous, seen = 0, {}
+      for _,n in ipairs(seq) do
+        local t = event.world.targets[n]
+        assert(t.dist>=previous, "distance went backwards in "..m.name)
+        assert(t.kind~="popper" or not seen[n], "repeated a reactive target")
+        previous,seen[n]=t.dist,true
+      end
+    end
     if i==3 then
       assert(event.daily_key==day)
       day="20280301"
@@ -126,6 +146,7 @@ return function(app, capture, step, press)
   assert(U.serialize(app.career.season)==season)
   press("a")
   assert(finish(0).grade==0 and C.status(app).complete)
+  assert(U.serialize(D.matches)==originalMatches, "Campaign changed the standalone matches")
   press("b"); at(16)
   app.settings.swap_ab=true; app:apply_settings()
   press("a"); assert(app.scene.screen=="title")

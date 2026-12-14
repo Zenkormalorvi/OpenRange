@@ -2,6 +2,19 @@
 
 The version number lives in `src/version.lua`.
 
+## 0.26.0
+
+- The title opens on Start Campaign, Continue Campaign or Replay Campaign. Six choices fit on one page. Back opens a quit confirmation.
+- Range Day includes Quick Start, Customize and Wind Drill. Competition groups Season, Quick Match, PRS and Multiplayer.
+- Challenges holds today's event, Skill Challenges, Field Stage and Local Cup. Multiplayer also offers Local Cup alongside Wi-Fi Play.
+- Check your rank, points, balance, records and postcards in Clubhouse. The Postcard Collection replaces the separate Tour. Existing stamps, badges and pinned scenery carry over.
+- Back returns to the previous menu row. Campaign guides still return to the mission you were viewing.
+
+## 0.25.1
+
+- Moved T10 to the left on Prairie Flats so its post no longer covers T5. Both targets keep their original distances.
+- Campaign now goes from T1 in First Day to T2 in Ten Rounds. Field Stages, rival exhibitions and the opening stages of Prairie Open and Canyon Classic also start close and progress by distance. Standalone events and the shared Daily keep their original sequences.
+
 ## 0.25.0
 
 - Campaign is the first choice on the title screen. Press A to start or continue, X for Range Day or Y for Tour.
