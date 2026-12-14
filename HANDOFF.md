@@ -2,7 +2,7 @@
 
 ## Current release
 
-v0.21.0. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
+v0.22.0. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
 
 ## Where to make changes
 
@@ -28,6 +28,8 @@ PortMaster publication. Check the candidate ZIP on the RG35XX Pro before merging
 - [ ] Cycle through all four venue headers and read the lock text. Try left/right on the title and Season screens, then L1/R1 in Settings. Verify that repeated up/down still wraps.
 - [ ] Start play, open the in-game menu, resume, then use the labeled exit action.
 - [ ] Update over a copy of the previous installation and verify prior progress and settings where supported.
+- [ ] Press Y on the title and check Tour stamps against existing records. Replay a completed challenge, check its badge reward stays paid only once, then choose an earned postcard with X and relaunch.
+- [ ] Try Earn points on a locked stop and return to the map. Check the new points total, the next unlock and the button prompts with Swap A/B on.
 - [ ] On a disposable copy, verify that a damaged primary loads its backup, displays a notice and survives a second restart.
 - [ ] Enable Performance. Record FPS, longest frame and counts over 34 and 50 ms during a minute each on the title, in a busy venue and on results. Check both scenery settings. Aim for sustained 30 FPS or better in play and flag repeated stalls over 50 ms. Repeat with the display off to check input feel.
 - [ ] Read the five-stage scorecard and the bottom of a full Logbook at 640×480. Check for clipped prompts with Swap A/B enabled.
@@ -35,7 +37,7 @@ PortMaster publication. Check the candidate ZIP on the RG35XX Pro before merging
 
 ## Known issues and next priorities
 
-Physical RG35XX Pro and two-device verification for v0.21.0 are pending.
+Physical RG35XX Pro and two-device verification for v0.22.0 are pending.
 Headless drawing operation counts measure scripted rendering work. Use the
 device for frame pacing and actual draw call measurements.
 
@@ -44,6 +46,13 @@ in LÖVE 11. Ballistics come from a Lua port of the OpenBallistics point-mass
 solver. The release number lives in `src/version.lua`.
 
 ## Test history
+
+For 0.22.0, all 27 scripted scenarios passed, including a Tour run with
+synthetic results. Desktop LÖVE 11.5 at 640×480 loaded a packaged 0.21.0
+profile, credited a badge and a personal best, and kept the chosen postcard
+and Logbook across a restart. In 60 measured frames the fresh title still
+used 15 draw calls per frame and 399,360 bytes of texture memory. Offscreen
+checks covered 1,440 menu frames across 60 configurations.
 
 For 0.21.0, the 26 headless scenarios include `guide` and `season_menu`.
 Desktop LÖVE 11.5 reported 15 draw calls per frame for a fresh title,
@@ -80,6 +89,12 @@ rivals' scores, and typing a rifle code on the D-pad. Since 0.18.0 also: dives
 between two real handhelds, and how visible a small duel silhouette is on the
 real screen. `NOTES-FOR-OWNER.md` has
 the checklist.
+
+## Continuing from 0.22.0
+
+- `src/tour.lua` builds each snapshot from the existing profile. The only new saved value is `settings.postcard`, an earned venue ID or the empty string for automatic title art.
+- `src/tour_menu.lua` handles browsing. `src/tour_play.lua` opens regular events and reads the updated profile after the normal award path runs. `src/tour_result.lua` draws the result. The captures in `docs/tour/` stay outside the handheld package.
+- Run `texlua tests/tour_model.lua` for saved records, lock boundaries and route order. The `tour_flow` scenario exercises navigation, rewards, exits, retries and postcard persistence. The older `tour` scenario remains a general game walkthrough.
 
 ## Continuing from 0.21.0
 

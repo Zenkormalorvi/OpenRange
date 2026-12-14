@@ -4526,7 +4526,7 @@ function scripts.balance()
   print(fails == 0 and "balance checks passed" or (fails .. " checks FAILED"))
 end
 
-function scripts.guide()
+local function guide_checks(module)
   local function screen(name)
     capture(name)
     assert(ncalls < 90, "live scenery on " .. name)
@@ -4535,9 +4535,12 @@ function scripts.guide()
     f:close()
     return text
   end
-  require("tests.guide")(app, screen, step, press)
+  require(module)(app, screen, step, press)
   assert(atlas_count == 1 and quad_count == 5 and tex_count == 0, "art should be reused without terrain")
 end
+
+function scripts.guide() guide_checks("tests.guide") end
+function scripts.tour_flow() guide_checks("tests.tour_flow") end
 
 function scripts.season_menu()
   require("tests.season_menu")(app, capture, step, press)

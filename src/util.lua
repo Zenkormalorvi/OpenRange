@@ -3,6 +3,11 @@ local B = require("ob.ballistics")
 
 local U = {}
 
+-- Match records and the Tour must agree on what counts as a saved score.
+function U.valid_score(n, limit)
+  return type(n) == "number" and n >= 0 and n <= (limit or 100000) and n == math.floor(n)
+end
+
 function U.clamp(x, a, b) if x < a then return a elseif x > b then return b end return x end
 function U.lerp(a, b, t) return a + (b - a) * t end
 function U.sign(x) if x > 0 then return 1 elseif x < 0 then return -1 end return 0 end

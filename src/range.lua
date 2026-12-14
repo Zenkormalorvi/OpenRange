@@ -15,6 +15,7 @@ local Prs = require("src.prs")
 local Season = require("src.season")
 local Props = require("src.props")
 local Shop = require("src.shop")
+local TourPlay = require("src.tour_play")
 
 local G = love.graphics
 local atan2 = math.atan2 or math.atan
@@ -29,6 +30,7 @@ function R.new(opts)
   self.app = opts.app
   self.settings = opts.app.settings
   self.mode = opts.mode
+  self.tour = opts.tour
   self.welcome = opts.welcome and "plate" or nil
   self.preset = opts.rifle
   self.venue = opts.venue
@@ -307,6 +309,7 @@ function R:finish_match()
     app:record_match(self.venue.id, self.preset.id, m.score)
   end
   if self.season then self:season_record(m.score) end
+  if self.tour then TourPlay.finish(self) end
 end
 
 function R:season_record(score)
@@ -319,6 +322,7 @@ function R:season_open() return self.season ~= nil and self.season_live == true 
 
 -- Back to the title (or the season); ends a Wi-Fi session politely.
 function R:leave()
+  if self.tour then return TourPlay.leave(self.app, self.tour) end
   if self.versus then self.versus:bye(); self.versus:close() end
   if self.season then
     -- Once the clock has started the event counts, finished or not.
@@ -1142,6 +1146,7 @@ function R:update(dt, elapsed)
         else
           m.state = "summary"
           self:finish_match()
+          if self.tour then return end
         end
       end
     elseif m.state == "summary" then
@@ -1420,7 +1425,7 @@ function R:pause_items()
   return {
     "Resume",
     (locked and "Position: " or "Position: ") .. self.pos.name .. (locked and " (set by stage)" or ""),
-    "Session summary", "Settings", self:season_open() and "Quit (your score stands)" or "Quit to title",
+    "Session summary", "Settings", self.tour and "Return to Tour" or (self:season_open() and "Quit (your score stands)" or "Quit to title"),
   }, locked
 end
 

@@ -97,7 +97,7 @@ function M:count()
   elseif self.screen == "rifle" then return #self.app:all_rifles()
   elseif self.screen == "workshop" then return #self.app.custom + (#self.app.custom < M.MAX_CUSTOM and 1 or 0) + 2
   elseif self.screen == "goals" then return #D.build_goals
-  elseif self.screen == "challenges" then return #D.challenges + 1
+  elseif self.screen == "challenges" then return #D.challenges + 2
   elseif self.screen == "records" then return #self:badge_list()
   elseif self.screen == "builder" then return Builder.N + 3
   elseif self.screen == "venue" then return #D.venues
@@ -364,6 +364,7 @@ function M:update(dt)
   if I.pressed("down") then self.sel = self.sel % n + 1; A.play("click", 0.3) end
   local s = self.app.settings
   if self.screen == "title" then
+    if I.pressed("y") then self.app:go_tour(); return end
     if Title.turn(self) then return end
     local item = Title.items[self.sel]
     if item == "Range Day" and I.pressed("x") then
@@ -501,8 +502,10 @@ function M:update(dt)
         else
           A.play("beep", 0.3)
         end
-      else
+      elseif self.sel == #D.challenges + 1 then
         app:set_scene(M.new(app, "records"))
+      else
+        app:go_tour()
       end
     elseif I.pressed("b") then app:go_title() end
   elseif self.screen == "records" then
@@ -1220,7 +1223,7 @@ function M:draw()
     G.print("Badges", 350, 30)
     local list = self:badge_list()
     local earned = 0
-    for _, b in ipairs(list) do if c.badges[b.id] then earned = earned + 1 end end
+    for _, b in ipairs(list) do if c.badges[b.id] == true then earned = earned + 1 end end
     G.setFont(Fonts.small)
     G.setColor(0.6, 0.66, 0.7)
     G.print(string.format("%d of %d", earned, #list), 540, 36)
@@ -1235,7 +1238,7 @@ function M:draw()
         G.setColor(1, 0.8, 0.3, 0.18)
         G.rectangle("fill", 344, yy - 2, 266, 16, 3, 3)
       end
-      local got = c.badges[b.id]
+      local got = c.badges[b.id] == true
       G.setColor(got and 0.6 or 0.5, got and 1 or 0.52, got and 0.65 or 0.55)
       G.print((got and "[x] " or "[ ] ") .. b.name, 352, yy)
     end

@@ -9,10 +9,12 @@ local A = require("src.audio")
 local Fonts = require("src.fonts")
 local Perf = require("src.perf")
 local Menu = require("src.menu")
+local TourMenu = require("src.tour_menu")
 local Range = require("src.range")
 local Load = require("src.handload")
 local Shop = require("src.shop")
 local Season = require("src.season")
+local Prs = require("src.prs")
 local Storage = require("src.storage")
 
 local SAVE = "openrange.sav"
@@ -23,7 +25,7 @@ local app = {
     trace = true, labels = true, swap_ab = false, volume = 0.8,
     rifle = "308", venue = "prairie",
     help = "calc", career_locks = true, detail = "high",
-    perf = false,
+    perf = false, postcard = "",
     spotter_style = "standard", slowmo = "slow", ghost = true, forgiving = false,
   },
   scores = {},
@@ -198,6 +200,13 @@ function app:start_range(mode, rifle, venue, extra)
   self:set_scene(Range.new(opts))
 end
 
+function app:go_tour(card, stop, focus)
+  A.clear()
+  self:save_log()
+  if self.save_dirty then self:save() end
+  self:set_scene(TourMenu.new(self, card, stop, focus))
+end
+
 function app:go_challenges(challenge)
   self:go_title()
   local menu = Menu.new(self, "challenges")
@@ -260,7 +269,8 @@ local function score_key(venue, rifle) return venue .. ":" .. rifle end
 
 function app:record_match(venue, rifle, score)
   local k = score_key(venue, rifle)
-  if not self.scores[k] or score > self.scores[k] then self.scores[k] = score end
+  local best = self:best_score(venue, rifle)
+  if not best or score > best then self.scores[k] = score end
   self:add_points(score, "Match")
   self:save()
 end
@@ -335,7 +345,7 @@ end
 
 -- Award a badge once; returns its name if it is new. Pays career points.
 function app:award(id, pts)
-  if self.career.badges[id] then return nil end
+  if self.career.badges[id] == true then return nil end
   self.career.badges[id] = true
   local b = D.badge_by_id(id)
   self:add_points(pts or (b and b.points) or 5, "Badge: " .. (b and b.name or id))
@@ -423,11 +433,12 @@ end
 
 function app:best_prs(venue, rifle)
   local v = self.scores["prs:" .. score_key(venue, rifle)]
-  if type(v) == "number" then return v end
+  if U.valid_score(v, Prs.rounds()) then return v end
 end
 
 function app:best_score(venue, rifle)
-  return self.scores[score_key(venue, rifle)]
+  local v = self.scores[score_key(venue, rifle)]
+  if U.valid_score(v) then return v end
 end
 
 ---------------------------------------------------------------------------

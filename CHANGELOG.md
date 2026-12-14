@@ -2,6 +2,13 @@
 
 The version number lives in `src/version.lua`.
 
+## 0.22.0
+
+- Press Y on the title screen to open a 12-stop Tour. Existing challenge badges and qualifying scores count toward the four venue postcards.
+- Select a collected postcard to make it the title landscape. The game remembers the choice between sessions.
+- Tour results show the event payout, stamps and progress toward the next unlock. Retry, move to the next stop or earn points in a Prairie Flats match.
+- Invalid personal bests and badge entries no longer block a new valid result.
+
 ## 0.21.0
 
 - Four original pixel landscapes and a hand-lettered title share one small texture. Venue selection shows each location, its lock status and the correct maximum distance even when the list is out of order.

@@ -6,6 +6,7 @@ local Fonts = require("src.fonts")
 local I = require("src.input")
 local Season = require("src.season")
 local Shop = require("src.shop")
+local Tour = require("src.tour")
 local UI = require("src.guide")
 local Version = require("src.version")
 local G = love.graphics
@@ -24,7 +25,7 @@ local help = {
   Season = "Compete against five rivals over six events. Progress saves between events.",
   ["Wind Drill"] = "Finish ten rounds and get a report on your consistency.",
   ["Field Stage"] = "Play a short event with five unknown distances and limited help.",
-  Challenges = "Earn a badge for each challenge. Find your records at the end of the list.",
+  Challenges = "Earn badges for challenges. Find records and the Tour map below the events.",
   Daily = "Play today's course solo or pass the handheld to a friend for the same event.",
   ["Rifle Workshop"] = "Manage your saved builds, browse goals or enter a shared code.",
   Logbook = "Review recent results and your career statistics.",
@@ -68,7 +69,7 @@ local function preview(app, item, max_custom)
   elseif item == "Challenges" then
     local earned = 0
     for _, ch in ipairs(D.challenges) do
-      if app.career.badges["ch_" .. ch.id] then earned = earned + 1 end
+      if app.career.badges["ch_" .. ch.id] == true then earned = earned + 1 end
     end
     return "canyon", earned .. " / " .. #D.challenges .. " challenge badges"
   elseif item == "Range Day" then
@@ -122,6 +123,16 @@ end
 function Title.draw(self)
   local app, item, page = self.app, Title.items[self.sel], section(self.sel)
   local id, status = preview(app, item, self.MAX_CUSTOM)
+  if not self.tour_hint then
+    local snapshot = Tour.snapshot(app)
+    self.tour_hint = "{y} Tour  " .. snapshot.count .. " / 12"
+    for _, card in ipairs(snapshot.cards) do
+      if card.venue.id == app.settings.postcard and card.count == #card.stops then
+        self.cover = card.venue.id
+      end
+    end
+  end
+  if self.cover then id = self.cover end
   UI.banner(id)
   UI.tabs(sections, page)
   local last = first[page + 1] and first[page + 1] - 1 or #Title.items
@@ -156,8 +167,8 @@ function Title.draw(self)
     end
   end
   draw_career(app)
-  if item == "Range Day" then UI.footer("{a} Quick start", "{x} Customize", "{move} Move")
-  else UI.footer("{a} Select", "{move} Move") end
+  if item == "Range Day" then UI.footer("{a} Quick start", "{x} Customize", self.tour_hint)
+  else UI.footer("{a} Select", "{move} Move", self.tour_hint) end
   G.setColor(UI.muted)
   G.setFont(Fonts.medium)
   G.printf("v" .. Version.number, 528, 446, 92, "right")

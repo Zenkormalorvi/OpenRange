@@ -64,6 +64,26 @@ In Settings, use **L1 / R1** or **Q / E** to jump between Feedback, Play
 rules and System. Left and right change the highlighted value. Up and down
 still move through the full list.
 
+## Tour
+
+Press **Y** on any title page (**G** on keyboard), or open **Play → Challenges →
+Tour map**. The Tour has 12 stops across four venues. Past challenge badges
+and qualifying personal bests count immediately. You can keep earning stamps
+through the regular modes too.
+
+- Choose a venue and press **A** to see its three stops. Left and right switch
+  venues. Up and down select a stop. Press **A** again to start or replay it.
+- On the map, **Y** continues the selected route. If a stop is locked, **Earn
+  points** starts a regular Prairie Flats match. The map shows how many career
+  points you still need. With career locks on, the last venue opens at 200
+  points and its final challenge opens at 400.
+- On results, press **Y** for the next available stop, **A** to retry the
+  same event or **B** to return to the map. The usual payouts apply. Each
+  challenge pays its badge reward only once.
+- Collect three stamps at a venue to earn its postcard. Highlight that venue
+  on the map and press **X** (**F** on keyboard) to use its landscape on the
+  title screen. Press it again to restore the changing scenery.
+
 ## Performance on the handheld
 
 Turn on **Settings → System → Performance** to see FPS, the longest frame and counts of
@@ -472,10 +492,12 @@ Run the handheld checks from the root of this repository.
 mkdir -p /tmp/shots
 texlua tests/storage.lua
 texlua tests/perf.lua .
+texlua tests/tour_model.lua
 texlua tests/headless.lua . /tmp/shots handheld
 texlua tests/headless.lua . /tmp/shots results
 texlua tests/headless.lua . /tmp/shots guide
 texlua tests/headless.lua . /tmp/shots season_menu
+texlua tests/headless.lua . /tmp/shots tour_flow
 sh tools/build.sh
 python3 tools/check_release.py
 ```
