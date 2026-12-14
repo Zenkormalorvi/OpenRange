@@ -49,9 +49,24 @@ recovery and save messages. If saving is disabled, copy the whole save folder
 before checking the SD card, free space and file permissions. Restart after
 resolving the issue. A file with two unreadable copies stays untouched.
 
+## Menu shortcuts
+
+Use **left and right** on the title to jump between Play, Clubhouse and
+System. Up and down still cycle through all 12 choices. Range Day keeps
+the one-button quick start and the Customize shortcut. Clubhouse holds
+the Workshop, Logbook and Wi-Fi Play. System holds Settings and Quit.
+
+In Season, use **left and right** to browse the schedule and rivals before
+entering, or the standings and last event once results are available.
+Confirm starts the next event from any page during an active season.
+
+In Settings, use **L1 / R1** or **Q / E** to jump between Feedback, Play
+rules and System. Left and right change the highlighted value. Up and down
+still move through the full list.
+
 ## Performance on the handheld
 
-Turn on **Settings → Performance** to see FPS, the longest frame and counts of
+Turn on **Settings → System → Performance** to see FPS, the longest frame and counts of
 frames over 34 and 50 ms in the last sample. The display refreshes about once a
 second. The 50 ms count is included in the 34 ms count. **Lua** measures the
 Lua heap in MiB. **Draws** samples one frame when supported by the runtime.
@@ -459,6 +474,8 @@ texlua tests/storage.lua
 texlua tests/perf.lua .
 texlua tests/headless.lua . /tmp/shots handheld
 texlua tests/headless.lua . /tmp/shots results
+texlua tests/headless.lua . /tmp/shots guide
+texlua tests/headless.lua . /tmp/shots season_menu
 sh tools/build.sh
 python3 tools/check_release.py
 ```

@@ -452,7 +452,7 @@ function love.update(elapsed)
   Perf.update(elapsed, app.settings.perf)
   local dt = math.min(elapsed, 1 / 20)
   -- Time spent in results, gameplay or a submenu cannot use up a title notice.
-  if app.career_msg and app.scene.screen == "title" then
+  if app.career_msg and app.scene.screen == "title" and app.scene.sel == 1 then
     app.career_msg.t = app.career_msg.t - dt
     if app.career_msg.t <= 0 then app.career_msg = nil end
   end

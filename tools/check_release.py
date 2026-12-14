@@ -4,6 +4,7 @@ from zipfile import ZipFile
 
 root = Path(__file__).resolve().parents[1]
 sources = [root / "main.lua", root / "conf.lua"]
+sources.append(root / "src/art/venues.png")
 for directory in ("ob", "src"):
     sources.extend((root / directory).rglob("*.lua"))
 

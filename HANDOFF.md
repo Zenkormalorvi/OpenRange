@@ -2,11 +2,14 @@
 
 ## Current release
 
-v0.20.0. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
+v0.21.0. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
 
 ## Where to make changes
 
-`src/menu.lua` handles the title, Settings and Logbook. `src/range.lua` draws event results.
+`src/menu.lua` routes the menus. The illustrated screens live in
+`src/title_menu.lua`, `src/venue_menu.lua`, `src/challenge_menu.lua`,
+`src/season_menu.lua` and `src/settings_menu.lua`. They share the header,
+tabs, palette and footer in `src/guide.lua`. `src/range.lua` draws event results.
 `main.lua` connects the optional counters in `src/perf.lua` and the two independent
 save slots in `src/storage.lua`. The plain-data reader lives in `src/util.lua`.
 
@@ -22,6 +25,7 @@ PortMaster publication. Check the candidate ZIP on the RG35XX Pro before merging
 - [ ] Record the commit, release number, package filename, runtime or device, and result.
 - [ ] Start the package with a fresh profile. Read the lower-right version and use the focused primary action.
 - [ ] Open Settings, change a preference, back out and relaunch. Verify the preference and active input prompts.
+- [ ] Cycle through all four venue headers and read the lock text. Try left/right on the title and Season screens, then L1/R1 in Settings. Verify that repeated up/down still wraps.
 - [ ] Start play, open the in-game menu, resume, then use the labeled exit action.
 - [ ] Update over a copy of the previous installation and verify prior progress and settings where supported.
 - [ ] On a disposable copy, verify that a damaged primary loads its backup, displays a notice and survives a second restart.
@@ -31,7 +35,7 @@ PortMaster publication. Check the candidate ZIP on the RG35XX Pro before merging
 
 ## Known issues and next priorities
 
-Physical RG35XX Pro and two-device verification for v0.20.0 are pending.
+Physical RG35XX Pro and two-device verification for v0.21.0 are pending.
 Headless drawing operation counts measure scripted rendering work. Use the
 device for frame pacing and actual draw call measurements.
 
@@ -40,6 +44,15 @@ in LÖVE 11. Ballistics come from a Lua port of the OpenBallistics point-mass
 solver. The release number lives in `src/version.lua`.
 
 ## Test history
+
+For 0.21.0, the 26 headless scenarios include `guide` and `season_menu`.
+Desktop LÖVE 11.5 reported 15 draw calls per frame for a fresh title,
+compared with 18 in 0.20.0. Both samples used 640×480, diagnostics off,
+10 warm-up frames and 60 measured frames with the final batch flushed.
+The menu image uses 399,360 bytes of texture memory. The packaged game
+opened a 0.20.0 profile and Logbook, restored both after simulated damage
+and reopened the repaired files. Offscreen checks covered the bounds of
+57 menu states with both keyboard and gamepad prompts.
 
 For 0.20.0, all 24 headless scenarios, visibility, reference and package
 checks passed. The storage and performance tests ran under Lua 5.3 and
@@ -67,6 +80,12 @@ rivals' scores, and typing a rifle code on the D-pad. Since 0.18.0 also: dives
 between two real handhelds, and how visible a small duel silhouette is on the
 real screen. `NOTES-FOR-OWNER.md` has
 the checklist.
+
+## Continuing from 0.21.0
+
+- The four 320×72 landscapes and the wordmark are packed into `src/art/venues.png`. The game draws the selected strip at 2× using nearest filtering. The sheet and all five quads are shared by every screen. The handheld needs only the checked-in PNG.
+- Run `python3 tools/venue_art.py` with Pillow to regenerate the sheet after an art change. Keep its order and dimensions in sync with `src/guide.lua`. Build and check the ZIP afterward.
+- `guide` covers keyboard and controller page jumps, preserved focus, both unit systems, venue and challenge locks, and atlas reuse. `season_menu` covers page navigation, tied results, missing entries and cancellation. The illustration generator and the desktop captures under `docs/menus/` stay outside both game archives.
 
 ## Continuing from 0.20.0
 

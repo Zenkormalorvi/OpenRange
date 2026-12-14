@@ -8,6 +8,7 @@ function F.load()
   F.menu = G.newFont(16)
   F.big = G.newFont(20)
   F.title = G.newFont(26)
+  F.banner = G.newFont(36)
   F.huge = G.newFont(44)
 end
 return F

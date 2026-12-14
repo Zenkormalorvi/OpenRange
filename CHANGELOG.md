@@ -2,6 +2,13 @@
 
 The version number lives in `src/version.lua`.
 
+## 0.21.0
+
+- Four original pixel landscapes and a hand-lettered title share one small texture. Venue selection shows each location, its lock status and the correct maximum distance even when the list is out of order.
+- The title groups all 12 choices under Play, Clubhouse and System. Left and right jump between groups. Up and down keep the same order and wraparound.
+- Season separates the schedule, standings and last event into pages. Challenges shows first-clear rewards, completed badges and the points still needed for locked entries.
+- Settings groups six rows per page. L1 and R1 jump between pages, and keyboard users can use Q and E.
+
 ## 0.20.0
 
 - The title shows your rank, funds and next venue unlock. Menus and scorecards skip live scenery. Settings uses larger labels, and the Logbook calculates totals once per visit.

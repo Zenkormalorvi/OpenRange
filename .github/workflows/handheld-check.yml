@@ -1,8 +1,6 @@
 name: Check handheld build
 
-on:
-  pull_request:
-    branches: [main]
+on: pull_request
 
 permissions:
   contents: read
@@ -25,6 +23,8 @@ jobs:
           lua5.3 tests/perf.lua .
           lua5.3 tests/headless.lua . "$RUNNER_TEMP" handheld
           lua5.3 tests/headless.lua . "$RUNNER_TEMP" results
+          lua5.3 tests/headless.lua . "$RUNNER_TEMP" guide
+          lua5.3 tests/headless.lua . "$RUNNER_TEMP" season_menu
       - name: Verify the PortMaster package
         run: |
           sh tools/build.sh

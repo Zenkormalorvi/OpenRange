@@ -91,9 +91,10 @@ love.graphics = {
   end,
 }
 
--- Meshes and images: recorded as textured triangles (texture data goes to
--- a side file) so render.py can show the ground.
+-- Keep menu atlas allocations separate from procedural terrain textures.
+-- Each capture directory holds its own copy of the images it uses.
 local tex_count = 0
+local atlas_count, quad_count = 0, 0
 local ImageData = {}
 ImageData.__index = ImageData
 function ImageData:setPixel(x, y, r, g, b, a)
@@ -102,7 +103,7 @@ end
 local Image = {}
 Image.__index = Image
 function Image:setWrap() end
-function Image:setFilter() end
+function Image:setFilter(min, mag) self.min, self.mag = min, mag or min end
 function Image:setMipmapFilter() end
 local Mesh = {}
 Mesh.__index = Mesh
@@ -114,14 +115,45 @@ love.image = {
   newImageData = function(w, h) return setmetatable({ w = w, h = h, px = {} }, ImageData) end,
 }
 love.graphics.newImage = function(data)
+  if type(data) == "string" then
+    local file = assert(io.open(GAME .. "/" .. data, "rb"))
+    local png = file:read("*a")
+    file:close()
+    assert(png:sub(1, 8) == "\137PNG\r\n\26\n", "Expected a PNG atlas: " .. data)
+    atlas_count = atlas_count + 1
+    return setmetatable({ atlas = atlas_count, png = png }, Image)
+  end
   tex_count = tex_count + 1
   return setmetatable({ id = tex_count, data = data }, Image)
+end
+love.graphics.newQuad = function(x, y, w, h, sw, sh)
+  assert(x >= 0 and y >= 0 and w > 0 and h > 0 and x + w <= sw and y + h <= sh, "Quad outside atlas")
+  quad_count = quad_count + 1
+  return { x = x, y = y, w = w, h = h, sw = sw, sh = sh }
 end
 love.graphics.newMesh = function(verts, mode, usage)
   return setmetatable({ verts = verts, map = nil, range = nil }, Mesh)
 end
 local written_tex = {}
-love.graphics.draw = function(obj)
+love.graphics.draw = function(obj, q, x, y, rotation, sx, sy)
+  if getmetatable(obj) == Image and obj.atlas then
+    assert(q and q.w and (rotation or 0) == 0, "Expected an unrotated atlas quad")
+    ncalls = ncalls + 1
+    if not rec then return end
+    if obj.png then
+      local f = assert(io.open(OUT .. "/atlas_" .. obj.atlas .. ".png", "wb"))
+      assert(f:write(obj.png))
+      f:close()
+      obj.png = nil
+    end
+    sx, sy = (sx or 1) * tf.s, (sy or sx or 1) * tf.s
+    local filter = math.min(sx, sy) < 1 and obj.min or obj.mag
+    emit(string.format('{"op":"quad","atlas":%d,"src":[%d,%d,%d,%d],"size":[%d,%d],' ..
+      '"x":%.2f,"y":%.2f,"w":%.2f,"h":%.2f,"filter":%s,"c":%s}',
+      obj.atlas, q.x, q.y, q.w, q.h, q.sw, q.sh, X(x or 0), Y(y or 0), q.w * sx, q.h * sy,
+      jstr(filter or "linear"), col()))
+    return
+  end
   if getmetatable(obj) ~= Mesh then return end
   ncalls = ncalls + 1
   if not rec then return end
@@ -4492,6 +4524,23 @@ function scripts.balance()
 
   if os.getenv("BALANCE") == "full" then Bal.report(true) end
   print(fails == 0 and "balance checks passed" or (fails .. " checks FAILED"))
+end
+
+function scripts.guide()
+  local function screen(name)
+    capture(name)
+    assert(ncalls < 90, "live scenery on " .. name)
+    local f = assert(io.open(OUT .. "/" .. name .. ".jsonl"))
+    local text = f:read("*a")
+    f:close()
+    return text
+  end
+  require("tests.guide")(app, screen, step, press)
+  assert(atlas_count == 1 and quad_count == 5 and tex_count == 0, "art should be reused without terrain")
+end
+
+function scripts.season_menu()
+  require("tests.season_menu")(app, capture, step, press)
 end
 
 function scripts.results()
