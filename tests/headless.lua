@@ -91,9 +91,10 @@ love.graphics = {
   end,
 }
 
--- Meshes and images: recorded as textured triangles (texture data goes to
--- a side file) so render.py can show the ground.
+-- Keep menu atlas allocations separate from procedural terrain textures.
+-- Each capture directory holds its own copy of the images it uses.
 local tex_count = 0
+local atlas_count, quad_count = 0, 0
 local ImageData = {}
 ImageData.__index = ImageData
 function ImageData:setPixel(x, y, r, g, b, a)
@@ -102,7 +103,7 @@ end
 local Image = {}
 Image.__index = Image
 function Image:setWrap() end
-function Image:setFilter() end
+function Image:setFilter(min, mag) self.min, self.mag = min, mag or min end
 function Image:setMipmapFilter() end
 local Mesh = {}
 Mesh.__index = Mesh
@@ -114,14 +115,45 @@ love.image = {
   newImageData = function(w, h) return setmetatable({ w = w, h = h, px = {} }, ImageData) end,
 }
 love.graphics.newImage = function(data)
+  if type(data) == "string" then
+    local file = assert(io.open(GAME .. "/" .. data, "rb"))
+    local png = file:read("*a")
+    file:close()
+    assert(png:sub(1, 8) == "\137PNG\r\n\26\n", "Expected a PNG atlas: " .. data)
+    atlas_count = atlas_count + 1
+    return setmetatable({ atlas = atlas_count, png = png }, Image)
+  end
   tex_count = tex_count + 1
   return setmetatable({ id = tex_count, data = data }, Image)
+end
+love.graphics.newQuad = function(x, y, w, h, sw, sh)
+  assert(x >= 0 and y >= 0 and w > 0 and h > 0 and x + w <= sw and y + h <= sh, "Quad outside atlas")
+  quad_count = quad_count + 1
+  return { x = x, y = y, w = w, h = h, sw = sw, sh = sh }
 end
 love.graphics.newMesh = function(verts, mode, usage)
   return setmetatable({ verts = verts, map = nil, range = nil }, Mesh)
 end
 local written_tex = {}
-love.graphics.draw = function(obj)
+love.graphics.draw = function(obj, q, x, y, rotation, sx, sy)
+  if getmetatable(obj) == Image and obj.atlas then
+    assert(q and q.w and (rotation or 0) == 0, "Expected an unrotated atlas quad")
+    ncalls = ncalls + 1
+    if not rec then return end
+    if obj.png then
+      local f = assert(io.open(OUT .. "/atlas_" .. obj.atlas .. ".png", "wb"))
+      assert(f:write(obj.png))
+      f:close()
+      obj.png = nil
+    end
+    sx, sy = (sx or 1) * tf.s, (sy or sx or 1) * tf.s
+    local filter = math.min(sx, sy) < 1 and obj.min or obj.mag
+    emit(string.format('{"op":"quad","atlas":%d,"src":[%d,%d,%d,%d],"size":[%d,%d],' ..
+      '"x":%.2f,"y":%.2f,"w":%.2f,"h":%.2f,"filter":%s,"c":%s}',
+      obj.atlas, q.x, q.y, q.w, q.h, q.sw, q.sh, X(x or 0), Y(y or 0), q.w * sx, q.h * sy,
+      jstr(filter or "linear"), col()))
+    return
+  end
   if getmetatable(obj) ~= Mesh then return end
   ncalls = ncalls + 1
   if not rec then return end
@@ -263,6 +295,7 @@ function scripts.tour()
   app.settings.rifle, app.settings.venue, app.settings.career_locks = "65cm", "prairie", false
   step(10)
   capture("01_title")
+  press("dpdown")
   press("x")                -- Customize Range Day
   capture("02_rifle")
   press("a")                -- 6.5 Creedmoor
@@ -337,7 +370,7 @@ function scripts.tour()
   -- Match at Alpine Ridge with the .308.
   press("start"); press("dpdown"); press("dpdown"); press("dpdown"); press("dpdown"); press("a")
   assert(app.scene.screen == "title", "not at title")
-  press("dpdown"); press("a")           -- Match
+  press("dpdown"); press("dpdown"); press("a") -- Match
   press("dpdown"); press("dpdown"); press("a") -- .308
   press("dpdown"); press("dpdown"); press("dpdown"); press("a") -- Alpine
   local m = app.scene
@@ -519,6 +552,7 @@ function scripts.features()
   check(locked == 5, "5 rifles locked at the start (" .. locked .. ")")
   check(app:unlocked(D.venues[1]) and not app:unlocked(D.venues[2]), "Prairie open, Canyon locked")
   capture("30_title")
+  press("dpdown")
   press("x"); capture("31_rifles_locked")
   press("dpup"); press("dpup")  -- .308 -> 6.5? (index 3 -> 1)
   press("a")
@@ -644,13 +678,13 @@ function scripts.features()
   -- Logbook.
   check(#app.logbook > 10, "logbook has shots (" .. #app.logbook .. ")")
   app:save_log()
-  for _ = 1, 8 do press("dpdown", 1) end
+  for _ = 1, 9 do press("dpdown", 1) end
   press("a")
   assert(app.scene.screen == "logbook", "logbook screen")
   capture("38_logbook")
   press("b")
   -- Settings page with the new entries; low detail.
-  for _ = 1, 10 do press("dpdown", 1) end
+  for _ = 1, 11 do press("dpdown", 1) end
   press("a")
   check(app.scene.screen == "settings", "title opens the settings")
   capture("39_settings")
@@ -678,7 +712,7 @@ function scripts.workshop()
   app.settings.rifle, app.settings.venue = "308", "prairie"
   step(5)
   -- Title -> Rifle Workshop.
-  for _ = 1, 7 do press("dpdown", 1) end
+  for _ = 1, 8 do press("dpdown", 1) end
   capture("50_title")
   press("a")
   check(app.scene.screen == "workshop", "title opens the workshop")
@@ -764,6 +798,7 @@ function scripts.workshop()
   check(#app.custom == 1 and app.custom[1].hand.charge == 3 and app.custom[1].mv > mv0 + 30, "edit saves in place")
   -- Pick it in Range Day and play with it.
   press("b")
+  press("dpdown")
   press("x")  -- Customize Range Day
   check(app.scene.screen == "rifle", "range day rifle list")
   capture("54_rifle_list_custom")
@@ -800,7 +835,7 @@ function scripts.workshop()
   capture("56_unstable_warning")
   -- Delete needs a second press.
   app:go_title(); step(2)
-  for _ = 1, 7 do press("dpdown", 1) end
+  for _ = 1, 8 do press("dpdown", 1) end
   press("a")
   press("x")
   check(#app.custom == 1, "first X only asks")
@@ -1112,6 +1147,7 @@ function scripts.goals()
   -- Use the normal title action and finish its optional objective.
   local Input = require("src.input")
   app:go_title()
+  love.keypressed("down"); step(1); love.keyreleased("down")
   love.keypressed("return"); step(1); love.keyreleased("return")
   local quick = app.scene
   check(quick.mode == "range" and quick.preset.id == "308" and quick.venue.id == "prairie", "Enter quick starts Prairie")
@@ -1121,10 +1157,11 @@ function scripts.goals()
   check(quick.welcome == "debrief", "the first hit advances the welcome objective")
   press("back")
   check(app.career.range_intro_done and quick.overlay == "debrief" and not quick.welcome, "opening the result completes the objective")
-  app:go_title(); press("a")
+  app:go_title(); press("x")
   check(not app.scene.welcome and app.scene.mode == "range", "completed intro stays complete")
   app:go_title()
   app.settings.swap_ab = true; app:apply_settings()
+  press("dpdown")
   press("b")
   check(app.scene.mode == "range" and Input.prompt("{a}/{b}") == "B/A", "swapped pad labels match physical buttons")
   app.settings.swap_ab = false; app:apply_settings()
@@ -3673,7 +3710,7 @@ function scripts.season()
   -- 2. From the title to a new season.
   app:go_title(); step(2)
   capture("189_title")
-  press("dpdown"); press("dpdown"); press("a")
+  press("dpdown"); press("dpdown"); press("dpdown"); press("a")
   check(app.scene.screen == "season", "Season is on the title screen")
   capture("190_season_none")
   press("a")
@@ -4492,6 +4529,98 @@ function scripts.balance()
 
   if os.getenv("BALANCE") == "full" then Bal.report(true) end
   print(fails == 0 and "balance checks passed" or (fails .. " checks FAILED"))
+end
+
+local function guide_checks(module)
+  local function screen(name)
+    capture(name)
+    assert(ncalls < 90, "live scenery on " .. name)
+    local f = assert(io.open(OUT .. "/" .. name .. ".jsonl"))
+    local text = f:read("*a")
+    f:close()
+    return text
+  end
+  require(module)(app, screen, step, press)
+  assert(atlas_count == 1 and quad_count == 5 and tex_count == 0, "art should be reused without terrain")
+end
+
+function scripts.guide() guide_checks("tests.guide") end
+function scripts.tour_flow() guide_checks("tests.tour_flow") end
+
+function scripts.season_menu()
+  require("tests.season_menu")(app, capture, step, press)
+end
+
+function scripts.season_flow()
+  require("tests.season_flow")(app, capture, step, press)
+  assert(atlas_count == 2 and quad_count == 10, "reuse venue and rival sheets")
+end
+
+function scripts.campaign_flow()
+  require("tests.campaign_flow")(app, capture, step, press)
+end
+
+function scripts.daily_flow()
+  require("tests.daily_flow")(app, capture, step, press)
+  assert(atlas_count == 2 and quad_count == 9, "reuse venue and Daily sheets")
+end
+
+function scripts.results()
+  require("tests.results")(app, capture, step, press)
+end
+
+function scripts.handheld()
+  local Menu = require("src.menu")
+  local version = require("src.version").number
+  local function screen(name)
+    capture(name)
+    assert(ncalls < 90, "live scenery drew behind a menu")
+    local input = assert(io.open(OUT .. "/" .. name .. ".jsonl"))
+    local text = input:read("*a")
+    input:close()
+    return text
+  end
+  local title = screen("fresh_title")
+  assert(title:find("v" .. version, 1, true) and title:find("A Start") and title:find("X Quick start")
+    and title:find("Red Canyon in 40 pts"))
+  assert(tex_count == 0 and not app.settings.perf, "boot should not build a venue or enable diagnostics")
+  press("dpup"); press("dpup"); press("a")
+  assert(app.scene.screen == "settings")
+  press("dpup"); press("dpup")
+  assert(Menu.SETTINGS[app.scene.sel].key == "perf")
+  press("dpright"); step(31)
+  assert(screen("perf_settings"):find("30 FPS"), "setting does not show raw frame rate")
+  press("b")
+  assert(require("src.util").deserialize(files["openrange.sav"]).settings.perf)
+  app.storage_notice, app.storage_error = "Profile not saved. Check the SD card.", true
+  app.settings.swap_ab = true; app:apply_settings()
+  local status = screen("storage_warning")
+  assert(status:find("B Start") and status:find("X Quick start") and status:find(app.storage_notice, 1, true)
+    and status:find("30 FPS"))
+  press("dpdown")
+  assert(screen("range_shortcuts"):find("B Quick start"))
+  press("dpup")
+  app.settings.swap_ab = false; app:apply_settings()
+  app.storage_notice, app.storage_error = nil, false
+  for _ = 1, 13 do
+    press("dpdown")
+    love.draw()
+  end
+  assert(app.scene.sel == 1 and tex_count == 0, "all menu rows should wrap without loading scenery")
+
+  for i = 1, 6 do app.custom[i] = { id = "test" .. i, name = "Custom " .. i } end
+  local list = app:all_rifles()
+  for i = 1, 300 do
+    app.logbook[i] = { rifle = list[1 + i % #list].id, hit = i % 3 == 0, rng = i, call = 1, eff = 1 }
+  end
+  app:set_scene(Menu.new(app, "logbook"))
+  capture("full_logbook")
+  local totals = app.scene.totals
+  assert(totals and totals.hits == 100 and #totals.rifles == #list)
+  for _ = 1, 300 do press("dpdown", 1) end
+  love.draw()
+  assert(app.scene.scroll == 278 and app.scene.totals == totals, "scroll to last full page and reuse totals")
+  print("handheld menu checks passed")
 end
 
 local S = scripts[SCRIPT]

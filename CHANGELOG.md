@@ -2,6 +2,48 @@
 
 The version number lives in `src/version.lua`.
 
+## 0.25.0
+
+- Campaign is the first choice on the title screen. Press A to start or continue, X for Range Day or Y for Tour.
+- Play 16 missions across four chapters. Start with an untimed visit and finish with two rival exhibitions, a PRS course and the Desert Open.
+- Open a mission guide with X to check medal goals and visit a related feature. You can finish the entire campaign alone and offline.
+- Bronze opens the next mission. Replay for silver or gold and keep your best result. Exhibition results leave an existing Season intact.
+
+## 0.24.0
+
+- Daily now has Today, History and Local Cup pages. Press X with Daily highlighted on the title screen for a quick start.
+- Review the best and last eight scores for each of the 14 most recent dates played. Older saves keep their existing best and latest scores. Press Y on solo results to retry the same date.
+- Pass one handheld between two players in a Local Cup. The starting player alternates and scores stay hidden through the handoff. Two wins clinch the cup early. A rematch reuses the same dates.
+- Cup games leave the saved career, Daily streak and Logbook untouched. The original one-round handoff still records player one's result.
+
+## 0.23.0
+
+- Five Season rivals have original pixel portraits and react to lead changes, ties, streaks and the final standings. Browse the Rivals page to see your record against each one.
+- The new event result compares two scores and explains the championship gap. Press Y for the next event, A for standings or B for the schedule. Left and right switch to the full scorecard.
+- Records shows the five latest completed seasons and keeps the last finished table from a previous save. Viewing records leaves career rewards unchanged.
+- Save errors remain visible across Season pages and results.
+
+## 0.22.0
+
+- Press Y on the title screen to open a 12-stop Tour. Existing challenge badges and qualifying scores count toward the four venue postcards.
+- Select a collected postcard to make it the title landscape. The game remembers the choice between sessions.
+- Tour results show the event payout, stamps and progress toward the next unlock. Retry, move to the next stop or earn points in a Prairie Flats match.
+- Invalid personal bests and badge entries no longer block a new valid result.
+
+## 0.21.0
+
+- Four original pixel landscapes and a hand-lettered title share one small texture. Venue selection shows each location, its lock status and the correct maximum distance even when the list is out of order.
+- The title groups all 12 choices under Play, Clubhouse and System. Left and right jump between groups. Up and down keep the same order and wraparound.
+- Season separates the schedule, standings and last event into pages. Challenges shows first-clear rewards, completed badges and the points still needed for locked entries.
+- Settings groups six rows per page. L1 and R1 jump between pages, and keyboard users can use Q and E.
+
+## 0.20.0
+
+- The title shows your rank, funds and next venue unlock. Menus and scorecards skip live scenery. Settings uses larger labels, and the Logbook calculates totals once per visit.
+- Results give each stage its own row and keep career rewards, rank changes and unlocks visible until you leave. The title's career notice waits until you get back.
+- Settings → Performance adds an optional one-second view of frame times, FPS, Lua memory and draw calls. It starts off.
+- The profile and Logbook keep separate verified backups and skip unchanged writes. The title reports recovery and save errors. Saves load as plain data using the existing file format.
+
 ## 0.19.1
 
 - The title footer reserves space for the release number. Wi-Fi menus show the installed version so players can compare devices before joining.

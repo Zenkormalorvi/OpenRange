@@ -13,7 +13,13 @@ local Spotter = require("src.spotter")
 local Duel = require("src.duel")
 local Prs = require("src.prs")
 local Season = require("src.season")
+local SeasonResult = require("src.season_result")
+local Story = require("src.season_story")
 local Props = require("src.props")
+local Shop = require("src.shop")
+local TourPlay = require("src.tour_play")
+local Daily = require("src.daily_menu")
+local Campaign = require("src.campaign_menu")
 
 local G = love.graphics
 local atan2 = math.atan2 or math.atan
@@ -28,6 +34,8 @@ function R.new(opts)
   self.app = opts.app
   self.settings = opts.app.settings
   self.mode = opts.mode
+  self.tour = opts.tour
+  self.campaign = opts.campaign
   self.welcome = opts.welcome and "plate" or nil
   self.preset = opts.rifle
   self.venue = opts.venue
@@ -161,6 +169,9 @@ function R.new(opts)
     elseif self.mode == "daily" then
       self.daily_key = opts.daily_key
       self.first_player = opts.first_player
+      self.cup = opts.cup
+      self.guest = self.first_player ~= nil or self.cup ~= nil
+      if self.cup then self.cup_round, self.cup_player = self.cup.round, self.cup.player end
       local n = tonumber(opts.daily_key) or 0
       st = { name = "Daily " .. tostring(opts.daily_key):gsub("^(%d%d%d%d)(%d%d)(%d%d)$", "%1-%2-%3"),
         pos = D.positions[(math.floor(n / 3) % 3) + 1].id, time = 240, seq = self:pick_targets(6, true),
@@ -178,6 +189,8 @@ function R.new(opts)
       score = 0, hits = 0, shots = 0, results = {},
     }
     self:start_brief()
+  elseif self.campaign then
+    self:message("First Day    /    No time limit", 4)
   elseif self.welcome then
     self:message("Welcome to Prairie Flats. Ring any plate.", 6)
   elseif self.rifle.sg and self.rifle.sg < 1.2 then
@@ -188,6 +201,8 @@ function R.new(opts)
   if opts.season then
     -- A season event: the rivals shoot it now, on these targets.
     self.season, self.event = opts.season, opts.event
+    self.previous_result = opts.previous_result
+    if not self.campaign then self.story = Story.snapshot(self.season) end
     self.help = Season.help(self.settings)
     self.rivals = Season.field(self, opts.event, self.help)
   end
@@ -196,6 +211,19 @@ end
 
 function R:message(text, secs)
   self.msg, self.msg_t = text, secs or 4
+end
+
+-- A finish can pay several times (score, badges, season bonus). Keep the
+-- whole event here, independent of the title's temporary announcement.
+function R:note_reward(points, money, unlocked)
+  if self.guest or not (self.match or self.drill) then return end
+  local r = self.reward or { points = 0, money = 0 }
+  r.points, r.money = r.points + points, r.money + money
+  if #unlocked > 0 then
+    r.unlocks = (r.unlocks and r.unlocks .. ", " or "Unlocked    ") .. table.concat(unlocked, ", ")
+  end
+  r.text = string.format("+%d career points    +%s", r.points, Shop.money(r.money))
+  self.reward = r
 end
 
 ---------------------------------------------------------------------------
@@ -221,7 +249,10 @@ end
 function R:go_live()
   local m = self.match
   m.state = "live"
-  if self.season then self.season_live = true end
+  if self.season then
+    self.season_live = true
+    self.previous_result, self.story = nil, nil
+  end
   -- On a PRS stage you start by getting onto the first prop.
   if m.stages[m.i].legs then self.settle = 0 end
   if m.stages[m.i].front then
@@ -255,6 +286,7 @@ end
 -- The end of a single-stage mode (or a whole match): records and rewards.
 function R:finish_match()
   local m, app = self.match, self.app
+  if self.campaign and self.campaign.finished then return end
   if self.challenge then
     local ch = self.challenge
     m.goal_ok = D.goal_met(ch.goal, m)
@@ -276,10 +308,9 @@ function R:finish_match()
     app:add_points(m.score, "Versus")
     app:save()
   elseif self.daily_key then
-    local first = not (app.career.daily.best and app.career.daily.best[self.daily_key])
-    if self.first_player then return end
-    self.previous_daily = app:record_daily(self.daily_key, m.score)
-    if first then app:add_points(m.score, "Daily") end
+    if self.guest or self.daily_recorded then return end
+    self.daily_recorded = true
+    self.previous_daily, self.prior_best = app:record_daily(self.daily_key, m.score, true)
   elseif self.field then
     if m.hits >= 4 then m.badge = app:award("hunter") end
     app:add_points(m.score, "Field Stage")
@@ -288,11 +319,23 @@ function R:finish_match()
     if m.score >= Prs.BADGE_HITS then m.badge = app:award("positional") end
     app:record_prs(self.venue.id, self.preset.id, m.score)
   elseif self.mode == "season" then
-    app:add_points(m.score, "Season event")
+    app:add_points(m.score, self.campaign and "Exhibition" or "Season event")
   else
     app:record_match(self.venue.id, self.preset.id, m.score)
   end
-  if self.season then self:season_record(m.score) end
+  if self.campaign then return Campaign.finish(self) end
+  if self.season then
+    self:season_record(m.score)
+    if self.season_info then
+      A.clear()
+      app:save_log()
+      for i, row in ipairs(m.results) do row.name = m.stages[i].name end
+      app:set_scene(SeasonResult.new(app, self.season, self.reward, m.results, self.season_info))
+    else
+      app:go_season()
+    end
+  end
+  if self.tour then TourPlay.finish(self) end
 end
 
 function R:season_record(score)
@@ -305,8 +348,19 @@ function R:season_open() return self.season ~= nil and self.season_live == true 
 
 -- Back to the title (or the season); ends a Wi-Fi session politely.
 function R:leave()
+  if self.campaign then
+    if self.mode == "range" and #self.log > 0 then return Campaign.finish(self) end
+    return self.app:go_campaign(self.campaign.index)
+  end
+  if self.tour then return TourPlay.leave(self.app, self.tour) end
+  if self.cup then return self.app:go_daily(3) end
+  if self.daily_key and not self.first_player then return self.app:go_daily() end
   if self.versus then self.versus:bye(); self.versus:close() end
   if self.season then
+    if self.previous_result and not self.season_live then
+      A.clear()
+      return self.app:set_scene(self.previous_result)
+    end
     -- Once the clock has started the event counts, finished or not.
     if self:season_open() then
       local m = self.match
@@ -686,7 +740,7 @@ function R:resolve(fl)
     text = scored and "Hit." or (hit and not counts and "Edge." or "Miss.")
   end
   self:message(text, 5)
-  if not self.first_player then
+  if not self.guest then
     self.app:note_spotter_shot()
     self.spotter_level = Spotter.level(self.app.career.spotter_n)
   end
@@ -695,9 +749,9 @@ function R:resolve(fl)
     self.hits = self.hits + 1
     if zone and Targets.ZONE_VALUE[zone] then self.zones[zone] = (self.zones[zone] or 0) + 1 end
     if self.welcome == "plate" then self.welcome = "debrief" end
-    local rec = not self.first_player and self.app:note_hit(self, tg_hit, zone)
+    local rec = not self.guest and self.app:note_hit(self, tg_hit, zone)
     if rec then self:message(text .. "   " .. rec, 7) end
-  elseif not self.first_player then
+  elseif not self.guest then
     self.app:note_miss()
   end
 
@@ -837,7 +891,7 @@ function R:make_debrief(fl)
   self.debriefs[#self.debriefs + 1] = db
   if #self.debriefs > 30 then table.remove(self.debriefs, 1) end
   if self.overlay ~= "debrief" then self.db_i = #self.debriefs end
-  if not self.first_player and self.app.log_shot then
+  if not self.guest and self.app.log_shot then
     pcall(self.app.log_shot, self.app, self, fl, db)
   end
   return db
@@ -1062,19 +1116,8 @@ function R:update(dt, elapsed)
     elseif I.pressed("b") then self:leave() end
     return
   end
-  if self.daily_key and self.match.state == "done" and #self.flights == 0 then
-    local m = self.match
-    if I.pressed("a") then
-      m.state = "summary"
-      self:finish_match()
-    elseif not self.first_player and I.pressed("x") then
-      self:finish_match()
-      self.app:save_log()
-      self.app:start_range("daily", self.preset, self.venue, {
-        seed = tonumber(self.daily_key), daily_key = self.daily_key, first_player = { score = m.score, hits = m.hits },
-      })
-    end
-    return
+  if self.daily_key and not self.campaign and self.match.state == "done" and #self.flights == 0 then
+    return Daily.finish(self)
   end
   self.time = self.time + dt
   local w = self.world
@@ -1100,7 +1143,11 @@ function R:update(dt, elapsed)
 
   local m = self.match
   if self.drill and self.drill.state == "done" then
-    if I.pressed("a") and #self.flights == 0 then I.consume("a"); self.app:go_title(); return end
+    if I.pressed("a") and #self.flights == 0 then
+      I.consume("a")
+      if self.campaign then return Campaign.finish(self) end
+      return self.app:go_title()
+    end
   end
   if m then
     if m.state == "brief" then
@@ -1128,6 +1175,7 @@ function R:update(dt, elapsed)
         else
           m.state = "summary"
           self:finish_match()
+          if self.tour or self.season or self.campaign then return end
         end
       end
     elseif m.state == "summary" then
@@ -1406,7 +1454,10 @@ function R:pause_items()
   return {
     "Resume",
     (locked and "Position: " or "Position: ") .. self.pos.name .. (locked and " (set by stage)" or ""),
-    "Session summary", "Settings", self:season_open() and "Quit (your score stands)" or "Quit to title",
+    "Session summary", "Settings",
+      self.campaign and (self.mode == "range" and #self.log > 0 and "Finish mission" or "Return to Campaign")
+      or (self.cup and "Leave Local Cup") or (self.daily_key and not self.first_player and "Return to Daily")
+      or (self.tour and "Return to Tour") or (self:season_open() and "Quit (your score stands)" or "Quit to title"),
   }, locked
 end
 
@@ -1578,7 +1629,8 @@ function R:draw_hud()
       label("YOUR SPOT", RX, 160)
       value(Duel.SPOT_NAME[d.mine], RX, 176, amber, Fonts.medium)
     else
-      if self.mode == "season" then label("EVENT " .. self.event .. "/" .. #Season.EVENTS, RX, 116)
+      if self.campaign and self.season then label("EXHIBITION", RX, 116)
+      elseif self.mode == "season" then label("EVENT " .. self.event .. "/" .. #Season.EVENTS, RX, 116)
       else label("STAGE " .. m.i .. "/" .. #m.stages, RX, 116) end
       value(st.short or st.name, RX, 130, nil, Fonts.medium)
       local tg = self:called_target()
@@ -1593,7 +1645,7 @@ function R:draw_hud()
       label("YOU / " .. self.duel.target, RX, 310)
       value(tostring(m.stage_points), RX, 324)
     else
-      label("SCORE", RX, 310)
+      label(self.campaign and self.campaign.target and ("GOAL  " .. self.campaign.target) or "SCORE", RX, 310)
       value(tostring(m.score + (m.state == "live" and m.stage_points or 0)), RX, 324)
     end
     if self.versus then
@@ -1625,13 +1677,21 @@ function R:draw_hud()
   label(self.venue.name, RX, 420)
   label(({ match = "Match", prs = "PRS", drill = "Wind Drill", versus = "Versus", challenge = "Challenge", daily = "Daily", field = "Field Stage", season = "Season" })[self.mode] or "Range Day", RX, 434)
 
-  if self.welcome then
+  if self.campaign and self.mode == "range" then
+    G.setFont(Fonts.medium)
+    G.setColor(1, 0.9, 0.6)
+    G.printf(I.prompt(#self.log > 0 and "Result logged    /    {start} then Finish mission"
+      or "First Day    /    Log one result"), 72, 16, 496, "center")
+  elseif self.welcome then
     G.setFont(Fonts.medium)
     G.setColor(1, 0.9, 0.6)
     local goal = self.welcome == "plate" and "First Range Day: ring any plate" or I.prompt("Plate rung! Open the result with {select}")
-    G.printf(goal, 72, 12, 496, "center")
+    G.printf(goal, 72, 16, 496, "center")
   end
-  -- Message line.
+  self:draw_message()
+end
+
+function R:draw_message()
   if self.msg and self.msg_t > 0 then
     G.setFont(Fonts.medium)
     local tw = Fonts.medium:getWidth(self.msg)
@@ -1735,6 +1795,53 @@ function R:draw_list()
   end
 end
 
+-- Reserve a row for each stage and each note. The score has its own header
+-- even when all five stages and several unlocks are on screen together.
+local ROW = 24
+local function result_card(self, title, rows, hint)
+  local r = self.reward
+  local unlocks = self.settings.career_locks and r and r.unlocks
+  local h = 200 + rows * ROW + (unlocks and 42 or 0)
+  local top = math.floor((480 - h) / 2)
+  local body, bottom = top + 88, top + h
+  local footer = body + rows * ROW + 10
+  G.setColor(0.08, 0.15, 0.14)
+  G.rectangle("fill", 0, 0, 640, 480)
+  panel(36, top, 568, h, 1)
+  G.setFont(Fonts.medium)
+  G.setColor(0.74, 0.8, 0.84)
+  G.print(self.venue.name, 58, top + 14)
+  G.printf(self.drill and "HITS" or "SCORE", 450, top + 14, 132, "right")
+  G.setFont(Fonts.title)
+  G.setColor(1, 0.85, 0.4)
+  G.print(title, 58, top + 34)
+  local score = self.drill and (self.drill.hits .. "/" .. self.drill.total) or tostring(self.match.score)
+  G.printf(score, 450, top + 34, 132, "right")
+  G.setColor(0.30, 0.35, 0.38)
+  G.rectangle("fill", 58, top + 76, 524, 1)
+  G.rectangle("fill", 58, footer - 8, 524, 1)
+
+  local total, earned = self.app:points(), r and r.points or 0
+  local rank = D.rank_for(total)
+  local promoted = rank ~= D.rank_for(total - earned)
+  G.setFont(Fonts.menu)
+  if r then G.setColor(0.65, 1, 0.75) else G.setColor(0.8, 0.85, 0.88) end
+  G.print(r and r.text or "No new career points", 58, footer + 3)
+  G.printf(total .. " total", 400, footer + 3, 182, "right")
+  G.setColor(0.9, 0.92, 0.9)
+  G.print((promoted and "New rank    " or "Rank    ") .. rank, 58, footer + 27)
+  if unlocks then
+    G.setColor(1, 0.86, 0.52)
+    G.setFont(Fonts.medium)
+    G.printf(unlocks, 58, footer + 52, 524)
+  end
+  G.setColor(1, 1, 1)
+  G.setFont(Fonts.menu)
+  G.print(I.prompt(hint), 58, bottom - 36)
+  G.setColor(0.92, 0.92, 0.88)
+  return body
+end
+
 function R:draw_match_overlay()
   local m = self.match
   if not m then return end
@@ -1743,7 +1850,7 @@ function R:draw_match_overlay()
     panel(130, 110, 380, 230, 0.93)
     G.setFont(Fonts.small)
     G.setColor(0.6, 0.66, 0.7)
-    G.print(self.duel and ("BEST OF " .. Duel.ROUNDS) or (self.mode == "season" and ("EVENT " .. self.event .. " OF " .. #Season.EVENTS))
+    G.print(self.campaign and self.season and "CAMPAIGN EXHIBITION" or self.duel and ("BEST OF " .. Duel.ROUNDS) or (self.mode == "season" and ("EVENT " .. self.event .. " OF " .. #Season.EVENTS))
       or ("STAGE " .. m.i .. " OF " .. #m.stages), 146, 122)
     G.setFont(Fonts.title)
     G.setColor(1, 0.85, 0.4)
@@ -1764,6 +1871,8 @@ function R:draw_match_overlay()
     if m.single then
       if self.challenge then
         rule = string.format("Goal: %s. Reward: badge and %d points.", D.goal_text(self.challenge.goal), self.challenge.reward)
+      elseif self.cup then
+        rule = "Local Cup    /    Round " .. self.cup_round .. "    /    Player " .. self.cup_player
       elseif self.daily_key then
         local best = self.app.career.daily.best and self.app.career.daily.best[self.daily_key]
         rule = self.first_player and "Player two. The scores will be revealed together."
@@ -1775,13 +1884,16 @@ function R:draw_match_overlay()
           or "Both of you shoot the same stage. Timer starts on {a}."
       end
     end
-    if self.season then
+    if self.campaign then
+      rule = "Mission " .. self.campaign.index .. "    /    " .. self.campaign.goal
+    elseif self.season then
       rule = string.format("Season event %d of %d. Once the clock starts, it counts.", self.event, #Season.EVENTS)
     end
     G.printf(I.prompt(rule), 146, 280, 350)
     G.setColor(1, 1, 1)
     G.setFont(Fonts.medium)
-    G.print(I.prompt("{a} Start stage     {b} Leave"), 146, 306)
+    G.print(I.prompt(self.previous_result and "{a} Start stage     {b} Results" or "{a} Start stage     {b} Leave"), 146, 306)
+    if self.story then SeasonResult.comment(self.story) end
   elseif m.state == "break" then
     local d = self.duel
     local r = d.history[#d.history]
@@ -1797,24 +1909,18 @@ function R:draw_match_overlay()
     G.print(string.format(Duel.over(d) and "Final result in %d" or "Next round in %d", math.max(1, math.ceil(d.break_t))), 186, 266)
   elseif m.state == "summary" and self.duel then
     local d, v = self.duel, self.versus
-    panel(150, 110, 340, 240, 0.95)
-    G.setFont(Fonts.title)
-    G.setColor(1, 0.85, 0.4)
-    G.print("Sniper duel", 166, 122)
-    G.setFont(Fonts.medium)
-    G.setColor(0.92, 0.92, 0.88)
+    local y = result_card(self, "Sniper duel", math.max(1, #d.history) + 2, "{a} Back to title")
     for i, r in ipairs(d.history) do
       G.print(string.format("Round %d    %d - %d    %s", i, r.me, r.them,
-        r.who == "me" and "yours" or (r.who == "them" and "theirs" or "drawn")), 166, 140 + i * 26)
+        r.who == "me" and "yours" or (r.who == "them" and "theirs" or "drawn")), 58, y)
+      y = y + ROW
     end
-    if #d.history == 0 then G.print("No round was finished.", 166, 166) end
-    G.print(string.format("Rounds %d - %d    Points %d", d.wins.me, d.wins.them, m.score), 166, 258)
+    if #d.history == 0 then G.print("No round was finished.", 58, y); y = y + ROW end
+    G.print(string.format("Rounds %d - %d", d.wins.me, d.wins.them), 58, y)
     local res = m.versus_result
     if res == "win" then G.setColor(0.6, 1, 0.65) elseif res == "loss" then G.setColor(1, 0.6, 0.5) else G.setColor(1, 0.9, 0.5) end
     G.printf(d.lost and ("Lost contact with " .. (v.peer_name or "the other shooter") .. ".")
-      or (res == "win" and (m.badge and "You win! Duelist badge." or "You win!") or (res == "loss" and "They win." or "A tie.")), 166, 290, 310)
-    G.setColor(1, 1, 1)
-    G.print(I.prompt("{a} Back to title"), 166, 320)
+      or (res == "win" and (m.badge and "You win! Duelist badge." or "You win!") or (res == "loss" and "They win." or "A tie.")), 58, y + ROW, 524)
   elseif m.state == "done" then
     local r = m.results[m.i]
     panel(170, 150, 300, 150, 0.93)
@@ -1828,43 +1934,46 @@ function R:draw_match_overlay()
     G.setColor(1, 1, 1)
     G.print(#self.flights > 0 and "(waiting for impact...)" or I.prompt("{a} Continue"), 186, 266)
   elseif m.state == "summary" then
-    panel(150, 110, 340, self.season and 264 or 240, 0.95)
-    G.setFont(Fonts.title)
-    G.setColor(1, 0.85, 0.4)
-    G.print(m.single and m.stages[1].name or (self.mode == "prs" and "Course complete" or "Match complete"), 166, 122)
-    G.setFont(Fonts.medium)
-    G.setColor(0.92, 0.92, 0.88)
-    for i, r in ipairs(m.results) do
-      G.print(string.format("%-14s %d/%d   %d pts", m.stages[i].name, r.hits, r.of, r.points), 166, 160 + i * 24)
-    end
-    G.setColor(1, 1, 1)
-    local si = self.season_info
-    G.print("Score " .. m.score .. (si and ("      " .. Season.ordinal(si.place) .. " of " .. (#Season.RIVALS + 1)) or ""), 166, 270)
-    G.setColor(0.6, 0.66, 0.7)
-    if self.season then
-      if si and si.over then
-        if si.final == 1 then G.setColor(0.6, 1, 0.65) else G.setColor(1, 0.9, 0.5) end
-        G.print(si.final == 1 and string.format("You win the season! +%d points", si.bonus)
-          or string.format("Season over: you finished %s.%s", Season.ordinal(si.final),
-            si.bonus > 0 and string.format(" +%d points", si.bonus) or ""), 166, 294)
-      elseif si and si.place == 1 then
-        G.setColor(0.6, 1, 0.65)
-        G.print("You won the event!", 166, 294)
-      elseif si then
-        G.print(string.format("Winner here: %s, %d", si.winner, si.best), 166, 294)
+    local title = m.single and m.stages[1].name or (self.mode == "prs" and "Course complete" or "Match complete")
+    local hint = self.challenge and "{a} Try again    {b} Challenges" or "{a} Back to title"
+    local rows = m.single and 1 or (1 + #m.results)
+    local y = result_card(self, title, rows + 1, hint)
+    if m.single then
+      G.print(string.format("Hits    %d of %d", m.hits, #m.stages[1].seq), 58, y)
+    else
+      G.setFont(Fonts.medium)
+      G.setColor(0.74, 0.8, 0.84)
+      G.print("STAGE", 58, y)
+      G.printf("HITS", 326, y, 100, "right")
+      G.printf("POINTS", 482, y, 100, "right")
+      G.setFont(Fonts.menu)
+      for i, r in ipairs(m.results) do
+        local yy = y + i * ROW
+        if i % 2 == 1 then
+          G.setColor(0.08, 0.13, 0.13)
+          G.rectangle("fill", 50, yy - 2, 540, ROW)
+        end
+        G.setColor(0.92, 0.92, 0.88)
+        G.print(m.stages[i].name, 58, yy)
+        G.printf(r.hits .. "/" .. r.of, 326, yy, 100, "right")
+        G.printf(tostring(r.points), 482, yy, 100, "right")
       end
-    elseif self.challenge then
+    end
+    y = y + rows * ROW + 3
+    G.setColor(0.8, 0.85, 0.88)
+    local x = 58
+    if self.challenge then
       local ch = self.challenge
       if m.goal_ok then
         G.setColor(0.6, 1, 0.65)
-        G.print(m.badge and string.format("Goal met. Badge earned, +%d points.", ch.reward) or "Goal met again.", 166, 294)
+        G.print(m.badge and string.format("Goal met. Badge earned, +%d points.", ch.reward) or "Goal met again.", x, y)
       else
         G.setColor(1, 0.6, 0.5)
-        G.print("Goal not met: " .. D.goal_text(ch.goal), 166, 294)
+        G.print("Goal not met: " .. D.goal_text(ch.goal), x, y)
       end
     elseif self.versus and self.vmode == "spotter" then
       G.setColor(0.6, 1, 0.65)
-      G.print(m.badge and "Good Team badge earned." or "Four hits earn the Good Team badge.", 166, 294)
+      G.print(m.badge and "Good Team badge earned." or "Four hits earn the Good Team badge.", x, y)
     elseif self.versus then
       local v = self.versus
       local name = v.peer_name or "Rival"
@@ -1872,37 +1981,23 @@ function R:draw_match_overlay()
         local res = m.versus_result
         if res == "win" then G.setColor(0.6, 1, 0.65) elseif res == "loss" then G.setColor(1, 0.6, 0.5) else G.setColor(1, 0.9, 0.5) end
         G.print(string.format("%s %d   You %d   %s", name, v.opp.score, m.score,
-          res == "win" and (m.badge and "You win! Duelist badge." or "You win!") or (res == "loss" and "They win." or "Tie.")), 166, 294)
+          res == "win" and (m.badge and "You win! Duelist badge." or "You win!") or (res == "loss" and "They win." or "Tie.")), x, y)
       else
-        G.print(string.format("Waiting for %s (%d so far)", name, v.opp.known and v.opp.score or 0), 166, 294)
+        G.print(string.format("Waiting for %s (%d so far)", name, v.opp.known and v.opp.score or 0), x, y)
       end
-    elseif self.daily_key then
-      local d = self.app.career.daily
-      local days = d.streak or 1
-      G.print(string.format("Previous %s    Best %d    Streak %d day%s", tostring(self.previous_daily or "--"),
-        d.best and d.best[self.daily_key] or m.score, days, days == 1 and "" or "s"), 166, 294)
     elseif self.field then
-      G.print(m.badge and "Hunter badge earned." or "Four hits earn the Hunter badge.", 166, 294)
+      G.print(m.badge and "Hunter badge earned." or "Four hits earn the Hunter badge.", x, y)
     else
       local best
       if self.mode == "prs" then best = self.app:best_prs(self.venue.id, self.preset.id)
       else best = self.app:best_score(self.venue.id, self.preset.id) end
       if self.mode == "prs" and m.badge then
         G.setColor(0.6, 1, 0.65)
-        G.print("Off the Props badge earned.", 166, 294)
+        G.print("Off the Props badge earned.", x, y)
       else
-        G.print("Best with this rifle here: " .. (best or m.score), 166, 294)
+        G.print("Best with this rifle here: " .. (best or m.score), x, y)
       end
     end
-    G.setColor(1, 1, 1)
-    local hint = self.challenge and "{a} Try again    {b} Challenges"
-      or (self.season and "{a} Back to the season" or "{a} Back to title")
-    if si then
-      G.setFont(Fonts.small)
-      G.print(si.progress or si.rival, 166, 320)
-      G.setFont(Fonts.medium)
-    end
-    G.print(I.prompt(hint), 166, self.season and 344 or 320)
   end
 end
 
@@ -2354,66 +2449,33 @@ end
 function R:draw_drill_overlay()
   local d = self.drill
   if not d or d.state ~= "done" then return end
-  panel(130, 100, 380, 260, 0.95)
-  G.setFont(Fonts.title)
-  G.setColor(1, 0.85, 0.4)
-  G.print("Wind Drill complete", 146, 112)
-  G.setFont(Fonts.medium)
-  G.setColor(0.92, 0.92, 0.88)
-  G.print(string.format("Hits %d of %d", d.hits, d.total), 146, 158)
+  local y = result_card(self, "Wind Drill complete", 4, self.campaign and "{a} Mission results" or "{a} Back to title")
   if d.mean_err then
-    G.print(string.format("Wind calls off by %.1f mph on average", d.mean_err), 146, 182)
+    G.print(string.format("Wind calls off by %.1f mph on average", d.mean_err), 58, y)
     local b = 0
     for _, v in ipairs(d.strength) do b = b + v end
     b = b / #d.strength
-    G.setFont(Fonts.small)
-    G.setColor(0.8, 0.82, 0.8)
-    if math.abs(b) < 0.7 then G.print("No clear bias.", 146, 206)
-    else G.print(string.format("You called the wind %s by about %.1f mph.", b < 0 and "too light" or "too strong", math.abs(b)), 146, 206) end
+    if math.abs(b) < 0.7 then G.print("No clear bias.", 58, y + ROW)
+    else G.print(string.format("You called the wind %s by about %.1f mph.", b < 0 and "too light" or "too strong", math.abs(b)), 58, y + ROW) end
   else
-    G.print("No wind calls recorded (use the calculator, Y).", 146, 182)
+    G.print(I.prompt("No wind calls recorded (use the calculator, {y})."), 58, y)
   end
+  G.print(string.format("Drill award    %d points", d.points or 0), 58, y + ROW * 2)
   G.setFont(Fonts.medium)
-  G.setColor(1, 0.78, 0.25)
-  G.print(string.format("Career points earned: %d", d.points or 0), 146, 244)
-  G.setFont(Fonts.small)
-  G.setColor(0.65, 0.7, 0.75)
-  G.print("Under 1.5 mph average error earns a bonus.", 146, 268)
-  G.setColor(1, 1, 1)
-  G.setFont(Fonts.medium)
-  G.print(I.prompt("{a} Back to title"), 146, 316)
-end
-
--- All handoff and comparison screens cover the previous player's HUD.
-function R:draw_daily_result()
-  local m, first = self.match, self.first_player
-  local comparison = m.state == "summary"
-  G.setColor(0.05, 0.07, 0.08)
-  G.rectangle("fill", 0, 0, 640, 480)
-  G.setColor(1, 0.86, 0.45)
-  G.setFont(Fonts.title)
-  G.printf(comparison and "Daily results" or "Daily complete", 32, 98, 576, "center")
-  G.setFont(Fonts.big)
-  G.setColor(0.92, 0.92, 0.88)
-  if comparison then
-    for i, result in ipairs({ first, m }) do
-      local x = 64 + (i - 1) * 256
-      G.printf("Player " .. i, x, 168, 256, "center")
-      G.printf(string.format("%d pts   %d/6 hits", result.score, result.hits), x, 206, 256, "center")
-    end
-    local winner = first.score > m.score and "Player one wins" or "Player two wins"
-    G.printf(first.score == m.score and "Tie game" or winner, 32, 270, 576, "center")
-  else
-    G.printf(first and "Both players have finished" or "Play with someone on this device?", 32, 196, 576, "center")
-  end
-  G.setFont(Fonts.medium)
-  local hint = comparison and "{a} Back to title" or (first and "{a} Reveal scores" or "{a} Solo results     {x} Hand to player two")
-  G.printf(#self.flights > 0 and "Waiting for impact..." or I.prompt(hint), 32, 356, 576, "center")
+  G.setColor(0.74, 0.8, 0.84)
+  G.print("Under 1.5 mph average error earns a bonus.", 58, y + ROW * 3)
 end
 
 function R:draw()
-  if self.daily_key and (self.match.state == "done" or (self.first_player and self.match.state == "summary")) then
-    self:draw_daily_result()
+  if self.daily_key and not self.campaign and self.match.state == "done" then
+    Daily.pending(self)
+    if self.pause then self:draw_pause() end
+    return
+  end
+  if (self.match and self.match.state == "summary") or (self.drill and self.drill.state == "done") then
+    -- Completed scorecards do not need the live scenery behind them.
+    if self.drill then self:draw_drill_overlay() else self:draw_match_overlay() end
+    self:draw_message()
     if self.pause then self:draw_pause() end
     return
   end
@@ -2483,7 +2545,6 @@ function R:draw()
     G.printf(string.format("Moving to %s  %d", Prs.pos_name(st.legs[self.moving.leg].pos):lower(), math.ceil(self.moving.t)), 0, 60, 640, "center")
   end
   self:draw_match_overlay()
-  self:draw_drill_overlay()
   if self.pause then self:draw_pause() end
 end
 

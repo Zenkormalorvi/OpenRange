@@ -36,6 +36,141 @@ The publish workflow builds from changes on `main` and publishes the ZIP and mat
 
 On a desktop: `love .` from this folder, or `love dist/openrange.love` (keyboard, or any gamepad).
 
+## Saves and recovery
+
+The included launcher keeps your data under `ports/openrange/save/`. Keep that
+folder when updating. The profile (`openrange.sav`) and Logbook (`openrange.log`)
+each have a separate `.bak` file. The game checks the backup before replacing
+the main file, then reads back the new data to verify it.
+
+If a file is missing or damaged, the game loads its last valid backup when
+available. The most recent change may be lost. Check the title screen for
+recovery and save messages. If saving is disabled, copy the whole save folder
+before checking the SD card, free space and file permissions. Restart after
+resolving the issue. A file with two unreadable copies stays untouched.
+
+## Menu shortcuts
+
+Use **left and right** on the title to jump between Play, Clubhouse and
+System. Up and down cycle through all 13 choices. Range Day keeps
+the one-button quick start and the Customize shortcut. Clubhouse holds
+the Workshop, Logbook and Wi-Fi Play. System holds Settings and Quit.
+
+In Settings, use **L1 / R1** or **Q / E** to jump between Feedback, Play
+rules and System. Left and right change the highlighted value. Up and down
+still move through the full list.
+
+## Campaign
+
+The title opens on **Campaign**. Press **A** to start or continue, **X** for
+instant Range Day or **Y** for Tour. On a keyboard these are **Enter**,
+**F** and **G**. All the original modes remain available from the title.
+
+Campaign has four chapters of four missions. In **First Day**, play until
+the screen says **Result logged**. Press **Start** (Esc on keyboard), then
+choose **Finish mission**. There is no timer or minimum score for this visit.
+
+| Chapter | What to expect |
+| --- | --- |
+| First Steps | Start in Range Day. Finish Wind Drill and a solo Daily, then earn 10 points in a five-stage match. |
+| Canyon | Try two badge challenges and a Field Stage with fewer assists. Qualify in the Canyon Classic with 20 points. |
+| High Country | Learn the three-stage PRS format, double the Field Stage goal and earn 30 points in the Summit Cup. |
+| Finals | Place in the top four against five rivals, score six in a PRS course, reach the podium and earn 60 points in the Desert Open. |
+
+- Use **up and down** to browse missions, **left and right** to change
+  chapters, and **Y** to jump to your current mission. **A** starts an
+  open mission. On a locked preview it returns to your current mission.
+- Press **X** on a mission to see the three medal goals and a guide to
+  another part of the game. **A** takes you there. Back out to return to
+  that mission. These visits use the regular modes and their normal saves.
+  Workshop spending, multiplayer and network access are all optional.
+- Bronze opens the next mission. A completed mission shows **B**, **S**
+  or **G** for your best medal. After a first clear, **A** shows the next
+  mission and **X** replays the event. After a miss, **A** retries it.
+- The game saves your best result between missions. Older careers start
+  at First Day and keep their existing progress in the other modes.
+  Campaign provides each event, so regular venue locks cannot stop your run.
+- Daily and Tour credit follow the regular rules. The two rival events are
+  exhibitions. Earn at least one point and reach the required place. Ties
+  share a place and your active Season standings stay intact.
+
+## Tour
+
+Press **Y** on any title page (**G** on keyboard), or open **Play → Challenges →
+Tour map**. The Tour has 12 stops across four venues. Past challenge badges
+and qualifying personal bests count immediately. You can keep earning stamps
+through the regular modes too.
+
+- Choose a venue and press **A** to see its three stops. Left and right switch
+  venues. Up and down select a stop. Press **A** again to start or replay it.
+- On the map, **Y** continues the selected route. If a stop is locked, **Earn
+  points** starts a regular Prairie Flats match. The map shows how many career
+  points you still need. With career locks on, the last venue opens at 200
+  points and its final challenge opens at 400.
+- On results, press **Y** for the next available stop, **A** to retry the
+  same event or **B** to return to the map. The usual payouts apply. Each
+  challenge pays its badge reward only once.
+- Collect three stamps at a venue to earn its postcard. Highlight that venue
+  on the map and press **X** (**F** on keyboard) to use its landscape on the
+  title screen. Press it again to restore the changing scenery.
+
+## Season rivals and records
+
+Open **Play → Season** and use **left and right** to turn pages. Before
+entering, meet the five rivals on the Rivals page. After the first event,
+use **up and down** there to compare yourself with each rival. The six boxes
+show your wins, losses and ties against that person in event order.
+
+The result screen compares you with the person just ahead in the standings,
+or the runner-up when you lead. Equal event scores share a place. Equal
+season points go to the player with more wins, then the higher total score.
+If both are still equal, you place ahead of a rival.
+
+- Press **Y** (**G** on keyboard) to go straight to the next brief. Back out
+  before the clock starts to return to the result. Once it starts, your score
+  counts even if you leave.
+- Press **A** for standings or **B** for the schedule. Use **left or right**
+  on the result to see the scorecard, career payout and any season bonus.
+- After the final, **Y** opens **Records**. Use **up and down** to browse
+  your five most recent finishes. The book includes a completed season still
+  present in an older save. Earlier seasons that have already been replaced
+  have no scorecards to import. Your existing title count stays intact.
+
+## Daily challenges and Local Cup
+
+Open **Play → Daily** and use **left and right** to switch pages. For a
+quick start, highlight **Daily** on the title screen and press **X**.
+The challenge changes with the handheld's local date.
+
+- **Today** shows your best score, latest attempt and streak. Press **A**
+  to play. When you finish, choose **A** for solo results or **X** to give
+  a guest the same challenge. The handoff keeps both scores hidden until
+  the reveal. Only player one earns career credit. The first finish of the
+  day pays points. On solo results, press **Y** to retry that date even if
+  midnight has passed.
+- **History** keeps the 14 most recent dates you played. Use **up and down**
+  to compare dates. Each date shows up to eight recent scores, oldest first.
+  The day's best stays visible even after it leaves the list. Older saves
+  keep their best and any recorded last attempt.
+- **Local Cup** is a friendly tournament for two players on one handheld.
+  Press **X** on Today or a Daily result, then **A** to begin. Play today's
+  challenge, yesterday's and the day before, alternating who goes first.
+  The higher score wins each round. Tied rounds give neither player a win.
+  Two wins clinch the cup early. Otherwise the player with more wins after
+  three rounds takes the cup, with equal wins sharing it. On results, **A**
+  continues or starts a rematch on the same dates. **B** leaves the cup.
+  Leaving ends the tournament. Cup games leave both players' career progress,
+  Daily scores and Logbook untouched.
+
+## Performance on the handheld
+
+Turn on **Settings → System → Performance** to see FPS, the longest frame and counts of
+frames over 34 and 50 ms in the last sample. The display refreshes about once a
+second. The 50 ms count is included in the 34 ms count. **Lua** measures the
+Lua heap in MiB. **Draws** samples one frame when supported by the runtime.
+The display starts off and saves your choice. Try **Scenery detail → Low** if
+you see frequent slow frames during play.
+
 ## Controls
 
 | Device | Keyboard | Action |
@@ -89,6 +224,8 @@ cosine of the angle, or just watch your first round.
 
 ## Modes
 
+- **[Campaign](#campaign)** guides you through 16 missions with optional
+  visits to the other modes. Each chapter ends with a qualifying match.
 - **Range Day** offers unlimited practice. Confirm on the title row to jump
   straight into Prairie Flats. An optional first visit goal ends when you ring
   a plate and open the debrief. Choose **Customize** (X on a pad, F on a
@@ -129,11 +266,9 @@ cosine of the angle, or just watch your first round.
   weather meter away and sends a gust front through: read the flags and the
   mirage. From the result, **Try again** restarts the same stage and **Challenges**
   returns to that entry in the list.
-- **Daily**: one six-round stage, the same venue, rifle and weather for
-  everyone on a given date. After finishing, choose **Solo results** to see
-  your previous attempt, daily best and streak. Or choose **Hand to player
-  two** to replay the course on the same device. Both scores appear together
-  after the guest finishes. Only player one contributes to the saved career.
+- **[Daily](#daily-challenges-and-local-cup)** gives everyone the same
+  challenge for the date. Try for a personal best, share one round with a
+  guest or play a Local Cup.
 
 ## Wi-Fi play
 
@@ -428,6 +563,32 @@ Added on top, and not from the library:
   wobble and breathing.
 
 ## Development
+
+Run the handheld checks from the root of this repository.
+
+```sh
+mkdir -p /tmp/shots
+texlua tests/storage.lua
+texlua tests/perf.lua .
+texlua tests/tour_model.lua
+texlua tests/season_story.lua
+texlua tests/season_book.lua
+texlua tests/daily_history.lua
+texlua tests/local_cup.lua
+texlua tests/campaign.lua
+texlua tests/headless.lua . /tmp/shots handheld
+texlua tests/headless.lua . /tmp/shots results
+texlua tests/headless.lua . /tmp/shots guide
+texlua tests/headless.lua . /tmp/shots season_menu
+texlua tests/headless.lua . /tmp/shots season_flow
+texlua tests/headless.lua . /tmp/shots daily_flow
+texlua tests/headless.lua . /tmp/shots campaign_flow
+texlua tests/headless.lua . /tmp/shots tour_flow
+sh tools/build.sh
+python3 tools/check_release.py
+```
+
+Other regression checks and captures follow.
 
 ```sh
 texlua tests/compare.lua . > /tmp/lua.txt && python3 tests/check.py /tmp/lua.txt   # solver vs Rust

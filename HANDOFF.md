@@ -2,11 +2,16 @@
 
 ## Current release
 
-v0.19.1. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
+v0.25.0. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
 
 ## Where to make changes
 
-src/menu.lua (title, Settings and Wi-Fi lobby), src/input.lua and main.lua.
+`src/menu.lua` routes the menus. The illustrated screens live in
+`src/title_menu.lua`, `src/venue_menu.lua`, `src/challenge_menu.lua`,
+`src/season_menu.lua`, `src/daily_view.lua`, `src/campaign_view.lua` and `src/settings_menu.lua`. They share the header,
+tabs, palette and footer in `src/guide.lua`. `src/range.lua` draws event results.
+`main.lua` connects the optional counters in `src/perf.lua` and the two independent
+save slots in `src/storage.lua`. The plain-data reader lives in `src/util.lua`.
 
 ## Run, test, and package
 
@@ -14,24 +19,89 @@ From the repository root run `love .` for local play. Build with `sh tools/build
 
 ## Release checks
 
-The netver headless suite passed. Desktop LÖVE 11.5 rendered the packaged title, and the release check matched the embedded and standalone game.
+Run the checks in the README first. Merging game changes to `main` triggers
+PortMaster publication. Check the candidate ZIP on the RG35XX Pro before merging.
 
 - [ ] Record the commit, release number, package filename, runtime or device, and result.
 - [ ] Start the package with a fresh profile. Read the lower-right version and use the focused primary action.
+- [ ] Confirm Campaign is first. Check X for Range Day and Y for Tour. Open Campaign with A and try the controls guide with X. Return to First Day and check the Finish mission action after one result.
+- [ ] Restart between missions. Check the current mission and the last medal, including with swapped buttons. Try a locked preview and an optional guide visit.
+- [ ] Try each chapter's closing match with career locks on. Check that the two rival exhibitions leave a running Season unchanged. Compare difficulty across chapters with a new player.
 - [ ] Open Settings, change a preference, back out and relaunch. Verify the preference and active input prompts.
+- [ ] Cycle through all four venue headers and read the lock text. Try left/right on the title and Season screens, then L1/R1 in Settings. Verify that repeated up/down still wraps.
 - [ ] Start play, open the in-game menu, resume, then use the labeled exit action.
 - [ ] Update over a copy of the previous installation and verify prior progress and settings where supported.
+- [ ] Press Y on the title and check Tour stamps against existing records. Replay a completed challenge, check its badge reward stays paid only once, then choose an earned postcard with X and relaunch.
+- [ ] Try Earn points on a locked stop and return to the map. Check the new points total, the next unlock and the button prompts with Swap A/B on.
+- [ ] On Season results, compare the scorecard and standings. Press Y for the next event, then back out before it starts. Check that viewing a rival and returning to results leaves points unchanged.
+- [ ] Open Records after a final. Start another season, relaunch and verify the previous finish, titles and points. Check all five portraits and the win, loss and tie indicators.
+- [ ] On a disposable copy, verify that a damaged primary loads its backup, displays a notice and survives a second restart.
+- [ ] Enable Performance. Record FPS, longest frame and counts over 34 and 50 ms during a minute each on the title, in a busy venue and on results. Check both scenery settings. Aim for sustained 30 FPS or better in play and flag repeated stalls over 50 ms. Repeat with the display off to check input feel.
+- [ ] Read the five-stage scorecard and the bottom of a full Logbook at 640×480. Check for clipped prompts with Swap A/B enabled.
 - [ ] Open Wi-Fi Play on both devices and compare the lobby versions.
+- [ ] Try Daily with A and the quick start with X. Retry with Y, relaunch and check History, the payout and streak. Repeat with Swap A/B on.
+- [ ] Share a Daily and a Local Cup. Check the handoff hides the first score, player two opens round two, and a rematch uses the same dates. Leave a Cup in progress and check the career, Daily scores and Logbook.
 
 ## Known issues and next priorities
 
-Physical RG35XX Pro verification for v0.19.1 is pending. Record the installed build and device result above.
+Physical RG35XX Pro and two-device verification for v0.25.0 are pending.
+Headless drawing operation counts measure scripted rendering work. Use the
+device for frame pacing and actual draw call measurements.
 
 A long range shooting sim for the Anbernic RG35XX Pro (muOS, 640x480), written
 in LÖVE 11. Ballistics come from a Lua port of the OpenBallistics point-mass
 solver. The release number lives in `src/version.lua`.
 
-## State
+## Test history
+
+For 0.25.0 the scripted walkthrough completed all 16 missions with synthetic
+results, visited every guide destination and checked chapter saves, failed
+attempts, retries across midnight and a separate active Season. Desktop
+LÖVE 11.5 at 640×480 checked 1,343 screens including 447 save warnings.
+Campaign peaked at 31 draw calls. The fresh title stayed at 15 draw calls
+per frame and 399,360 bytes of texture memory after warmup. The packaged
+game upgraded a 0.24.0 career and reopened recovered saves and Logbook.
+
+For 0.24.0 all 29 scripted scenarios passed. Desktop LÖVE 11.5 at 640×480
+rendered 1,755 Daily frames across 297 configurations. All 72 pairs of
+handoff screens matched pixel for pixel below the diagnostics strip when
+the hidden scores and hit counts changed. History peaked at 44 draw calls
+with diagnostics and a save warning. The fresh title stayed at 15 draw
+calls per frame and 399,360 bytes of texture memory. The packaged game
+preserved Daily scores, Tour progress, Season records and the Logbook
+across a 0.23.0 upgrade, a restart and recovery from damaged primary files.
+
+For 0.23.0 all 28 scripted scenarios passed. On desktop LÖVE 11.5 at
+640×480, 117 configurations covered 2,097 Season menu and result frames.
+The peak was 44 draw calls with diagnostics and a save warning enabled.
+The fresh title stayed at 15 draw calls per frame and 399,360 bytes of
+texture memory. The package loaded a 0.22.0 profile, preserved Tour progress
+and a completed season, opened a new season, restored a damaged profile and
+Logbook from backups, and reopened the recovered files.
+
+For 0.22.0, all 27 scripted scenarios passed, including a Tour run with
+synthetic results. Desktop LÖVE 11.5 at 640×480 loaded a packaged 0.21.0
+profile, credited a badge and a personal best, and kept the chosen postcard
+and Logbook across a restart. In 60 measured frames the fresh title still
+used 15 draw calls per frame and 399,360 bytes of texture memory. Offscreen
+checks covered 1,440 menu frames across 60 configurations.
+
+For 0.21.0, the 26 headless scenarios include `guide` and `season_menu`.
+Desktop LÖVE 11.5 reported 15 draw calls per frame for a fresh title,
+compared with 18 in 0.20.0. Both samples used 640×480, diagnostics off,
+10 warm-up frames and 60 measured frames with the final batch flushed.
+The menu image uses 399,360 bytes of texture memory. The packaged game
+opened a 0.20.0 profile and Logbook, restored both after simulated damage
+and reopened the repaired files. Offscreen checks covered the bounds of
+57 menu states with both keyboard and gamepad prompts.
+
+For 0.20.0, all 24 headless scenarios, visibility, reference and package
+checks passed. The storage and performance tests ran under Lua 5.3 and
+LuaJIT. Desktop LÖVE 11.5 loaded the packaged game at 640×480, upgraded a
+0.19.1 profile and Logbook, recovered both after truncation, and reopened
+the repaired files. The desktop test used synthetic frame intervals.
+
+### Previous release checks
 
 All 22 headless scenarios passed for 0.19.0, alongside visibility and the
 Rust reference comparison. A Linux offscreen smoke test in real LÖVE 11.5
@@ -51,6 +121,45 @@ rivals' scores, and typing a rifle code on the D-pad. Since 0.18.0 also: dives
 between two real handhelds, and how visible a small duel silhouette is on the
 real screen. `NOTES-FOR-OWNER.md` has
 the checklist.
+
+## Continuing from 0.25.0
+
+- `src/campaign.lua` defines four chapters and their medal goals. The optional `career.campaign` array holds the best value for each mission in order, including a failed attempt at the current mission. Keep indices stable across versions. Exhibition values run from six for first to one for last, with zero for a scoreless attempt.
+- `src/campaign_menu.lua` launches ordinary events and saves a result when the event finishes. Its two exhibitions use temporary Season tables. Each mission uses the existing event rewards. The guide sets a return address for the next exit to the title. Regular play has no mission number.
+- `src/campaign_view.lua` loads the 200×40 chapter pins on demand. Rebuild the sheet with `python3 tools/campaign_art.py` and Pillow. Screens under `docs/campaign/` use synthetic scores.
+- Run `tests/campaign.lua` for save validation and medal thresholds. Run the `campaign_flow` scenario for navigation and the full route, including exits and replays.
+
+## Continuing from 0.24.0
+
+- `src/daily_history.lua` retains eight scores per date in `career.daily.runs` for the 14 latest dates played. The older `best` and `attempts` fields still hold the best and latest. Only a recorded attempt enters the chart. Calendar arithmetic works across leap days and daylight saving changes.
+- `src/daily_menu.lua` keeps the launch date through retries and handoffs. `src/local_cup.lua` holds the first score privately until the other player finishes. Only the original one-round handoff records an owner result. Cup state stays in memory.
+- `src/daily_view.lua` loads the 160×40 icon sheet on demand. Run `python3 tools/daily_art.py` with Pillow to recreate it. The screenshots under `docs/daily/` use synthetic scores.
+- Run `tests/daily_history.lua`, `tests/local_cup.lua` and the `daily_flow` scenario to check save migration, score limits, all 27 win and tie sequences, swapped controls, rematches and mid-Cup exits.
+
+## Continuing from 0.23.0
+
+- `src/season_story.lua` reads standings and results without changing either. `src/season_result.lua` keeps the scorecard while the next brief is open. Starting the event releases the previous card.
+- `src/season_book.lua` shows the completed table directly and saves its summary when a replacement season is confirmed. The optional `career.season_book` holds at most five entries. Archive keys combine season number and seed. Missing history leaves lifetime titles alone.
+- `src/season_cards.lua` loads the 200×40 portrait sheet only when a portrait appears. `python3 tools/rival_art.py` regenerates it with Pillow. Only the PNG goes into the game. The 640×480 examples under `docs/season/` use synthetic scores.
+- Run `tests/season_story.lua`, `tests/season_book.lua` and the `season_flow` scenario alongside `season_menu`. These cover dialogue, tiebreaks, repeat visits to results, interrupted events, history, archive limits and old profiles.
+
+## Continuing from 0.22.0
+
+- `src/tour.lua` builds each snapshot from the existing profile. The only new saved value is `settings.postcard`, an earned venue ID or the empty string for automatic title art.
+- `src/tour_menu.lua` handles browsing. `src/tour_play.lua` opens regular events and reads the updated profile after the normal award path runs. `src/tour_result.lua` draws the result. The captures in `docs/tour/` stay outside the handheld package.
+- Run `texlua tests/tour_model.lua` for saved records, lock boundaries and route order. The `tour_flow` scenario exercises navigation, rewards, exits, retries and postcard persistence. The older `tour` scenario remains a general game walkthrough.
+
+## Continuing from 0.21.0
+
+- The four 320×72 landscapes and the wordmark are packed into `src/art/venues.png`. The game draws the selected strip at 2× using nearest filtering. The sheet and all five quads are shared by every screen. The handheld needs only the checked-in PNG.
+- Run `python3 tools/venue_art.py` with Pillow to regenerate the sheet after an art change. Keep its order and dimensions in sync with `src/guide.lua`. Build and check the ZIP afterward.
+- `guide` covers keyboard and controller page jumps, preserved focus, both unit systems, venue and challenge locks, and atlas reuse. `season_menu` covers page navigation, tied results, missing entries and cancellation. The illustration generator and the desktop captures under `docs/menus/` stay outside both game archives.
+
+## Continuing from 0.20.0
+
+- `handheld` checks menu navigation, progress, warning text, settings persistence and a 300-entry Logbook. `results` covers stage spacing, multiple rewards, retries and guest isolation.
+- `tests/perf.lua` checks raw elapsed time, slow-frame thresholds, the disabled path and runtimes without graphics stats.
+- `tests/storage.lua` simulates legacy data, damaged copies, interrupted writes and SD card failures. Each save has one backup generation. A read error blocks writes to the affected pair until a clean restart.
 
 ## Continuing from 0.19.0
 
@@ -231,8 +340,7 @@ the checklist.
 
 - Bench: compare two builds side by side, bullet and primer choices, a
   temperature test.
-- Season: harder or easier fields, a season record book, rivals who talk,
-  courses of your own.
+- Season difficulty options and custom courses.
 - More PRS: more venues with courses of their own, choosing the order of targets,
   skipping ahead to the next prop.
 - Duel: swapping ends, cover at different heights, a bank of earth drawn

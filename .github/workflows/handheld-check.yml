@@ -1,0 +1,47 @@
+name: Check handheld build
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  handheld:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Lua
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y lua5.3
+      - name: Check saves, diagnostics, menus and scorecards
+        run: |
+          lua5.3 tests/storage.lua
+          lua5.3 tests/perf.lua .
+          lua5.3 tests/tour_model.lua
+          lua5.3 tests/season_book.lua
+          lua5.3 tests/season_story.lua
+          lua5.3 tests/daily_history.lua
+          lua5.3 tests/campaign.lua
+          lua5.3 tests/local_cup.lua
+          lua5.3 tests/headless.lua . "$RUNNER_TEMP" handheld
+          lua5.3 tests/headless.lua . "$RUNNER_TEMP" results
+          lua5.3 tests/headless.lua . "$RUNNER_TEMP" guide
+          lua5.3 tests/headless.lua . "$RUNNER_TEMP" season_menu
+          lua5.3 tests/headless.lua . "$RUNNER_TEMP" season_flow
+          lua5.3 tests/headless.lua . "$RUNNER_TEMP" daily_flow
+          lua5.3 tests/headless.lua . "$RUNNER_TEMP" campaign_flow
+          lua5.3 tests/headless.lua . "$RUNNER_TEMP" tour_flow
+      - name: Verify the PortMaster package
+        run: |
+          sh tools/build.sh
+          python3 tools/check_release.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenRange-handheld-test
+          path: dist/openrange.zip
+          if-no-files-found: error
+          retention-days: 14

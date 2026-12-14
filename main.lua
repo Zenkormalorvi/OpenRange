@@ -7,11 +7,20 @@ local D = require("src.data")
 local I = require("src.input")
 local A = require("src.audio")
 local Fonts = require("src.fonts")
+local Perf = require("src.perf")
 local Menu = require("src.menu")
+local Campaign = require("src.campaign")
+local CampaignMenu = require("src.campaign_menu")
+local TourMenu = require("src.tour_menu")
+local Daily = require("src.daily_menu")
+local History = require("src.daily_history")
 local Range = require("src.range")
 local Load = require("src.handload")
 local Shop = require("src.shop")
 local Season = require("src.season")
+local Book = require("src.season_book")
+local Prs = require("src.prs")
+local Storage = require("src.storage")
 
 local SAVE = "openrange.sav"
 
@@ -21,10 +30,11 @@ local app = {
     trace = true, labels = true, swap_ab = false, volume = 0.8,
     rifle = "308", venue = "prairie",
     help = "calc", career_locks = true, detail = "high",
+    perf = false, postcard = "",
     spotter_style = "standard", slowmo = "slow", ghost = true, forgiving = false,
   },
   scores = {},
-  career = { points = 0, records = {}, badges = {}, counts = {}, daily = {}, shop = { cash = 0, owned = {} } },
+  career = { points = 0, records = {}, badges = {}, counts = {}, daily = History.sanitize(), shop = { cash = 0, owned = {} } },
   logbook = {},
   custom = {},
 }
@@ -32,31 +42,61 @@ local app = {
 local LOGFILE = "openrange.log"
 local LOG_MAX = 300
 
+local profile = Storage.new(SAVE, "Profile", function(data)
+  for _, key in ipairs({ "settings", "scores", "career", "custom" }) do
+    if data[key] ~= nil and type(data[key]) ~= "table" then return false end
+  end
+  -- The earliest profiles predate career points.
+  if not data.career then return data.settings and (data.scores or data.custom) end
+  local pts = data.career.points
+  return type(pts) == "number" and pts >= 0 and pts == math.floor(pts)
+end)
+
+local log = Storage.new(LOGFILE, "Logbook", function(data)
+  local count = 0
+  for index, row in pairs(data) do
+    count = count + 1
+    if type(index) ~= "number" or index < 1 or index > #data or index ~= math.floor(index)
+      or type(row) ~= "table" or type(row.rifle) ~= "string" then return false end
+    for _, key in ipairs({ "rng", "up", "right", "eff", "call" }) do
+      if row[key] ~= nil and type(row[key]) ~= "number" then return false end
+    end
+    if row.up and not row.right then return false end
+  end
+  return count == #data and count <= LOG_MAX
+end)
+
 function app:save()
   if not love.filesystem then return end
-  love.filesystem.write(SAVE, U.serialize({ settings = self.settings, scores = self.scores, career = self.career, custom = self.custom }))
+  self.save_dirty = not profile:save({ settings = self.settings, scores = self.scores, career = self.career, custom = self.custom })
+  self.storage_notice, self.storage_error = Storage.notice(profile, log)
+  return not self.save_dirty
 end
 
 function app:save_log()
   if not love.filesystem or not self.log_dirty then return end
-  love.filesystem.write(LOGFILE, U.serialize(self.logbook))
-  self.log_dirty = false
+  self.log_dirty = not log:save(self.logbook)
+  self.storage_notice, self.storage_error = Storage.notice(profile, log)
+  return not self.log_dirty
 end
 
 function app:load_save()
-  if not (love.filesystem and love.filesystem.getInfo and love.filesystem.getInfo(SAVE)) then return end
-  local data = U.deserialize(love.filesystem.read(SAVE) or "")
-  if type(data) == "table" then
+  if not love.filesystem then return end
+  local data = profile:load()
+  if data then
     for k, v in pairs(data.settings or {}) do
       if self.settings[k] ~= nil and type(v) == type(self.settings[k]) then self.settings[k] = v end
     end
     if type(data.scores) == "table" then self.scores = data.scores end
     if type(data.career) == "table" and type(data.career.points) == "number" then self.career = data.career end
     if not (type(data.career) == "table" and data.career.shop ~= nil) then self.career.shop = nil end
-    for _, k in ipairs({ "records", "badges", "counts", "daily" }) do
+    for _, k in ipairs({ "records", "badges", "counts" }) do
       if type(self.career[k]) ~= "table" then self.career[k] = {} end
     end
+    self.career.daily = History.sanitize(self.career.daily)
+    self.career.campaign = Campaign.sanitize(self.career.campaign)
     self.career.season = Season.sanitize(self.career.season)
+    self.career.season_book = Book.sanitize(self.career.season_book)
     if type(self.career.titles) ~= "number" or not (self.career.titles >= 0) then self.career.titles = nil end
     if type(self.career.seasons) ~= "number" or not (self.career.seasons >= 0 and self.career.seasons < 100000) then self.career.seasons = nil end
     if type(data.custom) == "table" then
@@ -93,10 +133,12 @@ function app:load_save()
   end
   -- A career saved before the parts budget keeps what it had.
   Shop.ensure(self)
-  if love.filesystem.getInfo(LOGFILE) then
-    local lb = U.deserialize(love.filesystem.read(LOGFILE) or "")
-    if type(lb) == "table" then self.logbook = lb end
+  local lb = log:load()
+  if lb then
+    self.logbook = lb
+    self.log_dirty = not log.primary or not log.backup
   end
+  self.storage_notice, self.storage_error = Storage.notice(profile, log)
 end
 
 function app:apply_settings()
@@ -134,12 +176,28 @@ function app:next_custom_id()
   return "custom" .. n
 end
 
-function app:go_title()
+local function end_session(self)
   A.clear()
   self:save_log()
   self:save()
   self.paused_range = nil
+end
+
+function app:go_title()
+  end_session(self)
+  -- A guide visit can span several screens. Consume the return address
+  -- only when leaving the whole activity, never on a change of page.
+  if self.campaign_visit then
+    local index = self.campaign_visit
+    self.campaign_visit = nil
+    return self:set_scene(CampaignMenu.new(self, index))
+  end
   self:set_scene(Menu.new(self, "title"))
+end
+
+function app:go_campaign(index)
+  end_session(self)
+  self:set_scene(CampaignMenu.new(self, index))
 end
 
 function app:open_settings(from_range)
@@ -166,8 +224,15 @@ function app:start_range(mode, rifle, venue, extra)
   self:set_scene(Range.new(opts))
 end
 
+function app:go_tour(card, stop, focus)
+  A.clear()
+  self:save_log()
+  if self.save_dirty then self:save() end
+  self:set_scene(TourMenu.new(self, card, stop, focus))
+end
+
 function app:go_challenges(challenge)
-  self:go_title()
+  end_session(self)
   local menu = Menu.new(self, "challenges")
   for i, item in ipairs(D.challenges) do
     if item.id == challenge.id then menu.sel = i; break end
@@ -180,19 +245,22 @@ end
 ---------------------------------------------------------------------------
 
 function app:new_season(rifle_id)
+  -- Archive only when the player confirms a replacement. The completed
+  -- table in an older profile is already available to the record book.
+  Book.archive(self.career)
   self.career.seasons = math.floor(self.career.seasons or 0) + 1
   self.career.season = Season.new(rifle_id, os.time(), self.career.seasons)
   self:save()
 end
 
-function app:start_season_event()
+function app:start_season_event(previous_result)
   local s = self.career.season
   local k = s and Season.next_event(s)
   local rifle = k and Season.rifle(self, s)
   if not rifle then return false end
   local ev = Season.EVENTS[k]
   self:start_range(ev.prs and "prs" or "season", rifle, D.venue_by_id(ev.venue),
-    { season = s, event = k, seed = Season.event_seed(s, k) })
+    { season = s, event = k, seed = Season.event_seed(s, k), previous_result = previous_result })
   return true
 end
 
@@ -219,16 +287,19 @@ function app:record_season(s, k, you, rivals)
   return info
 end
 
-function app:go_season()
-  self:go_title()
-  self:set_scene(Menu.new(self, "season"))
+function app:go_season(tab, previous_result)
+  end_session(self)
+  local menu = Menu.new(self, "season")
+  menu.season_tab, menu.previous_result = tab or 1, previous_result
+  self:set_scene(menu)
 end
 
 local function score_key(venue, rifle) return venue .. ":" .. rifle end
 
 function app:record_match(venue, rifle, score)
   local k = score_key(venue, rifle)
-  if not self.scores[k] or score > self.scores[k] then self.scores[k] = score end
+  local best = self:best_score(venue, rifle)
+  if not best or score > best then self.scores[k] = score end
   self:add_points(score, "Match")
   self:save()
 end
@@ -268,6 +339,7 @@ function app:add_points(n, why)
   if rank1 ~= rank0 then msg = msg .. ". New rank: " .. rank1 end
   if #new > 0 then msg = msg .. ". Unlocked: " .. table.concat(new, ", ") end
   self.career_msg = { text = msg, t = 8 }
+  if self.scene and self.scene.note_reward then self.scene:note_reward(n, money, new) end
   self:save()
 end
 
@@ -302,7 +374,7 @@ end
 
 -- Award a badge once; returns its name if it is new. Pays career points.
 function app:award(id, pts)
-  if self.career.badges[id] then return nil end
+  if self.career.badges[id] == true then return nil end
   self.career.badges[id] = true
   local b = D.badge_by_id(id)
   self:add_points(pts or (b and b.points) or 5, "Badge: " .. (b and b.name or id))
@@ -361,40 +433,31 @@ function app:daily_key()
   return os.date("%Y%m%d", os.time())
 end
 
-function app:record_daily(key, score)
+function app:go_daily(tab)
+  A.clear()
+  self:save_log()
+  if self.save_dirty then self:save() end
+  self:set_scene(Daily.new(self, tab))
+end
+
+function app:record_daily(key, score, pay)
   local d = self.career.daily
-  d.best = d.best or {}
-  if type(d.attempts) ~= "table" then d.attempts = {} end
-  local previous = d.attempts[key]
-  d.attempts[key] = score
-  if not d.best[key] or score > d.best[key] then d.best[key] = score end
-  if d.last ~= key then
-    -- A streak counts consecutive days with a finished daily.
-    local y, m, dd = key:match("(%d%d%d%d)(%d%d)(%d%d)")
-    local yesterday = os.date("%Y%m%d", os.time({ year = tonumber(y), month = tonumber(m), day = tonumber(dd) - 1, hour = 12 }))
-    d.streak = (d.last == yesterday) and ((d.streak or 0) + 1) or 1
-    d.last = key
-  end
-  -- Keep two weeks.
-  local keys = {}
-  for k in pairs(d.best) do keys[#keys + 1] = k end
-  table.sort(keys)
-  while #keys > 14 do
-    local old = table.remove(keys, 1)
-    d.best[old], d.attempts[old] = nil, nil
-  end
+  local previous, prior_best, accepted = History.record(d, key, score)
+  if not accepted then return nil, nil, false end
+  if pay and prior_best == nil then self:add_points(score, "Daily") end
   if (d.streak or 0) >= 7 then self:award("daily7") end
   self:save()
-  return previous
+  return previous, prior_best, true
 end
 
 function app:best_prs(venue, rifle)
   local v = self.scores["prs:" .. score_key(venue, rifle)]
-  if type(v) == "number" then return v end
+  if U.valid_score(v, Prs.rounds()) then return v end
 end
 
 function app:best_score(venue, rifle)
-  return self.scores[score_key(venue, rifle)]
+  local v = self.scores[score_key(venue, rifle)]
+  if U.valid_score(v) then return v end
 end
 
 ---------------------------------------------------------------------------
@@ -416,8 +479,10 @@ function love.quit()
 end
 
 function love.update(elapsed)
+  Perf.update(elapsed, app.settings.perf)
   local dt = math.min(elapsed, 1 / 20)
-  if app.career_msg then
+  -- Time spent in results, gameplay or a submenu cannot use up a title notice.
+  if app.career_msg and app.scene.screen == "title" and app.scene.sel == 1 then
     app.career_msg.t = app.career_msg.t - dt
     if app.career_msg.t <= 0 then app.career_msg = nil end
   end
@@ -435,6 +500,7 @@ function love.draw()
   G.translate(math.floor((w - 640 * s) / 2), math.floor((h - 480 * s) / 2))
   G.scale(s, s)
   app.scene:draw()
+  if app.settings.perf then Perf.draw() end
   G.pop()
 end
 

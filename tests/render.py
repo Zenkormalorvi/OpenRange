@@ -3,7 +3,7 @@
 Usage: python3 tests/render.py <dir with .jsonl files>"""
 import json, sys, glob, os, struct, math
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 _fonts = {}
@@ -16,6 +16,21 @@ def font(size):
 
 def rgba(c):
     return tuple(int(max(0, min(1, v)) * 255) for v in c)
+
+
+def draw_quad(img, dirname, d):
+    """Crop before scaling to keep neighboring atlas strips out of the image."""
+    x, y, w, h = d["src"]
+    with Image.open(os.path.join(dirname, "atlas_%d.png" % d["atlas"])) as atlas:
+        if atlas.size != tuple(d["size"]):
+            raise ValueError("Quad texture dimensions do not match the atlas")
+        card = atlas.crop((x, y, x + w, y + h)).convert("RGBA")
+    tint = rgba(d["c"])
+    if tint != (255, 255, 255, 255):
+        card = ImageChops.multiply(card, Image.new("RGBA", card.size, tint))
+    method = Image.NEAREST if d["filter"] == "nearest" else Image.BILINEAR
+    card = card.resize((round(d["w"]), round(d["h"])), method)
+    img.alpha_composite(card, (round(d["x"]), round(d["y"])))
 
 
 _tex = {}
@@ -99,6 +114,9 @@ def render(path):
         op = d["op"]
         if op == "clear":
             img.paste(rgba(d["c"] + [1]), (0, 0, W, H)); continue
+        if op == "quad":
+            draw_quad(img, os.path.dirname(path), d)
+            continue
         if op == "mesh":
             canvas = np.asarray(img.convert("RGB"), dtype=np.float32) / 255.0
             canvas = canvas.copy()
