@@ -2,6 +2,24 @@
 
 The version number lives in `src/version.lua`.
 
+## 0.28.0
+
+- Added changing light between sessions, drifting clouds, haze, prairie rain, desert and canyon dust, and alpine snow. Animated foliage and smoother flags bring the scenery to life.
+- Redrew the mountain layers and ground materials. Close targets have print grain, chipped paint, shaded hardware and highlights that follow the existing swing.
+- Low detail keeps the same target artwork and lighter scenery workload. The handheld loads prebuilt terrain textures and skips terrain strips hidden behind hills.
+- The new effects leave gameplay, scoring and save data unchanged.
+
+## 0.27.0
+
+- All four venues have new illustrated horizons, plants, rock formations and ground textures. Low detail keeps the new target art and uses sparser scenery.
+- Target faces have stronger outlines at small sizes, more detail up close and shaded stands. Number tags use dark backings and move aside when another target is in the way.
+- The renderer groups terrain strips and skips scenery outside the view. The update keeps existing saves, target positions, scoring and Campaign progression.
+
+## 0.26.2
+
+- Campaign shows a numbered gold arrow at the edge of the view when the current target is off-screen. When it comes into view, gold brackets and the same number mark the target.
+- The Campaign marker stays visible with ordinary labels turned off. It clears during pauses, overlays and camera transitions.
+
 ## 0.26.1
 
 - Campaign waits for a scoring hit before advancing the highlighted target. Misses, other plates and non-scoring edges keep the same call. The retry message shows the target number.

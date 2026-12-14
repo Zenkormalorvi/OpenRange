@@ -36,6 +36,9 @@ jobs:
           lua5.3 tests/headless.lua . "$RUNNER_TEMP" daily_flow
           lua5.3 tests/headless.lua . "$RUNNER_TEMP" campaign_flow
           lua5.3 tests/headless.lua . "$RUNNER_TEMP" campaign_targets
+          lua5.3 tests/headless.lua . "$RUNNER_TEMP" campaign_marker
+          lua5.3 tests/headless.lua . "$RUNNER_TEMP" range_art
+          lua5.3 tests/headless.lua . "$RUNNER_TEMP" atmosphere
           lua5.3 tests/headless.lua . "$RUNNER_TEMP" tour_flow
       - name: Verify the PortMaster package
         run: |

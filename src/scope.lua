@@ -7,6 +7,9 @@ local U = require("src.util")
 local Mirage = require("src.mirage")
 local Props = require("src.props")
 local GroundTex = require("src.groundtex")
+local Art = require("src.range_art")
+local Air = require("src.atmosphere")
+local Marker = require("src.campaign_marker")
 local G = love.graphics
 
 local atan2 = math.atan2 or math.atan
@@ -27,10 +30,6 @@ local function proj(x, y, z)
 end
 Scope.proj = proj
 
-local function mix(a, b, t)
-  return a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t
-end
-
 local function in_view(sx, sy, margin)
   local dx, dy = sx - Scope.cx, sy - Scope.cy
   local m = Scope.r + (margin or 0)
@@ -40,75 +39,6 @@ end
 ---------------------------------------------------------------------------
 -- Scenery
 ---------------------------------------------------------------------------
-
-local function draw_clouds(world, time)
-  local clouds = world.clouds
-  if not clouds then return end
-  local hf = Scope.half_fov(cam.mag) * 1.2
-  local L = cam.light
-  for _, c in ipairs(clouds) do
-    local az = c.az + time * c.speed
-    local span = c.span
-    if math.abs(az - cam.yaw) < hf + span then
-      local sx = Scope.cx + (az - cam.yaw) * cam.ppr
-      local sy = Scope.cy - (c.el - cam.pitch) * cam.ppr
-      local rx = span * cam.ppr
-      if sy > Scope.cy - Scope.r - rx and sy < Scope.cy + Scope.r then
-        -- Grey underside, then bright lumps on top.
-        G.setColor(0.72 * L[1], 0.76 * L[2], 0.82 * L[3], 0.5)
-        G.ellipse("fill", sx, sy + rx * 0.07, rx * 0.95, rx * 0.17)
-        for k, lump in ipairs(c.lumps) do
-          G.setColor(math.min(1, 0.97 * L[1]), math.min(1, 0.97 * L[2]), math.min(1, 0.98 * L[3]), 0.55)
-          G.ellipse("fill", sx + lump[1] * rx, sy - lump[2] * rx, rx * lump[3], rx * lump[3] * 0.34)
-        end
-      end
-    end
-  end
-end
-
-local function draw_sky(world)
-  local v = world.venue
-  local top = { v.sky[1] * 0.75, v.sky[2] * 0.8, v.sky[3] * 0.95 }
-  local w = cam.warm
-  local hor = { 0.85 + 0.12 * w, 0.88 - 0.03 * w, 0.92 - 0.22 * w }
-  local y0, y1 = Scope.cy - Scope.r, Scope.cy + Scope.r
-  for y = y0, y1, 8 do
-    local el = cam.pitch + (Scope.cy - (y + 4)) / cam.ppr
-    local t = U.clamp(el / 0.25, 0, 1)
-    local r, g, b = mix(hor, top, t ^ 0.6)
-    G.setColor(r, g, b)
-    G.rectangle("fill", Scope.cx - Scope.r, y, Scope.r * 2, 8)
-  end
-end
-
-local function draw_ridges(world)
-  local v = world.venue
-  local hf = Scope.half_fov(cam.mag) * 1.1
-  local layers = {
-    { d = 22000, amp = 0.05, base = 0.016, k = 6, col = 0.7 },
-    { d = 14000, amp = 0.035, base = 0.012, k = 9, col = 0.55 },
-    { d = 8000, amp = 0.025, base = 0.004, k = 15, col = 0.4 },
-  }
-  local bottom = Scope.cy + Scope.r + 2
-  for li, L in ipairs(layers) do
-    local r, g, b = mix(v.far, { 0.86, 0.89, 0.93 }, L.col)
-    G.setColor(r * 0.92 * cam.light[1], g * 0.92 * cam.light[2], b * 0.95 * cam.light[3])
-    local n = 20
-    local px, py
-    for i = 0, n do
-      local az = cam.yaw - hf + 2 * hf * i / n
-      local h = L.base + L.amp * (0.5 + 0.5 * U.fbm(az * L.k + world.ridge_seed + li * 50, li))
-      -- Height of the terrain profile far out also lifts the ridge.
-      local el = h + atan2(world:ground(L.d * 0.4, 0), L.d * 0.4) * 0.5
-      local sx = Scope.cx + (az - cam.yaw) * cam.ppr
-      local sy = Scope.cy - (el - cam.pitch) * cam.ppr
-      if px and not (sy > bottom and py > bottom) then
-        G.polygon("fill", px, py, sx, sy, sx, bottom, px, bottom)
-      end
-      px, py = sx, sy
-    end
-  end
-end
 
 local function make_bands(ratio)
   local t, d = {}, 2.5
@@ -127,7 +57,7 @@ local function draw_band(world, d, idx)
   local hf = Scope.half_fov(cam.mag) * 1.08
   local n = cam.low and 8 or 14
   local bottom = Scope.cy + Scope.r + 2
-  local haze = 1 - exp(-d / 5500)
+  local haze = 1 - exp(-d / 3300)
   local sun = world.sun
   local K = 0.9 * (1.35 - sun.el)
   local L = cam.light
@@ -194,7 +124,19 @@ end
 -- flat polygon bands if the graphics cannot make one.
 ---------------------------------------------------------------------------
 
-local Ground = { ok = nil }
+local Ground = { ok = nil, az={}, cz={}, sz={}, cover={} }
+
+-- A single texture sample. Vertex alpha carries the distance haze. The
+-- default renderer also works on drivers where this shader is unavailable.
+local function ground_shader()
+  return G.newShader([[
+    extern vec3 haze;
+    vec4 effect(vec4 light, Image tile, vec2 uv, vec2 pixel) {
+      vec3 albedo = Texel(tile,uv).rgb;
+      return vec4(mix(albedo*light.rgb, haze, light.a), 1.0);
+    }
+  ]])
+end
 
 local function ground_setup(low)
   local key = low and "low" or "high"
@@ -211,13 +153,17 @@ local function ground_setup(low)
     local verts = {}
     for i = 1, nrows * (n + 1) do verts[i] = { 0, 0, 0, 0, 1, 1, 1, 1 } end
     local map = {}
-    for b = 1, #bands do
+    for b = #bands, 1, -1 do
       for i = 1, n do
         local far0 = b * (n + 1) + i
         local near0 = (b - 1) * (n + 1) + i
         map[#map + 1] = far0; map[#map + 1] = far0 + 1; map[#map + 1] = near0
         map[#map + 1] = far0 + 1; map[#map + 1] = near0 + 1; map[#map + 1] = near0
       end
+    end
+    if Ground.shader==nil then
+      local supported, shader = pcall(ground_shader)
+      Ground.shader = supported and shader or false
     end
     local mesh = love.graphics.newMesh(verts, "triangles", "stream")
     mesh:setVertexMap(map)
@@ -230,6 +176,7 @@ local function ground_setup(low)
   return ok
 end
 
+local snowTint = {.89,.93,.99}
 local function ground_prepare(world)
   local n, bands, H = Ground.n, Ground.bands, Ground.h
   local nb = #bands
@@ -241,132 +188,99 @@ local function ground_prepare(world)
     Ground.mesh:setTexture(tex)
     Ground.tex = tex
   end
-  local gain = tex and GroundTex.GAIN or 1
+  local air = cam.air
   local S = GroundTex.TILE[v.id] or 20
-  local snow = v.snowline
   local sun = world.sun
   local K = 0.9 * (1.35 - sun.el)
   local L = cam.light
-  local grass, far = v.grass, v.far
-  local dist, az, cz, sz = Ground.dist, {}, {}, {}
+  local grass, far = v.grass, air.haze
+  local dist, az, cz, sz = Ground.dist, Ground.az, Ground.cz, Ground.sz
   dist[0] = bands[1] / ratio
   for r = 1, nb do dist[r] = bands[r] end
   for i = 0, n do
     az[i] = cam.yaw - hf + 2 * hf * i / n
     cz[i], sz[i] = cos(az[i]), sin(az[i])
   end
+  local verts = Ground.verts
+  local shader = Ground.shader and tex
+  local snow = v.snowline
+  if shader then
+    if snow then Ground.shader:send("haze",snowTint)
+    else Ground.shader:send("haze",far) end
+  end
+  local cover = Scope.cy+Scope.r+4
+  local reachedBottom = false
   for r = 0, nb do
     local d, row = dist[r], H[r]
-    for i = 0, n do row[i] = world:ground(d * cz[i], d * sz[i]) end
-  end
-  local verts = Ground.verts
-  for r = 0, nb do
-    local d = dist[r]
-    local row, near, farr = H[r], H[r > 0 and r - 1 or r], H[r < nb and r + 1 or r]
-    local dn, df = dist[r > 0 and r - 1 or r], dist[r < nb and r + 1 or r]
-    local haze = 1 - exp(-d / 5500)
     local miny, maxy = 1e9, -1e9
     for i = 0, n do
-      local x, z, h = d * cz[i], d * sz[i], row[i]
-      local sx = Scope.cx + (az[i] - cam.yaw) * cam.ppr
-      local sy = Scope.cy - (atan2(h, d) - cam.pitch) * cam.ppr
-      if sy < miny then miny = sy end
-      if sy > maxy then maxy = sy end
-      local vt = verts[r * (n + 1) + i + 1]
-      vt[1], vt[2], vt[3], vt[4] = sx, sy, z / S, x / S
+      local h = world:ground(d * cz[i], d * sz[i])
+      row[i] = h
+      local el = atan2(h,d)
+      local sy = Scope.cy - (el - cam.pitch)*cam.ppr
+      local vt = verts[r*(n+1)+i+1]
+      vt[1],vt[2] = Scope.cx + (az[i]-cam.yaw)*cam.ppr,sy
+      -- Mix world and angular coordinates to avoid long streaks.
+      vt[3],vt[4] = d*sz[i]*.40/S + az[i]*13, el*26 + d*.026/S
+      miny, maxy = math.min(miny,sy), math.max(maxy,sy)
+    end
+    Ground.miny[r], Ground.maxy[r] = miny, maxy
+    -- Only a complete nearer row can hide an entire strip behind it.
+    Ground.cover[r] = cover
+    if miny >= Scope.cy+Scope.r then reachedBottom = true end
+    if reachedBottom then cover = math.min(cover,maxy+2) end
+  end
+  for r = 0, nb do
+    local prev, nextRow = math.max(0,r-1), math.min(nb,r+1)
+    local d, dn, df = dist[r],dist[prev],dist[nextRow]
+    local row, near, farr = H[r], H[prev], H[nextRow]
+    local haze = math.min(.79,1-exp(-d/5000)+air.mist*math.min(1,d/840))
+    for i = 0, n do
+      local x,z,h = d*cz[i],d*sz[i],row[i]
+      local vt = verts[r*(n+1)+i+1]
       -- Slope of the ground in each direction, for the sun's light.
       local gx = (df ~= dn) and (farr[i] - near[i]) / (df - dn) or 0
       local i0, i1 = (i > 0) and i - 1 or i, (i < n) and i + 1 or i
       local gz = (row[i1] - row[i0]) / math.max(0.01, d * (az[i1] - az[i0]))
       local shade = 1 + U.clamp((-gx * sun.sx - gz * sun.sz) * K, -0.26, 0.3)
-      local n1 = U.noise(x / 140 + z / 55, 5)
-      local n2 = U.noise(z / 90 - x / 230, 9)
-      shade = shade * (1 + 0.05 * n1)
-      local cr, cg, cb
-      if snow and h > snow + 12 * U.noise(x / 50 + z / 30, 2) then
-        cr, cg, cb = 0.92, 0.94, 0.97
-      elseif v.strata then
-        local k = 0.9 + 0.1 * sin(h / 7) + 0.05 * sin(h / 2.3)
-        cr, cg, cb = grass[1] * k, grass[2] * k * 0.98, grass[3] * k
-      else
-        cr, cg, cb = grass[1], grass[2], grass[3]
-        if d < 1400 then
-          local dry = U.clamp(0.5 + 0.8 * n2, 0, 1) * 0.35
-          local lum = (cr + cg + cb) / 3
-          cr, cg, cb = cr + (lum * 1.15 - cr) * dry, cg + (lum - cg) * dry, cb + (lum * 0.7 - cb) * dry
-        end
+      local variation = U.noise(x / 140 + z / 55, 5)
+      shade = shade * (.93 + .15 * variation)
+      if v.strata then shade = shade * (.97 + .095*sin(h/7)) end
+      local amount = haze
+      if snow then
+        local frost = h-snow-14*variation
+        if frost>0 then amount=math.max(amount,math.min(.94,.64+frost/240)) end
+        if cam.weather=="snow" then amount=math.max(amount,.33+.12*variation) end
       end
-      cr, cg, cb = cr * shade * L[1], cg * shade * L[2], cb * shade * L[3]
-      local fr, fg, fb = far[1] * (1 + 0.1 * cam.warm), far[2], far[3] * (1 - 0.15 * cam.warm)
-      cr, cg, cb = cr + (fr - cr) * haze, cg + (fg - cg) * haze, cb + (fb - cb) * haze
-      vt[5], vt[6], vt[7] = math.min(1, cr * gain), math.min(1, cg * gain), math.min(1, cb * gain)
+      if shader then
+        vt[5],vt[6],vt[7],vt[8] = math.min(1,L[1]*shade),math.min(1,L[2]*shade),
+          math.min(1,L[3]*shade),amount
+      else
+        for c=1,3 do
+          local base = L[c]*shade*(tex and 1 or grass[c])
+          local tint = far[c]/(tex and grass[c] or 1)
+          vt[4+c]=math.min(1,base+(tint-base)*amount)
+        end
+        vt[8]=1
+      end
     end
-    Ground.miny[r], Ground.maxy[r] = miny, maxy
   end
   Ground.mesh:setVertices(verts)
 end
 
-local function ground_draw(b)
-  local lo = math.min(Ground.miny[b], Ground.miny[b - 1])
-  local hi = math.max(Ground.maxy[b], Ground.maxy[b - 1])
-  if lo > Scope.cy + Scope.r + 4 or hi < Scope.cy - Scope.r - 4 then return end
-  local n = Ground.n
-  Ground.mesh:setDrawRange((b - 1) * 6 * n + 1, 6 * n)
+-- The index buffer runs far-to-near. Submit adjacent terrain strips as
+-- one mesh until an intervening object needs to be painted.
+local function ground_draw(first, last)
+  local stride = 6 * Ground.n
+  Ground.mesh:setDrawRange((#BANDS-first)*stride+1, (first-last+1)*stride)
   G.setColor(1, 1, 1, 1)
-  G.draw(Ground.mesh)
-end
-
-local function draw_scrub(world, s)
-  local sx, sy, d = proj(s.x, s.y, s.z)
-  if not in_view(sx, sy, 30) then return end
-  local px = s.s / d * cam.ppr
-  -- Too small to see, or so close it would be a blur at this power.
-  if px < 0.6 or px > 28 then return end
-  local haze = 1 - exp(-d / 7000)
-  local v = world.venue
-  if not cam.low and px > 1.5 then
-    -- Shadow thrown away from the sun (sideways on screen).
-    local sun = world.sun
-    local len = sun.shadow * (0.5 + 0.5 * s.s)
-    G.setColor(0, 0, 0, 0.2 * (1 - haze))
-    G.ellipse("fill", sx - sun.sz * len * px * 0.9, sy + px * 0.02 - sun.sx * px * 0.12, px * (0.6 + 0.7 * math.abs(sun.sz) * len), px * 0.16)
-  end
-  if s.rock then
-    local c = 0.55 * s.shade
-    G.setColor(c + (v.far[1] - c) * haze, c + (v.far[2] - c) * haze, c * 0.95 + (v.far[3] - c) * haze)
-    G.ellipse("fill", sx, sy - px * 0.25, px * 0.7, px * 0.35)
-    if px > 3 then
-      local sun = world.sun
-      G.setColor(math.min(1, (c + 0.12) * 1.0), math.min(1, c + 0.12), math.min(1, c + 0.1), 0.55 * (1 - haze))
-      G.ellipse("fill", sx + sun.sz * px * 0.2, sy - px * 0.42, px * 0.4, px * 0.18)
-    end
+  if Ground.shader and Ground.tex then
+    G.setShader(Ground.shader)
+    local ok,err=pcall(G.draw,Ground.mesh)
+    G.setShader()
+    if not ok then error(err) end
   else
-    local g = v.grass
-    local r, gg, b = g[1] * 0.55 * s.shade, g[2] * 0.62 * s.shade, g[3] * 0.45 * s.shade
-    G.setColor(r + (v.far[1] - r) * haze, gg + (v.far[2] - gg) * haze, b + (v.far[3] - b) * haze)
-    G.ellipse("fill", sx, sy - px * 0.4, px * 0.6, px * 0.45)
-    if px > 3 then
-      local sun = world.sun
-      G.setColor(math.min(1, r * 1.35 + 0.05), math.min(1, gg * 1.35 + 0.05), math.min(1, b * 1.25), 0.55 * (1 - haze))
-      G.ellipse("fill", sx + sun.sz * px * 0.22, sy - px * 0.58, px * 0.38, px * 0.24)
-    end
-  end
-end
-
--- Cardboard silhouette: body plus head, with the scoring zones inked on.
-local function draw_silhouette(px, py, w, h, tg)
-  local hw, hh = w / 2, h / 2
-  G.setColor(0.80, 0.68, 0.46)
-  G.polygon("fill", px - hw, py + hh, px + hw, py + hh, px + hw, py - hh * 0.3,
-    px + hw * 0.616, py - hh * 0.62, px - hw * 0.616, py - hh * 0.62, px - hw, py - hh * 0.3)
-  G.rectangle("fill", px - hw * 0.3, py - hh, hw * 0.6, hh * 0.38 + 0.5)
-  if w > 9 then
-    G.setColor(0.45, 0.32, 0.18, 0.85)
-    G.setLineWidth(1)
-    -- C zone and A zones.
-    G.rectangle("line", px - hw * 0.62, py - hh * 0.6, hw * 1.24, hh * 1.3)
-    G.rectangle("line", px - hw * 0.33, py - hh * 0.55, hw * 0.66, hh * 0.8)
-    G.rectangle("line", px - hw * 0.2, py - hh * 0.93, hw * 0.4, hh * 0.31)
+    G.draw(Ground.mesh)
   end
 end
 
@@ -380,6 +294,14 @@ local function draw_target(world, tg, time, called)
   local post = math.max(1, 0.08 * k)
   local px, py = cx, cy
   local paper = (kind == "ipsc" or kind == "walker")
+  -- A short contact shadow visually anchors the stand to the ground.
+  G.setColor(.09,.07,.09,.37)
+  G.ellipse("fill",gx,gy,math.max(2,w*.85),math.max(1,w*.09))
+  if not cam.low and w>5 then
+    local offset = cam.shadow*math.min(gy-py,w*2)*.46
+    G.setColor(.1,.08,.13,.27)
+    G.ellipse("fill",gx+offset,gy,w*.6+math.abs(offset)*.18,math.max(1,h*.085))
+  end
   if paper then
     -- A stake (or, for a walker, a trolley on a rail).
     G.setColor(0.28, 0.22, 0.16)
@@ -394,55 +316,70 @@ local function draw_target(world, tg, time, called)
       local ch = math.max(1, (tg.yoff + 0.05) * k)
       G.rectangle("fill", gx - w * 0.3, py + h / 2, w * 0.6, math.min(ch, gy - (py + h / 2) + 2))
     else
-      G.rectangle("fill", gx - post / 2, py + h / 2 - 1, post, math.max(1, gy - py - h / 2 + 1))
+      local top = py+h/2-1
+      G.rectangle("fill",gx-post/2,top,post,math.max(1,gy-top))
+      if post>=3 then
+        G.setColor(.72,.50,.28)
+        G.rectangle("fill",gx-post/2,top,post*.35,math.max(1,gy-top))
+        G.setColor(.13,.12,.11)
+        G.rectangle("fill",gx-post/2,top,post,math.min(post,gy-top))
+      end
     end
-    draw_silhouette(px, py, w, h, tg)
+    Art.face(tg,px,py,w,h)
   elseif kind == "popper" then
     -- A body that tips back on its hinge: seen from the front it shortens.
     local f = tg.fall
     local hinge = py + h / 2
     local hh = math.max(1.5, h * (1 - f * 0.92))
-    G.setColor(0.25, 0.2, 0.15)
-    G.rectangle("fill", gx - w * 0.35, hinge, w * 0.7, math.max(1, gy - hinge))
+    G.setColor(.16,.15,.16)
+    G.rectangle("fill",gx-post*.65,hinge,post*1.3,math.max(1,gy-hinge))
+    G.rectangle("fill",gx-w*.35,hinge,w*.7,math.max(1,post*.7))
     local sw = tg.swing * tg.h * k * 0.6
-    local flash = tg.flash > 0 and 1 or 0
-    G.setColor(0.78 + 0.2 * flash, 0.18 + 0.4 * flash, 0.12 + 0.3 * flash)
-    G.rectangle("fill", px + sw - w / 2, hinge - hh, w, hh)
-    G.circle("fill", px + sw, hinge - hh, w * 0.34)
-    py = hinge - hh * 0.5
+    px, py = px+sw, hinge-hh*.5
+    Art.face(tg,px,py,w,hh)
   else
     -- Post and hanger (plates, gongs, bull plates).
-    G.setColor(0.25, 0.2, 0.15)
-    G.rectangle("fill", gx - post / 2 - tg.w * 0.45 * k, cy, post, gy - cy)
-    G.rectangle("fill", gx - post / 2 + tg.w * 0.45 * k, cy, post, gy - cy)
-    local top = cy - (tg.h / 2 + 0.15) * k
-    G.rectangle("fill", gx - tg.w * 0.55 * k, top - post / 2, tg.w * 1.1 * k, math.max(1, post * 0.6))
+    local top = cy - h/2 - math.max(1, .15*k)
+    local span = w*.5+post*.6
+    G.setColor(.14,.16,.19)
+    for side=-1,1,2 do
+      local x = gx + side*span - post*.5
+      G.rectangle("fill",x,top,post,gy-top)
+      if post>2 then
+        G.setColor(.55,.58,.57)
+        G.rectangle("fill",x,top,post*.32,gy-top)
+        G.setColor(.14,.16,.19)
+      end
+    end
+    G.rectangle("fill",gx-span-post,top-post*.5,2*(span+post),post)
+    if post>=2 then
+      G.setColor(.64,.68,.68)
+      G.rectangle("fill",gx-span-post,top-post*.5,2*(span+post),math.max(1,post*.24))
+      for side=-1,1,2 do
+        local x = gx+side*span
+        G.setColor(.1,.11,.13)
+        G.rectangle("fill",x-post*1.35,gy-post*.55,post*2.7,post*.65)
+        G.setColor(.98,.59,.12)
+        G.rectangle("fill",x-post*.5,top+post,post,post*.66)
+      end
+      G.setColor(.14,.16,.19)
+    end
     -- Plate (swinging after a hit; a gong swings wide).
     local sw = tg.swing * tg.h * k * ((kind == "gong") and 2.4 or 1.6)
     px, py = cx + sw, cy - math.abs(sw) * 0.15
-    local f = tg.flash > 0 and 1 or 0
-    if kind == "gong" then
-      G.setColor(0.52 + 0.4 * f, 0.55 + 0.38 * f, 0.6 + 0.3 * f)
-    elseif kind == "bull" then
-      G.setColor(0.93 + 0.07 * f, 0.92 + 0.08 * f, 0.86 + 0.14 * f)
-    else
-      G.setColor(0.93 + 0.07 * f, 0.92 + 0.08 * f, 0.86 + 0.14 * f)
+    if w>6 then
+      for side=-1,1,2 do
+        G.line(gx+side*w*.22,top,px+side*w*.22,py-h*.3)
+      end
     end
-    if tg.round then
-      G.circle("fill", px, py, w / 2)
-    else
-      G.rectangle("fill", px - w / 2, py - h / 2, w, h)
-    end
-    if kind == "bull" and w > 6 then
-      G.setColor(0.75, 0.15, 0.12)
-      G.circle("fill", px, py, w / 2 * require("src.targets").BULL_CORE)
-      G.setColor(0.95, 0.92, 0.85)
-      G.circle("fill", px, py, w / 2 * require("src.targets").BULL_CORE * 0.45)
-    elseif kind == "gong" and w > 8 then
-      G.setColor(0.8, 0.82, 0.86, 0.55)
-      G.circle("fill", px - w * 0.16, py - w * 0.16, w * 0.22)
-      G.setColor(0.3, 0.32, 0.36, 0.7)
-      G.circle("line", px, py, w * 0.5 - 1)
+    Art.face(tg,px,py,w,h)
+    -- A narrow reflection travels with the existing swing animation.
+    if not cam.low and tg.round and w>16 then
+      local a = -2.4 + U.clamp(tg.swing*4,-.6,.6)
+      G.setColor(1,.98,.84,.72)
+      local r = w*.41
+      G.line(px+r*cos(a-.28),py+r*sin(a-.28),px+r*cos(a),py+r*sin(a),
+        px+r*cos(a+.28),py+r*sin(a+.28))
     end
   end
   if tg.flash > 0 then
@@ -461,7 +398,7 @@ local function draw_target(world, tg, time, called)
       G.circle("fill", px + m[1] * k, py - m[2] * k, mr)
     end
   end
-  tg._sx, tg._sy, tg._sw = px, py, w
+  tg._sx, tg._sy, tg._sw, tg._sh = px, py, w, h
 end
 
 local function draw_flag(world, fl, time)
@@ -480,8 +417,8 @@ local function draw_flag(world, fl, time)
   local lift = math.min(1, speed / 7) * 1.45 + 0.1
   local wx, wz = 0, 0
   if speed > 0.01 then wx, wz = zn.wx / speed, zn.wz / speed end
-  local segs = 4
-  local prev_t, prev_b
+  local segs = (cam.low or k<8) and 4 or 9
+  local prevX, prevY, prevBottom
   local flap = time * (2 + speed * 0.9) + fl.phase
   for i = 0, segs do
     local f = i / segs
@@ -489,15 +426,23 @@ local function draw_flag(world, fl, time)
     local ripple = (0.06 + 0.02 * speed) * sin(flap - f * 5) * f
     local dirx = wx * sin(lift) + (-wz) * ripple
     local dirz = wz * sin(lift) + wx * ripple
-    local diry = -cos(lift)
+    local diry = -cos(lift) + .055*sin(flap-f*6)*f
     local ax, ay, az = fl.x + dirx * L, fl.y + POLE + diry * L, fl.z + dirz * L
     local s1x, s1y = proj(ax, ay, az)
     local s2x, s2y = proj(ax, ay - FH, az)
-    if prev_t then
-      G.setColor(0.95, 0.35 + 0.1 * (i % 2), 0.1)
-      G.polygon("fill", prev_t[1], prev_t[2], s1x, s1y, s2x, s2y, prev_b[1], prev_b[2])
+    if prevX then
+      local fold = .5+.5*cos(flap-f*6)
+      G.setColor(.81+.19*fold,.19+.21*fold,.065)
+      G.polygon("fill", prevX, prevY, s1x, s1y, s2x, s2y, prevX, prevBottom)
+      if k>4 then
+        G.setColor(1,.84,.49)
+        G.polygon("fill",prevX,prevY+FH*k*.1,s1x,s1y+FH*k*.1,
+          s1x,s1y+FH*k*.18,prevX,prevY+FH*k*.18)
+        G.setColor(.46,.11,.08,.65)
+        G.line(prevX,prevBottom,s2x,s2y)
+      end
     end
-    prev_t, prev_b = { s1x, s1y }, { s2x, s2y }
+    prevX, prevY, prevBottom = s1x, s1y, s2y
   end
 end
 
@@ -636,36 +581,59 @@ end
 
 ---------------------------------------------------------------------------
 
+-- Nearby labels must not cover a second face, e.g. Alpine T1 and T8.
+local function tag_fits(targets, x, y, w, h)
+  if y < 34 or y+h > 453 or x < 100 or x+w > 540 then return false end
+  for _,t in ipairs(targets) do
+    if t._sx and math.abs(t._sx-x-w/2)<(t._sw+w)/2+2 and
+        math.abs(t._sy-y-h/2)<(t._sh+h)/2+1 then return false end
+  end
+  return true
+end
+
+local function draw_tag(targets, t, font, called)
+  local text = "T"..t.n
+  local w,h = font:getWidth(text),font:getHeight()
+  local x = math.floor(t._sx-w/2)
+  local y = math.floor(t._sy-math.max(t._sh,4)/2-h-5)
+  if not tag_fits(targets,x,y,w,h) then
+    x = math.floor(t._sx+t._sw/2+5)
+    y = math.floor(t._sy-h/2)
+    if not tag_fits(targets,x,y,w,h) then return end
+  end
+  G.setColor(.05,.09,.12,.76)
+  G.rectangle("fill",x-2,y,w+4,h,2)
+  G.setColor(1,called and .85 or 1,called and .2 or .9)
+  G.print(text,x,y)
+end
+
 -- view = { yaw, pitch, mag, time, flights, dust, settings, focus }
 function Scope.draw(world, view)
   cam.yaw, cam.pitch, cam.mag = view.yaw, view.pitch, view.mag
   cam.ppr = Scope.ppr(view.mag)
   cam.low = view.settings.detail == "low"
   BANDS = cam.low and BANDS_LOW or BANDS_HIGH
-  local sun = world.sun
-  local warm = 1 - sun.tod
-  cam.warm = warm
-  local bright = 0.88 + 0.12 * sun.tod
-  cam.light = { bright * (1 + 0.12 * warm), bright, bright * (1 - 0.2 * warm) }
-  draw_sky(world)
-  if not cam.low then draw_clouds(world, view.time or 0) end
-  draw_ridges(world)
+  cam.warm = 1-world.sun.tod
+  Air.begin(world,cam,view.time or 0)
+  Art.sky(world,cam,Scope.cx,Scope.cy,Scope.r)
 
   -- Objects in view, far to near, merged with the terrain bands.
   local objs = {}
+  local objective = view.mark_call and view.called
+  if objective and objective.hidden then objective = nil end
   local hf = Scope.half_fov(view.mag) * 1.3
   local function visible_bearing(x, z)
     return math.abs(atan2(z, x) - cam.yaw) < hf
   end
   for _, tg in ipairs(world.targets) do
+    -- Off-screen objects are culled. Never reuse a label from an earlier frame.
+    tg._sx = nil
     if not tg.hidden and visible_bearing(tg.x, tg.z) then objs[#objs + 1] = { d = sqrt(tg.x * tg.x + tg.z * tg.z), kind = 1, o = tg } end
   end
   for _, fl in ipairs(world.flags) do
     if visible_bearing(fl.x, fl.z) then objs[#objs + 1] = { d = sqrt(fl.x * fl.x + fl.z * fl.z), kind = 2, o = fl } end
   end
-  for si, s in ipairs(world.scrub) do
-    if visible_bearing(s.x, s.z) and not (cam.low and si % 2 == 0) then objs[#objs + 1] = { d = sqrt(s.x * s.x + s.z * s.z), kind = 3, o = s } end
-  end
+  Art.collect(world,cam,Scope.r,objs)
   for _, p in ipairs(view.dust or {}) do
     objs[#objs + 1] = { d = sqrt(p.x * p.x + p.z * p.z) - 0.5, kind = 4, o = p }
   end
@@ -675,7 +643,7 @@ function Scope.draw(world, view)
   local function draw_obj(ob)
     if ob.kind == 1 then draw_target(world, ob.o, view.time)
     elseif ob.kind == 2 then draw_flag(world, ob.o, view.time)
-    elseif ob.kind == 3 then draw_scrub(world, ob.o)
+    elseif ob.kind == 3 then Art.draw(ob,cam,Scope.cx,Scope.cy)
     else draw_dust(ob.o) end
   end
   far_d = nil
@@ -684,6 +652,7 @@ function Scope.draw(world, view)
     local ok = pcall(ground_prepare, world)
     if not ok then Ground.ok = false; use_mesh = false end
   end
+  local first, last
   for bi = #BANDS, 1, -1 do
     local d = BANDS[bi]
     while objs[j] and objs[j].d > d do
@@ -691,7 +660,18 @@ function Scope.draw(world, view)
       j = j + 1
     end
     if use_mesh then
-      if not pcall(ground_draw, bi) then Ground.ok = false; use_mesh = false; draw_band(world, d, bi) end
+      local lo = math.min(Ground.miny[bi], Ground.miny[bi-1])
+      local hi = math.max(Ground.maxy[bi], Ground.maxy[bi-1])
+      if lo <= Ground.cover[bi-1] and hi >= Scope.cy-Scope.r-4 then
+        first, last = first or bi, bi
+      end
+      if first and (bi==1 or (objs[j] and objs[j].d > BANDS[bi-1])) then
+        if not pcall(ground_draw, first, last) then
+          Ground.ok, use_mesh = false, false
+          for b=first,bi,-1 do draw_band(world, BANDS[b], b) end
+        end
+        first = nil
+      end
     else
       draw_band(world, d, bi)
     end
@@ -730,6 +710,7 @@ function Scope.draw(world, view)
     end
   end
 
+  Air.particles(world,cam,Scope.cx,Scope.cy,Scope.r)
   if not view.no_mirage then draw_mirage(world, view.time or 0, view.focus, view.heat) end
   -- The prop you are resting on is nearer than anything but the reticle.
   if view.prop then Props.draw(view.prop, view.prop_x, view.prop_y, cam.light, view.prop_away) end
@@ -760,13 +741,9 @@ function Scope.draw(world, view)
   if view.settings.labels then
     local font = G.getFont()
     for _, tg in ipairs(world.targets) do
-      if not tg.hidden and tg._sx and in_view(tg._sx, tg._sy, -12) and visible_bearing(tg.x, tg.z) then
-        local s = "T" .. tg.n
-        local called = view.called == tg
-        G.setColor(called and 1 or 1, called and 0.85 or 1, called and 0.2 or 1, called and 1 or 0.75)
-        G.print(s, tg._sx - font:getWidth(s) / 2, tg._sy - math.max(tg._sw, 4) / 2 - font:getHeight() - 3)
+      if tg ~= objective and tg._sx and in_view(tg._sx, tg._sy, -12) then
+        draw_tag(world.targets,tg,font,view.called==tg)
       end
-      tg._sx = nil
     end
   end
   -- Score popups float up from the target.
@@ -784,6 +761,11 @@ function Scope.draw(world, view)
         G.print(s, sx - font:getWidth(s) / 2, sy - rise)
       end
     end
+  end
+  if objective then
+    local x, y = objective._sx, objective._sy
+    if not x then x, y = proj(objective.x, objective.y, objective.z) end
+    Marker.draw(Scope.cx, Scope.cy, Scope.r, x, y, objective._sw, objective._sh, objective.n, view.time or 0)
   end
 end
 
