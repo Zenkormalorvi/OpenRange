@@ -2,7 +2,7 @@
 
 ## Current release
 
-v0.25.0. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
+v0.25.1. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
 
 ## Where to make changes
 
@@ -24,6 +24,7 @@ PortMaster publication. Check the candidate ZIP on the RG35XX Pro before merging
 
 - [ ] Record the commit, release number, package filename, runtime or device, and result.
 - [ ] Start the package with a fresh profile. Read the lower-right version and use the focused primary action.
+- [ ] Check that Prairie T5 is clear of T10 on both detail settings. Continue from First Day into Ten Rounds and confirm the first three calls are T2, T3 and T4.
 - [ ] Confirm Campaign is first. Check X for Range Day and Y for Tour. Open Campaign with A and try the controls guide with X. Return to First Day and check the Finish mission action after one result.
 - [ ] Restart between missions. Check the current mission and the last medal, including with swapped buttons. Try a locked preview and an optional guide visit.
 - [ ] Try each chapter's closing match with career locks on. Check that the two rival exhibitions leave a running Season unchanged. Compare difficulty across chapters with a new player.
@@ -44,7 +45,7 @@ PortMaster publication. Check the candidate ZIP on the RG35XX Pro before merging
 
 ## Known issues and next priorities
 
-Physical RG35XX Pro and two-device verification for v0.25.0 are pending.
+Physical RG35XX Pro and two-device verification for v0.25.1 are pending.
 Headless drawing operation counts measure scripted rendering work. Use the
 device for frame pacing and actual draw call measurements.
 
@@ -53,6 +54,11 @@ in LÖVE 11. Ballistics come from a Lua port of the OpenBallistics point-mass
 solver. The release number lives in `src/version.lua`.
 
 ## Test history
+
+For 0.25.1 all 30 headless scenarios passed. The packaged 16-mission
+walkthrough used synthetic results. Desktop LÖVE renders at 640×480
+showed T5 clear of T10 at four zoom levels on both detail settings.
+Run `lua tests/visibility.lua .` for spacing and `campaign_flow` for ordering.
 
 For 0.25.0 the scripted walkthrough completed all 16 missions with synthetic
 results, visited every guide destination and checked chapter saves, failed

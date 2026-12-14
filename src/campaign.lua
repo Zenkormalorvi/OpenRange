@@ -12,7 +12,7 @@ C.missions = {
     note="Use {move} to move, {a} to select and {b} to go back. In Settings you can swap A and B, lower scenery detail or turn on the performance display." },
   { name="Ten Rounds", mode="drill", venue="prairie", marks={0,3,6},
     goal="Finish the drill",
-    tip="Complete all ten rounds. Any score counts. Read your report, then press {a}.",
+    tip="Start at T2 and work from near to far. Finish all ten rounds. Any score counts.",
     visit="logbook", topic="Reading your Logbook",
     note="The Logbook saves recent results, newest first. Scroll with up and down to compare entries from different sessions. Your campaign medals stay on the mission list." },
   { name="Daily Debut", mode="daily", marks={0,10,20},

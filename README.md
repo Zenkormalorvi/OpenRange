@@ -70,6 +70,10 @@ Campaign has four chapters of four missions. In **First Day**, play until
 the screen says **Result logged**. Press **Start** (Esc on keyboard), then
 choose **Finish mission**. There is no timer or minimum score for this visit.
 
+**Ten Rounds** picks up after T1 with T2, T3 and T4. Later rounds repeat
+some targets before moving farther out. Campaign Field Stages and rival
+exhibitions also progress by distance. Daily Debut uses the shared Daily course.
+
 | Chapter | What to expect |
 | --- | --- |
 | First Steps | Start in Range Day. Finish Wind Drill and a solo Daily, then earn 10 points in a five-stage match. |

@@ -11,6 +11,32 @@ local View = require("src.campaign_view")
 local M = {}
 M.__index = M
 
+-- First Day starts at T1. Ten Rounds continues from the next distance.
+-- Keep the original IDs so a stage never renumbers a venue or its records.
+function M.order(targets, pool, count, afterFirst)
+  local function nearer(a,b)
+    if targets[a].dist == targets[b].dist then return a < b end
+    return targets[a].dist < targets[b].dist
+  end
+  table.sort(pool, nearer)
+  if afterFirst and #pool > 1 then table.remove(pool, 1) end
+  local seq = {}
+  for i=1,math.min(count,#pool) do seq[i] = pool[i] end
+  -- Fill longer events with adjacent repeats. Start with the far end
+  -- so the first two steps stay distinct and never repeat a popper.
+  if #seq < count then
+    local repeatable = {}
+    for i=#pool,1,-1 do
+      local id = pool[i]
+      if targets[id].kind ~= "popper" then repeatable[#repeatable+1] = id end
+    end
+    if #repeatable == 0 then repeatable[1] = pool[1] end
+    for i=1,count-#seq do seq[#seq+1] = repeatable[1 + (i-1) % #repeatable] end
+    table.sort(seq, nearer)
+  end
+  return seq
+end
+
 function M.new(app, index)
   local status = C.status(app)
   local self = setmetatable({ app=app, screen="campaign", status=status }, M)
