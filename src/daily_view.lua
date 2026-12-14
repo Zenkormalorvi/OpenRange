@@ -97,7 +97,7 @@ local function today(self)
     text(Fonts.menu, UI.ink, "Your first score today earns career points.", 26, 338)
     text(Fonts.menu, UI.muted, "Finish seven days in a row to earn a badge.", 26, 370)
   end
-  UI.footer(day and "{a} Play again" or "{a} Play Daily", "{x} Local Cup", self.app.campaign_visit and "{b} Campaign" or "{b} Title")
+  UI.footer(day and "{a} Play again" or "{a} Play Daily", "{x} Local Cup", self.app.campaign_visit and "{b} Campaign" or "{b} Back")
 end
 
 local function history(self)
@@ -129,7 +129,7 @@ local function history(self)
       text(Fonts.menu, score == day.best and UI.mint or UI.ink, score, x+39, y+8, "center")
     end
   end
-  UI.footer("{a} Today", "{x} Local Cup", self.app.campaign_visit and "{b} Campaign" or "{b} Title")
+  UI.footer("{a} Today", "{x} Local Cup", self.app.campaign_visit and "{b} Campaign" or "{b} Back")
 end
 
 local function cup_preview(self)
@@ -145,7 +145,7 @@ local function cup_preview(self)
     text(Fonts.menu, UI.mint, "Player " .. Cup.starter(i) .. " starts", 610, y, "right")
   end
   text(Fonts.medium, UI.muted, "Win two rounds to clinch it. If wins are tied after three, share the cup.", 27, 398)
-  UI.footer("{a} Start cup", self.app.campaign_visit and "{b} Campaign" or "{b} Title")
+  UI.footer("{a} Start cup", self.app.campaign_visit and "{b} Campaign" or "{b} Back")
 end
 
 function V.daily(self)

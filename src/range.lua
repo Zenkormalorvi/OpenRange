@@ -17,7 +17,6 @@ local SeasonResult = require("src.season_result")
 local Story = require("src.season_story")
 local Props = require("src.props")
 local Shop = require("src.shop")
-local TourPlay = require("src.tour_play")
 local Daily = require("src.daily_menu")
 local Campaign = require("src.campaign_menu")
 
@@ -34,7 +33,6 @@ function R.new(opts)
   self.app = opts.app
   self.settings = opts.app.settings
   self.mode = opts.mode
-  self.tour = opts.tour
   self.campaign = opts.campaign
   self.welcome = opts.welcome and "plate" or nil
   self.preset = opts.rifle
@@ -352,7 +350,6 @@ function R:finish_match()
       app:go_season()
     end
   end
-  if self.tour then TourPlay.finish(self) end
 end
 
 function R:season_record(score)
@@ -369,7 +366,6 @@ function R:leave()
     if self.mode == "range" and #self.log > 0 then return Campaign.finish(self) end
     return self.app:go_campaign(self.campaign.index)
   end
-  if self.tour then return TourPlay.leave(self.app, self.tour) end
   if self.cup then return self.app:go_daily(3) end
   if self.daily_key and not self.first_player then return self.app:go_daily() end
   if self.versus then self.versus:bye(); self.versus:close() end
@@ -1192,7 +1188,7 @@ function R:update(dt, elapsed)
         else
           m.state = "summary"
           self:finish_match()
-          if self.tour or self.season or self.campaign then return end
+          if self.season or self.campaign then return end
         end
       end
     elseif m.state == "summary" then
@@ -1474,7 +1470,7 @@ function R:pause_items()
     "Session summary", "Settings",
       self.campaign and (self.mode == "range" and #self.log > 0 and "Finish mission" or "Return to Campaign")
       or (self.cup and "Leave Local Cup") or (self.daily_key and not self.first_player and "Return to Daily")
-      or (self.tour and "Return to Tour") or (self:season_open() and "Quit (your score stands)" or "Quit to title"),
+      or (self:season_open() and "Quit (your score stands)" or "Quit to title"),
   }, locked
 end
 

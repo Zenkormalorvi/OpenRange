@@ -94,12 +94,12 @@ M.VS_MODES = {
 M.net_transport = function() return Net.udp_transport() end
 
 function M:count()
-  if self.screen == "title" then return #Title.items
+  if self.screen == "title" then return Title.count(self)
   elseif self.screen == "versus" then return 1
   elseif self.screen == "rifle" then return #self.app:all_rifles()
   elseif self.screen == "workshop" then return #self.app.custom + (#self.app.custom < M.MAX_CUSTOM and 1 or 0) + 2
   elseif self.screen == "goals" then return #D.build_goals
-  elseif self.screen == "challenges" then return #D.challenges + 2
+  elseif self.screen == "challenges" then return #D.challenges
   elseif self.screen == "records" then return #self:badge_list()
   elseif self.screen == "builder" then return Builder.N + 3
   elseif self.screen == "venue" then return #D.venues
@@ -108,7 +108,7 @@ function M:count()
   return 1
 end
 
--- Direct entry from the title shortcut.
+-- Start the current shared Daily directly.
 function M:start_daily()
   Daily.start(self.app, self.app:daily_key())
 end
@@ -314,8 +314,8 @@ function M:update_versus(dt)
     if I.pressed("a") then
       if vs.sel == 1 then self:vs_host()
       elseif vs.sel == 2 then vs.stage = "join_code"; vs.error = nil
-      else app:go_title() end
-    elseif I.pressed("b") then app:go_title() end
+      else app:back_menu() end
+    elseif I.pressed("b") then app:back_menu() end
   elseif vs.stage == "host" then
     local sess = vs.sess
     sess:update(dt)
@@ -354,35 +354,13 @@ end
 function M:update(dt)
   self.time = self.time + dt
   if self.screen == "versus" then return self:update_versus(dt) end
+  if self.quitting then return Title.update(self) end
   local n = self:count()
   if I.pressed("up") then self.sel = (self.sel - 2) % n + 1; A.play("click", 0.3) end
   if I.pressed("down") then self.sel = self.sel % n + 1; A.play("click", 0.3) end
   local s = self.app.settings
   if self.screen == "title" then
-    if I.pressed("y") then self.app:go_tour(); return end
-    if Title.turn(self) then return end
-    local item = Title.items[self.sel]
-    local quick = item == "Campaign" and I.pressed("x")
-    if item == "Daily" and I.pressed("x") then self:start_daily(); return end
-    if item == "Range Day" and I.pressed("x") then
-      self.app:set_scene(M.new(self.app, "rifle", { mode = "range" }))
-    elseif quick or I.pressed("a") or I.pressed("start") then
-      if quick or item == "Range Day" then
-        self.app:start_range("range", D.rifle_by_id("308"), D.venue_by_id("prairie"),
-          { welcome = not self.app.career.range_intro_done })
-      elseif item == "Campaign" then self.app:go_campaign()
-      elseif item == "Match" then self.app:set_scene(M.new(self.app, "rifle", { mode = "match" }))
-      elseif item == "Season" then self.app:set_scene(M.new(self.app, "season"))
-      elseif item == "Wind Drill" then self.app:set_scene(M.new(self.app, "rifle", { mode = "drill" }))
-      elseif item == "Field Stage" then self.app:set_scene(M.new(self.app, "rifle", { mode = "field" }))
-      elseif item == "Challenges" then self.app:set_scene(M.new(self.app, "challenges"))
-      elseif item == "Daily" then self.app:go_daily()
-      elseif item == "Rifle Workshop" then self.app:set_scene(M.new(self.app, "workshop"))
-      elseif item == "Logbook" then self.app:set_scene(M.new(self.app, "logbook"))
-      elseif item == "Wi-Fi Play" then self.app:set_scene(M.new(self.app, "versus"))
-      elseif item == "Settings" then self.app:open_settings(nil)
-      else love.event.quit() end
-    end
+    Title.update(self)
   elseif self.screen == "season" then
     self:update_season()
   elseif self.screen == "share" then
@@ -419,7 +397,7 @@ function M:update(dt)
       else
         A.play("beep", 0.3)
       end
-    elseif I.pressed("b") then self.app:go_title() end
+    elseif I.pressed("b") then self.app:back_menu() end
   elseif self.screen == "venue" then
     -- A match can be the rifle match or the PRS course.
     if self.opts.mode == "match" and (I.pressed("left") or I.pressed("right")) then
@@ -475,7 +453,7 @@ function M:update(dt)
     elseif I.pressed("up") or I.pressed("down") then
       self.del_confirm = nil
       self.rebarreled = nil
-    elseif I.pressed("b") then self.app:go_title() end
+    elseif I.pressed("b") then self.app:back_menu() end
   elseif self.screen == "goals" then
     if I.pressed("a") then
       local g = D.build_goals[self.sel]
@@ -500,17 +478,10 @@ function M:update(dt)
         else
           A.play("beep", 0.3)
         end
-      elseif self.sel == #D.challenges + 1 then
-        app:set_scene(M.new(app, "records"))
-      else
-        app:go_tour()
       end
-    elseif I.pressed("b") then app:go_title() end
+    elseif I.pressed("b") then app:back_menu() end
   elseif self.screen == "records" then
-    if I.pressed("b") or I.pressed("a") then
-      if self.opts.from_guide then self.app:go_title()
-      else self.app:set_scene(M.new(self.app, "challenges")) end
-    end
+    if I.pressed("b") or I.pressed("a") then self.app:back_menu() end
   elseif self.screen == "builder" then
     local r, st = self.edit, self.st
     if I.pressed("up") or I.pressed("down") then st.msg = nil end
@@ -547,7 +518,7 @@ function M:update(dt)
     local n = #self.app.logbook
     if I.pressed("up") then self.scroll = math.max(0, (self.scroll or 0) - 1) end
     if I.pressed("down") then self.scroll = math.min(math.max(0, n - LOG_ROWS), (self.scroll or 0) + 1) end
-    if I.pressed("b") or I.pressed("a") then self.app:go_title() end
+    if I.pressed("b") or I.pressed("a") then self.app:back_menu() end
   elseif self.screen == "settings" then
     if SettingsMenu.turn(self) then return end
     local item = M.SETTINGS[self.sel]
@@ -809,7 +780,7 @@ function M:update_season()
       A.play("click", 0.4)
     end
   elseif I.pressed("b") then
-    if self.previous_result then app:set_scene(self.previous_result) else app:go_title() end
+    if self.previous_result then app:set_scene(self.previous_result) else app:back_menu() end
   end
 end
 

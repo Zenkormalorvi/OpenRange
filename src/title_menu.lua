@@ -1,213 +1,184 @@
--- Keep one flat selection so repeated Up/Down, including wraparound,
--- still reaches the same action. Left/Right jumps between sections.
+-- The title and its short submenus share one list and a small Back stack.
 local A = require("src.audio")
 local Campaign = require("src.campaign")
 local D = require("src.data")
 local Fonts = require("src.fonts")
 local I = require("src.input")
-local Season = require("src.season")
 local Shop = require("src.shop")
 local Tour = require("src.tour")
 local UI = require("src.guide")
 local Version = require("src.version")
 local G = love.graphics
-
 local Title = {}
-Title.items = {
-  "Campaign", "Range Day", "Match", "Season", "Wind Drill", "Field Stage", "Challenges", "Daily",
-  "Rifle Workshop", "Logbook", "Wi-Fi Play",
-  "Settings", "Quit",
-}
-local sections = { "Play", "Clubhouse", "System" }
-local first = { 1, 9, 12 }
-local help = {
-  ["Range Day"] = "Jump into Prairie Flats or customize a session. Stay as long as you like.",
-  Match = "Play five timed stages or switch to a three-stage PRS course at venue selection.",
-  Season = "Face five rivals over six events. Compare results and build your record book.",
-  ["Wind Drill"] = "Finish ten rounds and get a report on your consistency.",
-  ["Field Stage"] = "Play a short event with five unknown distances and limited help.",
-  Challenges = "Earn badges for challenges. Find records and the Tour map below the events.",
-  Daily = "Chase a personal best, browse your scores or share a best-of-three Local Cup.",
-  ["Rifle Workshop"] = "Manage your saved builds, browse goals or enter a shared code.",
-  Logbook = "Review recent results and your career statistics.",
-  ["Wi-Fi Play"] = "Host or join a game on the same network. Both players need the same version.",
-  Settings = "Adjust controls, sound, scenery and the performance display.",
-  Quit = "Save your progress and return to the launcher.",
-}
 
-local function section(sel)
-  for i = #first, 1, -1 do if sel >= first[i] then return i end end
-end
+Title.items = { "Campaign", "Range Day", "Competition", "Challenges", "Clubhouse", "Settings" }
 
-function Title.turn(self)
-  local delta = I.pressed("left") and -1 or (I.pressed("right") and 1)
-  if not delta then return false end
-  local page = section(self.sel)
-  self.last_row = self.last_row or {}
-  self.last_row[page] = self.sel
-  local target = (page - 1 + delta) % #sections + 1
-  self.sel = self.last_row[target] or first[target]
-  A.play("click", 0.3)
-  return true
-end
+local pages = {
+  ["Range Day"] = {
+    {"Quick Start", "Prairie Flats", quick=true},
+    {"Customize", "Choose your setup", mode="range"},
+    {"Wind Drill", "10 rounds", mode="drill"},
+  },
+  Competition = {
+    {"Season", "6 events against rivals", screen="season"},
+    {"Quick Match", "5 timed stages", mode="match"},
+    {"PRS", "3 stages", mode="match", prs=true},
+    {"Multiplayer", "Local or Wi-Fi", page="Multiplayer"},
+  },
+  Multiplayer = {
+    {"Local Cup", "Share one handheld", daily=3},
+    {"Wi-Fi Play", "Two devices", screen="versus"},
+  },
+  Challenges = {
+    {"Today's Challenge", "Daily scores and history", daily=1},
+    {"Skill Challenges", #D.challenges .. " events", screen="challenges"},
+    {"Field Stage", "5 targets", mode="field"},
+    {"Local Cup", "Best of three", daily=3},
+  },
+  Clubhouse = {
+    {"Workshop", "Saved builds", screen="workshop"},
+    {"Logbook", "Recent results", screen="logbook"},
+    {"Records and Badges", "Career bests", screen="records"},
+    {"Postcard Collection", "Title landscapes", collection=true},
+  },
+}
 
 function Title.daily_venue(key)
   return D.venues[(tonumber(key) or 0) % #D.venues + 1]
 end
 
-local function preview(app, item, max_custom)
-  if item == "Season" then
-    local s = app.career.season
-    local k = s and Season.next_event(s)
-    local ev = Season.EVENTS[k or 1]
-    if s and not k then return Season.EVENTS[#Season.EVENTS].venue, "Season " .. s.n .. " complete    /    View records" end
-    return ev.venue, k and ("Event " .. k .. " / " .. #Season.EVENTS .. "    " .. ev.name) or "Start a new season"
-  elseif item == "Daily" then
-    local key = app:daily_key()
-    local v = Title.daily_venue(key)
-    local d = app.career.daily
-    local best = type(d.best) == "table" and d.best[key]
-    return v.id, v.name .. (type(best) == "number" and ("    Best " .. best .. " pts") or "    6 rounds")
-  elseif item == "Challenges" then
-    local earned = 0
-    for _, ch in ipairs(D.challenges) do
-      if app.career.badges["ch_" .. ch.id] == true then earned = earned + 1 end
-    end
-    return "canyon", earned .. " / " .. #D.challenges .. " challenge badges"
-  elseif item == "Range Day" then
-    return "prairie", "Free play"
-  elseif item == "Logbook" then
-    return "alpine", #app.logbook == 1 and "1 entry" or (#app.logbook .. " entries")
-  elseif item == "Rifle Workshop" then
-    return "alpine", #app.custom .. " / " .. max_custom .. " builds saved"
-  elseif item == "Wi-Fi Play" then
-    return "alpine", "Local network"
-  elseif item == "Settings" or item == "Quit" then
-    return "desert"
-  end
-  return app.settings.venue
+function Title.count(self)
+  return #(pages[self.page] or Title.items)
 end
 
-local function draw_campaign(c)
-  G.setFont(Fonts.title)
-  G.setColor(UI.gold)
-  G.print("Campaign", 262, 191)
-  G.setFont(Fonts.big)
-  G.setColor(UI.mint)
-  G.printf(c.done .. " / " .. c.total, 468, 196, 146, "right")
-  G.setFont(Fonts.menu)
-  G.setColor(UI.muted)
-  G.print(c.complete and "Campaign complete" or (c.chapter .. "    /    " .. D.venue_by_id(c.venue).name), 263, 230)
-  G.setColor(UI.ink)
-  G.print(c.complete and "Choose a mission to replay" or ("Mission " .. c.current .. "    " .. c.name), 263, 257)
-  local stride = math.floor(354 / c.total)
-  for i = 1, c.total do
-    G.setColor(i <= c.done and UI.mint or (i == c.current and UI.gold or UI.line))
-    G.rectangle("fill", 263 + (i-1)*stride, 291, stride-3, 7)
-  end
+local function open(self, page)
+  self.parent = { page=self.page, sel=self.sel, parent=self.parent }
+  self.page, self.sel = page, 1
+  A.play("click", 0.3)
 end
 
-local function draw_career(app)
-  local pts, next_venue = app:points()
-  for _, v in ipairs(D.venues) do
-    if not app:unlocked(v) and (not next_venue or v.unlock < next_venue.unlock) then next_venue = v end
-  end
-  G.setColor(UI.panel)
-  G.rectangle("fill", 251, 315, 369, 101, 5)
-  if next_venue and not app.storage_notice then
-    G.setColor(UI.line)
-    G.rectangle("fill", 265, 376, 341, 5)
-    G.setColor(UI.mint)
-    if pts > 0 then G.rectangle("fill", 265, 376, math.floor(341 * pts / next_venue.unlock), 5) end
-  end
-  G.setFont(Fonts.menu)
-  G.setColor(UI.ink)
-  G.print(D.rank_for(pts), 265, 324)
-  G.setColor(UI.gold)
-  G.printf(app.settings.career_locks and Shop.money(Shop.cash(app)) or "Locks off", 455, 324, 151, "right")
-  if app.storage_notice then
-    G.setColor(app.storage_error and UI.danger or UI.gold)
-    G.printf(app.storage_notice, 265, 354, 341, "left")
+function Title.update(self)
+  local app = self.app
+  if self.quitting then
+    if I.pressed("b") then self.quitting = false
+    elseif I.pressed("a") then love.event.quit() end
     return
   end
-  G.setColor(UI.muted)
-  G.print(pts .. (pts == 1 and " point" or " points"), 265, 349)
-  G.setColor(UI.mint)
-  if next_venue then
-    local needed = next_venue.unlock - pts
-    G.print(next_venue.name .. " in " .. needed .. (needed == 1 and " pt" or " pts"), 265, 387)
+  if I.pressed("b") then
+    local p = self.parent
+    if p then
+      self.page, self.sel, self.parent = p.page, p.sel, p.parent
+      A.play("click", 0.3)
+    else
+      self.quitting = true
+    end
+    return
+  end
+  if not (I.pressed("a") or I.pressed("start")) then return end
+  if not self.page then
+    local item = Title.items[self.sel]
+    if item == "Campaign" then return app:go_campaign() end
+    if item == "Settings" then return app:open_settings() end
+    return open(self, item)
+  end
+
+  local row = pages[self.page][self.sel]
+  if row.page then return open(self, row.page) end
+  if row.quick then
+    return app:start_range("range", D.rifle_by_id("308"), D.venue_by_id("prairie"),
+      { welcome = not app.career.range_intro_done })
+  end
+  -- Restore the same list and row on Back from a picker or activity menu.
+  app.menu_parent = self
+  if row.daily then return app:go_daily(row.daily) end
+  if row.collection then return app:go_postcards() end
+  if row.mode then
+    app:set_scene(self.new(app, "rifle", {mode=row.mode, prs=row.prs}))
   else
-    G.print("All venues open", 265, 387)
+    app:set_scene(self.new(app, row.screen))
   end
 end
 
-function Title.draw(self)
-  local app, item, page = self.app, Title.items[self.sel], section(self.sel)
-  local id, status, campaign
-  if item == "Campaign" then
-    self.campaign = self.campaign or Campaign.status(app)
-    campaign, id = self.campaign, self.campaign.venue
-  else
-    id, status = preview(app, item, self.MAX_CUSTOM)
-  end
-  if not self.tour_hint then
-    local snapshot = Tour.snapshot(app)
-    self.tour_hint = "{y} Tour  " .. snapshot.count .. " / 12"
-    for _, card in ipairs(snapshot.cards) do
-      if card.venue.id == app.settings.postcard and card.count == #card.stops then
-        self.cover = card.venue.id
+local function center(font, color, label, y)
+  G.setColor(color)
+  G.setFont(font)
+  G.printf(label, 20, y, 600, "center")
+end
+
+local function campaign(self)
+  if self.campaign then return self.campaign end
+  local c = Campaign.status(self.app)
+  c.label = (c.complete and "Replay" or (c.done > 0 and "Continue" or "Start")) .. " Campaign"
+  c.progress = c.complete and ("Campaign complete    /    " .. c.total .. " of " .. c.total) or
+    string.format("Chapter %d    /    Mission %d of %d    /    %s",
+      Campaign.missions[c.current].chapter, c.current, c.total, c.name)
+  self.campaign = c
+  return c
+end
+
+local function home(self)
+  local app, c = self.app, campaign(self)
+  if not self.cover then
+    self.cover = c.venue
+    local pin = app.settings.postcard
+    if pin and pin ~= "" then
+      for _, card in ipairs(Tour.snapshot(app).cards) do
+        if card.venue.id == pin and card.count == #card.stops then self.cover = pin end
       end
     end
   end
-  if self.cover then id = self.cover end
-  UI.banner(id)
-  UI.tabs(sections, page)
-  local last = first[page + 1] and first[page + 1] - 1 or #Title.items
-  local step = page == 1 and 28 or 32
-  G.setColor(UI.line)
-  G.rectangle("fill", 240, 194, 1, 222)
-  G.setColor(UI.gold)
-  G.rectangle("fill", 20, 194 + (self.sel - first[page]) * step, 210, step - 2, 4)
-  G.setFont(Fonts.menu)
-  for i = first[page], last do
-    local y = 194 + (i - first[page]) * step + (step - 22) / 2
-    G.setColor(i == self.sel and UI.dark or UI.ink)
-    G.print(Title.items[i], 32, y)
-    if i == self.sel then G.print(">", 206, y) end
+  UI.banner(self.cover, nil, "")
+  if self.quitting then
+    center(Fonts.title, UI.gold, "Quit Open Range?", 231)
+    center(Fonts.menu, UI.ink, "Save progress and return to the launcher.", 281)
+    if app.storage_error then center(Fonts.menu, UI.danger, app.storage_notice, 344) end
+    UI.footer("{a} Quit", "{b} Cancel")
+    return
   end
-  G.setColor(UI.gold)
-  if app.career_msg and campaign then
-    G.setFont(Fonts.big)
-    G.print("Career update", 262, 194)
-    G.setColor(UI.ink)
-    G.setFont(Fonts.medium)
-    G.printf(app.career_msg.text, 262, 224, 354, "left")
-    G.setColor(UI.mint)
-    G.printf("Campaign    " .. campaign.done .. " / " .. campaign.total, 441, 198, 173, "right")
-  elseif campaign then
-    draw_campaign(campaign)
-  else
-    G.setFont(Fonts.title)
-    G.print(item, 262, 191)
-    G.setFont(Fonts.menu)
-    G.setColor(UI.ink)
-    G.printf(help[item], 263, 229, 351, "left")
-    if status then
-      G.setFont(Fonts.medium)
-      G.setColor(UI.mint)
-      G.print(status, 263, 292)
+  for i, item in ipairs(Title.items) do
+    local y, on = 157 + (i-1)*36, self.sel == i
+    if on then
+      G.setColor(UI.gold)
+      G.rectangle("fill", 146, y, 348, 34, 5)
+      G.setColor(UI.dark)
+      G.polygon("fill", 164, y+10, 174, y+17, 164, y+24)
     end
+    center(Fonts.big, on and UI.dark or UI.ink, i==1 and c.label or item, y+5)
   end
-  draw_career(app)
-  if campaign then
-    local action = campaign.complete and "Replay" or (campaign.done > 0 and "Continue" or "Start")
-    UI.footer("{a} " .. action, "{x} Quick start", self.tour_hint)
-  elseif item == "Range Day" then UI.footer("{a} Quick start", "{x} Customize", self.tour_hint)
-  elseif item == "Daily" then UI.footer("{a} Daily", "{x} Quick start", self.tour_hint)
-  else UI.footer("{a} Select", "{move} Move", self.tour_hint) end
+  local notice = app.storage_notice or app.career_msg
+  center(Fonts.menu, UI.mint, c.progress, notice and 377 or 389)
+  if app.storage_notice then
+    center(Fonts.menu, app.storage_error and UI.danger or UI.gold, app.storage_notice, 401)
+  elseif app.career_msg then
+    center(Fonts.menu, UI.muted, app.career_msg.summary, 401)
+  end
+  UI.footer("{a} Select", "{b} Quit")
   G.setColor(UI.muted)
   G.setFont(Fonts.medium)
   G.printf("v" .. Version.number, 528, 446, 92, "right")
+end
+
+function Title.draw(self)
+  if not self.page then return home(self) end
+  local app, rows = self.app, pages[self.page]
+  UI.banner(app.settings.venue, self.page, "OPEN RANGE")
+  local top = 276 - #rows * 26
+  for i, row in ipairs(rows) do
+    local on, y = self.sel == i, top + (i-1)*52
+    G.setColor(on and UI.gold or UI.panel)
+    G.rectangle("fill", 48, y, 544, 46, 5)
+    G.setColor(on and UI.dark or UI.ink)
+    G.setFont(Fonts.big)
+    G.print(row[1], 66, y+11)
+    G.setColor(on and UI.dark or UI.muted)
+    G.setFont(Fonts.menu)
+    G.printf(row[2], 313, y+14, 260, "right")
+  end
+  if self.page == "Clubhouse" then
+    center(Fonts.menu, UI.mint, D.rank_for(app:points()) .. "    /    " .. app:points()
+      .. " pts    /    " .. Shop.money(Shop.cash(app)), 391)
+  end
+  UI.footer("{a} Select", "{b} Back")
 end
 
 return Title

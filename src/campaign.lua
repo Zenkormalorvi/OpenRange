@@ -25,10 +25,10 @@ C.missions = {
     visit="records", topic="Career and badges",
     note="Career points raise your rank and unlock free play venues. Campaign events open in order. Visit Records to see your badges and career totals." },
 
-  { name="Tour Debut", mode="challenge", challenge="gongs", venue="prairie", marks={8,16,24},
-    tip="The campaign has a score goal. The full challenge goal also earns a Tour stamp.",
-    visit="tour", topic="Collecting postcards",
-    note="Each stop on the Tour has a goal. Collect three stamps at the same venue to earn its postcard. On the Tour map use {x} on a collected card to set your title landscape." },
+  { name="First Stamp", mode="challenge", challenge="gongs", venue="prairie", marks={8,16,24},
+    tip="The campaign has a score goal. The full challenge goal also earns a postcard stamp.",
+    visit="postcards", topic="Collecting postcards",
+    note="Collect three stamps at a venue to earn its postcard. In Clubhouse, open Postcard Collection and press {x} on a collected card to set your title landscape." },
   { name="Off the Map", mode="field", venue="canyon", marks={5,10,15},
     tip="Field Stage gives you fewer assists. Reach the goal in one short event.",
     visit="workshop", topic="The Workshop",
@@ -56,8 +56,8 @@ C.missions = {
     note="Two handhelds on the same network can play together. Use the same game version on both devices. One hosts and the other joins with the four-digit code. This visit is optional." },
   { name="Summit Cup", mode="match", venue="alpine", marks={30,45,60},
     tip="Your third five-stage match. Reach 30 points for the Summit Cup stamp.",
-    visit="tour", topic="Finishing a route",
-    note="One score can count for both Campaign and Tour. Tour uses your best scores and badges across all modes. Choose a venue to check the remaining stops." },
+    visit="postcards", topic="Completing a postcard",
+    note="Your best scores and badges count toward postcards. Select a venue in your collection to see its three goals and which ones you have completed." },
 
   { name="Thin Air", mode="season", event=4, venue="alpine", marks={3,5,6},
     goal="Place in the top four",
@@ -74,9 +74,9 @@ C.missions = {
     visit="standings", topic="Season standings",
     note="Season standings rank players by championship points, then wins and total score. After a final, Records keeps your last five finishes. Campaign exhibitions have their own results." },
   { name="Desert Open", mode="match", venue="desert", marks={60,80,100},
-    tip="Five stages to go. Earn a Tour stamp at 40 points. Reach 60 to finish the campaign.",
+    tip="Five stages to go. Earn a postcard stamp at 40 points. Reach 60 to finish the campaign.",
     visit="records", topic="After the finish",
-    note="Your best medal stays with each mission. Return to improve a bronze or silver, collect the other Tour stamps or play a full Season. Replays keep every unlocked mission." },
+    note="Your best medal stays with each mission. Return to improve a bronze or silver, collect more stamps or play a full Season. Replays keep every unlocked mission." },
 }
 
 local formats = { range="Range Day", daily="Daily", match="Match", field="Field Stage",

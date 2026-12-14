@@ -51,7 +51,7 @@ local function visit(self)
   if page == "settings" then app:open_settings()
   elseif page == "history" then app:go_daily(2)
   elseif page == "cup" then app:go_daily(3)
-  elseif page == "tour" then app:go_tour()
+  elseif page == "postcards" then app:go_postcards()
   elseif page == "season" or page == "standings" then
     local season = app.career.season
     local tab = 2

@@ -9,7 +9,7 @@ local View = {}
 local gradeName = { [0]="Try again", "Bronze", "Silver", "Gold" }
 local metals = { {1,0.65,0.4}, {0.76,0.87,0.98}, UI.gold }
 local pages = { settings="Settings", logbook="Logbook", records="Records", history="History",
-  tour="Tour", workshop="Workshop", challenges="Challenges", cup="Local Cup", wifi="Wi-Fi Play",
+  postcards="Postcards", workshop="Workshop", challenges="Challenges", cup="Local Cup", wifi="Wi-Fi Play",
   season="Season", standings="Season" }
 local icons, pins
 local function pin(n, x, y)
