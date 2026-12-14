@@ -2,6 +2,12 @@
 
 The version number lives in `src/version.lua`.
 
+## 0.26.1
+
+- Campaign waits for a scoring hit before advancing the highlighted target. Misses, other plates and non-scoring edges keep the same call. The retry message shows the target number.
+- First Day opens free practice and the finish action after a hit on T1. Ten Rounds allows retries on all ten steps and awards base points for first-try hits.
+- Campaign PRS transitions wait for the required hit. Stage timers and standalone event rules stay the same. Existing saves keep their scores and medals.
+
 ## 0.26.0
 
 - The title opens on Start Campaign, Continue Campaign or Replay Campaign. Six choices fit on one page. Back opens a quit confirmation.

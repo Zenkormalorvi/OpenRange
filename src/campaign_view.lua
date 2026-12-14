@@ -43,7 +43,7 @@ end
 
 local function value(m, score)
   if score == nil then return "--" end
-  if m.mode == "range" then return score .. (score==1 and " entry" or " entries") end
+  if m.mode == "range" then return score .. (score==1 and " hit" or " hits") end
   if m.mode == "season" then return score == 0 and "Unplaced" or Season.ordinal(7-score) end
   return score .. (score==1 and " pt" or " pts")
 end

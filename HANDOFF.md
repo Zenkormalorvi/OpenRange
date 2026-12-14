@@ -2,7 +2,7 @@
 
 ## Current build
 
-v0.26.0. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
+v0.26.1. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
 
 ## Where to make changes
 
@@ -25,7 +25,8 @@ PortMaster publication. Check the candidate ZIP on the RG35XX Pro before merging
 - [ ] Record the commit, release number, package filename, runtime or device, and result.
 - [ ] Start the package with a fresh profile. Read the lower-right version and use the focused primary action.
 - [ ] Check that Prairie T5 is clear of T10 on both detail settings. Continue from First Day into Ten Rounds and confirm the first three calls are T2, T3 and T4.
-- [ ] Confirm Campaign is first. Check all six rows and cancel the quit prompt. Open Campaign with A and try the controls guide with X. Return to First Day and check the Finish mission action after one result.
+- [ ] Confirm Campaign is first. Check all six rows and cancel the quit prompt. Open Campaign with A and try the controls guide with X. In First Day check that Finish mission appears only after T1 counts.
+- [ ] In Ten Rounds check that T2 stays highlighted until a scoring hit. Confirm T3 is next. Repeat on a timed stage and verify the clock continues during retries.
 - [ ] Restart between missions. Check the current mission and the last medal, including with swapped buttons. Try a locked preview and an optional guide visit.
 - [ ] Try each chapter's closing match with career locks on. Check that the two rival exhibitions leave a running Season unchanged. Compare difficulty across chapters with a new player.
 - [ ] Open Settings, change a preference, back out and relaunch. Verify the preference and active input prompts.
@@ -45,7 +46,7 @@ PortMaster publication. Check the candidate ZIP on the RG35XX Pro before merging
 
 ## Known issues and next priorities
 
-Physical RG35XX Pro and two-device verification for v0.26.0 are pending.
+Physical RG35XX Pro and two-device verification for v0.26.1 are pending.
 Headless drawing operation counts measure scripted rendering work. Use the
 device for frame pacing and actual draw call measurements.
 
@@ -63,6 +64,10 @@ The `tour_flow` test covers the collection and the `guide` test covers
 the new navigation. Screens in `docs/title/` come from desktop LÖVE.
 
 ## Test history
+
+The 0.26.1 `campaign_targets` scenario simulates delayed results, misses,
+incorrect plates, non-scoring edges and successful retries. It checks
+Campaign progression, PRS changes, timing and standalone behavior.
 
 For 0.26.0 a desktop walkthrough used synthetic results for all 16 missions.
 An isolated 0.25.0 save with two completed missions, a running Season and

@@ -374,6 +374,7 @@ function app:log_shot(range, fl, db)
     if db.call then e.call = math.floor(db.call / B.MPS_PER_MPH * 10 + 0.5) / 10 end
     e.hit = an.hit or false
   end
+  if fl.scored ~= nil then e.hit = fl.scored end
   if fl.gone then e.hit = false end
   local lb = self.logbook
   lb[#lb + 1] = e

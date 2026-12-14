@@ -6,13 +6,13 @@ local C = {}
 C.chapters = { "First Steps", "Canyon", "High Country", "Finals" }
 C.missions = {
   { name="First Day", mode="range", venue="prairie", marks={1,3,5},
-    goal="Log one result",
-    tip="No timer. After your first result, press {start} and choose Finish mission.",
+    goal="Hit T1",
+    tip="No timer. Once T1 counts, press {start} and choose Finish mission. Stay for extra hits to earn medals.",
     visit="settings", topic="Your controls",
     note="Use {move} to move, {a} to select and {b} to go back. In Settings you can swap A and B, lower scenery detail or turn on the performance display." },
   { name="Ten Rounds", mode="drill", venue="prairie", marks={0,3,6},
-    goal="Finish the drill",
-    tip="Start at T2 and work from near to far. Finish all ten rounds. Any score counts.",
+    goal="Complete 10 hits",
+    tip="Start at T2. Retry until each hit counts. First-try hits earn points. Some plates repeat.",
     visit="logbook", topic="Reading your Logbook",
     note="The Logbook saves recent results, newest first. Scroll with up and down to compare entries from different sessions. Your campaign medals stay on the mission list." },
   { name="Daily Debut", mode="daily", marks={0,10,20},
