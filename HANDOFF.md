@@ -2,13 +2,13 @@
 
 ## Current release
 
-v0.24.0. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
+v0.25.0. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
 
 ## Where to make changes
 
 `src/menu.lua` routes the menus. The illustrated screens live in
 `src/title_menu.lua`, `src/venue_menu.lua`, `src/challenge_menu.lua`,
-`src/season_menu.lua`, `src/daily_view.lua` and `src/settings_menu.lua`. They share the header,
+`src/season_menu.lua`, `src/daily_view.lua`, `src/campaign_view.lua` and `src/settings_menu.lua`. They share the header,
 tabs, palette and footer in `src/guide.lua`. `src/range.lua` draws event results.
 `main.lua` connects the optional counters in `src/perf.lua` and the two independent
 save slots in `src/storage.lua`. The plain-data reader lives in `src/util.lua`.
@@ -24,6 +24,9 @@ PortMaster publication. Check the candidate ZIP on the RG35XX Pro before merging
 
 - [ ] Record the commit, release number, package filename, runtime or device, and result.
 - [ ] Start the package with a fresh profile. Read the lower-right version and use the focused primary action.
+- [ ] Confirm Campaign is first. Check X for Range Day and Y for Tour. Open Campaign with A and try the controls guide with X. Return to First Day and check the Finish mission action after one result.
+- [ ] Restart between missions. Check the current mission and the last medal, including with swapped buttons. Try a locked preview and an optional guide visit.
+- [ ] Try each chapter's closing match with career locks on. Check that the two rival exhibitions leave a running Season unchanged. Compare difficulty across chapters with a new player.
 - [ ] Open Settings, change a preference, back out and relaunch. Verify the preference and active input prompts.
 - [ ] Cycle through all four venue headers and read the lock text. Try left/right on the title and Season screens, then L1/R1 in Settings. Verify that repeated up/down still wraps.
 - [ ] Start play, open the in-game menu, resume, then use the labeled exit action.
@@ -41,7 +44,7 @@ PortMaster publication. Check the candidate ZIP on the RG35XX Pro before merging
 
 ## Known issues and next priorities
 
-Physical RG35XX Pro and two-device verification for v0.24.0 are pending.
+Physical RG35XX Pro and two-device verification for v0.25.0 are pending.
 Headless drawing operation counts measure scripted rendering work. Use the
 device for frame pacing and actual draw call measurements.
 
@@ -50,6 +53,14 @@ in LÖVE 11. Ballistics come from a Lua port of the OpenBallistics point-mass
 solver. The release number lives in `src/version.lua`.
 
 ## Test history
+
+For 0.25.0 the scripted walkthrough completed all 16 missions with synthetic
+results, visited every guide destination and checked chapter saves, failed
+attempts, retries across midnight and a separate active Season. Desktop
+LÖVE 11.5 at 640×480 checked 1,343 screens including 447 save warnings.
+Campaign peaked at 31 draw calls. The fresh title stayed at 15 draw calls
+per frame and 399,360 bytes of texture memory after warmup. The packaged
+game upgraded a 0.24.0 career and reopened recovered saves and Logbook.
 
 For 0.24.0 all 29 scripted scenarios passed. Desktop LÖVE 11.5 at 640×480
 rendered 1,755 Daily frames across 297 configurations. All 72 pairs of
@@ -110,6 +121,13 @@ rivals' scores, and typing a rifle code on the D-pad. Since 0.18.0 also: dives
 between two real handhelds, and how visible a small duel silhouette is on the
 real screen. `NOTES-FOR-OWNER.md` has
 the checklist.
+
+## Continuing from 0.25.0
+
+- `src/campaign.lua` defines four chapters and their medal goals. The optional `career.campaign` array holds the best value for each mission in order, including a failed attempt at the current mission. Keep indices stable across versions. Exhibition values run from six for first to one for last, with zero for a scoreless attempt.
+- `src/campaign_menu.lua` launches ordinary events and saves a result when the event finishes. Its two exhibitions use temporary Season tables. Each mission uses the existing event rewards. The guide sets a return address for the next exit to the title. Regular play has no mission number.
+- `src/campaign_view.lua` loads the 200×40 chapter pins on demand. Rebuild the sheet with `python3 tools/campaign_art.py` and Pillow. Screens under `docs/campaign/` use synthetic scores.
+- Run `tests/campaign.lua` for save validation and medal thresholds. Run the `campaign_flow` scenario for navigation and the full route, including exits and replays.
 
 ## Continuing from 0.24.0
 

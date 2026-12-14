@@ -295,6 +295,7 @@ function scripts.tour()
   app.settings.rifle, app.settings.venue, app.settings.career_locks = "65cm", "prairie", false
   step(10)
   capture("01_title")
+  press("dpdown")
   press("x")                -- Customize Range Day
   capture("02_rifle")
   press("a")                -- 6.5 Creedmoor
@@ -369,7 +370,7 @@ function scripts.tour()
   -- Match at Alpine Ridge with the .308.
   press("start"); press("dpdown"); press("dpdown"); press("dpdown"); press("dpdown"); press("a")
   assert(app.scene.screen == "title", "not at title")
-  press("dpdown"); press("a")           -- Match
+  press("dpdown"); press("dpdown"); press("a") -- Match
   press("dpdown"); press("dpdown"); press("a") -- .308
   press("dpdown"); press("dpdown"); press("dpdown"); press("a") -- Alpine
   local m = app.scene
@@ -551,6 +552,7 @@ function scripts.features()
   check(locked == 5, "5 rifles locked at the start (" .. locked .. ")")
   check(app:unlocked(D.venues[1]) and not app:unlocked(D.venues[2]), "Prairie open, Canyon locked")
   capture("30_title")
+  press("dpdown")
   press("x"); capture("31_rifles_locked")
   press("dpup"); press("dpup")  -- .308 -> 6.5? (index 3 -> 1)
   press("a")
@@ -676,13 +678,13 @@ function scripts.features()
   -- Logbook.
   check(#app.logbook > 10, "logbook has shots (" .. #app.logbook .. ")")
   app:save_log()
-  for _ = 1, 8 do press("dpdown", 1) end
+  for _ = 1, 9 do press("dpdown", 1) end
   press("a")
   assert(app.scene.screen == "logbook", "logbook screen")
   capture("38_logbook")
   press("b")
   -- Settings page with the new entries; low detail.
-  for _ = 1, 10 do press("dpdown", 1) end
+  for _ = 1, 11 do press("dpdown", 1) end
   press("a")
   check(app.scene.screen == "settings", "title opens the settings")
   capture("39_settings")
@@ -710,7 +712,7 @@ function scripts.workshop()
   app.settings.rifle, app.settings.venue = "308", "prairie"
   step(5)
   -- Title -> Rifle Workshop.
-  for _ = 1, 7 do press("dpdown", 1) end
+  for _ = 1, 8 do press("dpdown", 1) end
   capture("50_title")
   press("a")
   check(app.scene.screen == "workshop", "title opens the workshop")
@@ -796,6 +798,7 @@ function scripts.workshop()
   check(#app.custom == 1 and app.custom[1].hand.charge == 3 and app.custom[1].mv > mv0 + 30, "edit saves in place")
   -- Pick it in Range Day and play with it.
   press("b")
+  press("dpdown")
   press("x")  -- Customize Range Day
   check(app.scene.screen == "rifle", "range day rifle list")
   capture("54_rifle_list_custom")
@@ -832,7 +835,7 @@ function scripts.workshop()
   capture("56_unstable_warning")
   -- Delete needs a second press.
   app:go_title(); step(2)
-  for _ = 1, 7 do press("dpdown", 1) end
+  for _ = 1, 8 do press("dpdown", 1) end
   press("a")
   press("x")
   check(#app.custom == 1, "first X only asks")
@@ -1144,6 +1147,7 @@ function scripts.goals()
   -- Use the normal title action and finish its optional objective.
   local Input = require("src.input")
   app:go_title()
+  love.keypressed("down"); step(1); love.keyreleased("down")
   love.keypressed("return"); step(1); love.keyreleased("return")
   local quick = app.scene
   check(quick.mode == "range" and quick.preset.id == "308" and quick.venue.id == "prairie", "Enter quick starts Prairie")
@@ -1153,10 +1157,11 @@ function scripts.goals()
   check(quick.welcome == "debrief", "the first hit advances the welcome objective")
   press("back")
   check(app.career.range_intro_done and quick.overlay == "debrief" and not quick.welcome, "opening the result completes the objective")
-  app:go_title(); press("a")
+  app:go_title(); press("x")
   check(not app.scene.welcome and app.scene.mode == "range", "completed intro stays complete")
   app:go_title()
   app.settings.swap_ab = true; app:apply_settings()
+  press("dpdown")
   press("b")
   check(app.scene.mode == "range" and Input.prompt("{a}/{b}") == "B/A", "swapped pad labels match physical buttons")
   app.settings.swap_ab = false; app:apply_settings()
@@ -3705,7 +3710,7 @@ function scripts.season()
   -- 2. From the title to a new season.
   app:go_title(); step(2)
   capture("189_title")
-  press("dpdown"); press("dpdown"); press("a")
+  press("dpdown"); press("dpdown"); press("dpdown"); press("a")
   check(app.scene.screen == "season", "Season is on the title screen")
   capture("190_season_none")
   press("a")
@@ -4551,6 +4556,10 @@ function scripts.season_flow()
   assert(atlas_count == 2 and quad_count == 10, "reuse venue and rival sheets")
 end
 
+function scripts.campaign_flow()
+  require("tests.campaign_flow")(app, capture, step, press)
+end
+
 function scripts.daily_flow()
   require("tests.daily_flow")(app, capture, step, press)
   assert(atlas_count == 2 and quad_count == 9, "reuse venue and Daily sheets")
@@ -4572,7 +4581,8 @@ function scripts.handheld()
     return text
   end
   local title = screen("fresh_title")
-  assert(title:find("v" .. version, 1, true) and title:find("A Quick start") and title:find("Red Canyon in 40 pts"))
+  assert(title:find("v" .. version, 1, true) and title:find("A Start") and title:find("X Quick start")
+    and title:find("Red Canyon in 40 pts"))
   assert(tex_count == 0 and not app.settings.perf, "boot should not build a venue or enable diagnostics")
   press("dpup"); press("dpup"); press("a")
   assert(app.scene.screen == "settings")
@@ -4585,10 +4595,14 @@ function scripts.handheld()
   app.storage_notice, app.storage_error = "Profile not saved. Check the SD card.", true
   app.settings.swap_ab = true; app:apply_settings()
   local status = screen("storage_warning")
-  assert(status:find("B Quick start") and status:find(app.storage_notice, 1, true) and status:find("30 FPS"))
+  assert(status:find("B Start") and status:find("X Quick start") and status:find(app.storage_notice, 1, true)
+    and status:find("30 FPS"))
+  press("dpdown")
+  assert(screen("range_shortcuts"):find("B Quick start"))
+  press("dpup")
   app.settings.swap_ab = false; app:apply_settings()
   app.storage_notice, app.storage_error = nil, false
-  for _ = 1, 12 do
+  for _ = 1, 13 do
     press("dpdown")
     love.draw()
   end

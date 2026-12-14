@@ -25,6 +25,7 @@ jobs:
           lua5.3 tests/season_book.lua
           lua5.3 tests/season_story.lua
           lua5.3 tests/daily_history.lua
+          lua5.3 tests/campaign.lua
           lua5.3 tests/local_cup.lua
           lua5.3 tests/headless.lua . "$RUNNER_TEMP" handheld
           lua5.3 tests/headless.lua . "$RUNNER_TEMP" results
@@ -32,6 +33,7 @@ jobs:
           lua5.3 tests/headless.lua . "$RUNNER_TEMP" season_menu
           lua5.3 tests/headless.lua . "$RUNNER_TEMP" season_flow
           lua5.3 tests/headless.lua . "$RUNNER_TEMP" daily_flow
+          lua5.3 tests/headless.lua . "$RUNNER_TEMP" campaign_flow
           lua5.3 tests/headless.lua . "$RUNNER_TEMP" tour_flow
       - name: Verify the PortMaster package
         run: |

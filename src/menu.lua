@@ -362,13 +362,15 @@ function M:update(dt)
     if I.pressed("y") then self.app:go_tour(); return end
     if Title.turn(self) then return end
     local item = Title.items[self.sel]
+    local quick = item == "Campaign" and I.pressed("x")
     if item == "Daily" and I.pressed("x") then self:start_daily(); return end
     if item == "Range Day" and I.pressed("x") then
       self.app:set_scene(M.new(self.app, "rifle", { mode = "range" }))
-    elseif I.pressed("a") or I.pressed("start") then
-      if item == "Range Day" then
+    elseif quick or I.pressed("a") or I.pressed("start") then
+      if quick or item == "Range Day" then
         self.app:start_range("range", D.rifle_by_id("308"), D.venue_by_id("prairie"),
           { welcome = not self.app.career.range_intro_done })
+      elseif item == "Campaign" then self.app:go_campaign()
       elseif item == "Match" then self.app:set_scene(M.new(self.app, "rifle", { mode = "match" }))
       elseif item == "Season" then self.app:set_scene(M.new(self.app, "season"))
       elseif item == "Wind Drill" then self.app:set_scene(M.new(self.app, "rifle", { mode = "drill" }))
@@ -505,7 +507,10 @@ function M:update(dt)
       end
     elseif I.pressed("b") then app:go_title() end
   elseif self.screen == "records" then
-    if I.pressed("b") or I.pressed("a") then self.app:set_scene(M.new(self.app, "challenges")) end
+    if I.pressed("b") or I.pressed("a") then
+      if self.opts.from_guide then self.app:go_title()
+      else self.app:set_scene(M.new(self.app, "challenges")) end
+    end
   elseif self.screen == "builder" then
     local r, st = self.edit, self.st
     if I.pressed("up") or I.pressed("down") then st.msg = nil end

@@ -7,6 +7,7 @@ sources = [root / "main.lua", root / "conf.lua"]
 sources.append(root / "src/art/venues.png")
 sources.append(root / "src/art/rivals.png")
 sources.append(root / "src/art/daily.png")
+sources.append(root / "src/art/campaign.png")
 for directory in ("ob", "src"):
     sources.extend((root / directory).rglob("*.lua"))
 

@@ -30,7 +30,7 @@ return function(app, screen, step, press)
 
   -- Discoverable on the title and by navigating the Challenges list.
   has(screen("tour_title"), "Y Tour  0 / 12")
-  for i = 1, 5 do press("dpdown") end
+  for i = 1, 6 do press("dpdown") end
   press("a"); press("dpup")
   has(screen("tour_entry"), "Tour map")
   press("a")

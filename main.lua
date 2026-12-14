@@ -9,6 +9,8 @@ local A = require("src.audio")
 local Fonts = require("src.fonts")
 local Perf = require("src.perf")
 local Menu = require("src.menu")
+local Campaign = require("src.campaign")
+local CampaignMenu = require("src.campaign_menu")
 local TourMenu = require("src.tour_menu")
 local Daily = require("src.daily_menu")
 local History = require("src.daily_history")
@@ -92,6 +94,7 @@ function app:load_save()
       if type(self.career[k]) ~= "table" then self.career[k] = {} end
     end
     self.career.daily = History.sanitize(self.career.daily)
+    self.career.campaign = Campaign.sanitize(self.career.campaign)
     self.career.season = Season.sanitize(self.career.season)
     self.career.season_book = Book.sanitize(self.career.season_book)
     if type(self.career.titles) ~= "number" or not (self.career.titles >= 0) then self.career.titles = nil end
@@ -173,12 +176,28 @@ function app:next_custom_id()
   return "custom" .. n
 end
 
-function app:go_title()
+local function end_session(self)
   A.clear()
   self:save_log()
   self:save()
   self.paused_range = nil
+end
+
+function app:go_title()
+  end_session(self)
+  -- A guide visit can span several screens. Consume the return address
+  -- only when leaving the whole activity, never on a change of page.
+  if self.campaign_visit then
+    local index = self.campaign_visit
+    self.campaign_visit = nil
+    return self:set_scene(CampaignMenu.new(self, index))
+  end
   self:set_scene(Menu.new(self, "title"))
+end
+
+function app:go_campaign(index)
+  end_session(self)
+  self:set_scene(CampaignMenu.new(self, index))
 end
 
 function app:open_settings(from_range)
@@ -213,7 +232,7 @@ function app:go_tour(card, stop, focus)
 end
 
 function app:go_challenges(challenge)
-  self:go_title()
+  end_session(self)
   local menu = Menu.new(self, "challenges")
   for i, item in ipairs(D.challenges) do
     if item.id == challenge.id then menu.sel = i; break end
@@ -269,7 +288,7 @@ function app:record_season(s, k, you, rivals)
 end
 
 function app:go_season(tab, previous_result)
-  self:go_title()
+  end_session(self)
   local menu = Menu.new(self, "season")
   menu.season_tab, menu.previous_result = tab or 1, previous_result
   self:set_scene(menu)

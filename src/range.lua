@@ -19,6 +19,7 @@ local Props = require("src.props")
 local Shop = require("src.shop")
 local TourPlay = require("src.tour_play")
 local Daily = require("src.daily_menu")
+local Campaign = require("src.campaign_menu")
 
 local G = love.graphics
 local atan2 = math.atan2 or math.atan
@@ -34,6 +35,7 @@ function R.new(opts)
   self.settings = opts.app.settings
   self.mode = opts.mode
   self.tour = opts.tour
+  self.campaign = opts.campaign
   self.welcome = opts.welcome and "plate" or nil
   self.preset = opts.rifle
   self.venue = opts.venue
@@ -187,6 +189,8 @@ function R.new(opts)
       score = 0, hits = 0, shots = 0, results = {},
     }
     self:start_brief()
+  elseif self.campaign then
+    self:message("First Day    /    No time limit", 4)
   elseif self.welcome then
     self:message("Welcome to Prairie Flats. Ring any plate.", 6)
   elseif self.rifle.sg and self.rifle.sg < 1.2 then
@@ -198,7 +202,7 @@ function R.new(opts)
     -- A season event: the rivals shoot it now, on these targets.
     self.season, self.event = opts.season, opts.event
     self.previous_result = opts.previous_result
-    self.story = Story.snapshot(self.season)
+    if not self.campaign then self.story = Story.snapshot(self.season) end
     self.help = Season.help(self.settings)
     self.rivals = Season.field(self, opts.event, self.help)
   end
@@ -282,6 +286,7 @@ end
 -- The end of a single-stage mode (or a whole match): records and rewards.
 function R:finish_match()
   local m, app = self.match, self.app
+  if self.campaign and self.campaign.finished then return end
   if self.challenge then
     local ch = self.challenge
     m.goal_ok = D.goal_met(ch.goal, m)
@@ -314,10 +319,11 @@ function R:finish_match()
     if m.score >= Prs.BADGE_HITS then m.badge = app:award("positional") end
     app:record_prs(self.venue.id, self.preset.id, m.score)
   elseif self.mode == "season" then
-    app:add_points(m.score, "Season event")
+    app:add_points(m.score, self.campaign and "Exhibition" or "Season event")
   else
     app:record_match(self.venue.id, self.preset.id, m.score)
   end
+  if self.campaign then return Campaign.finish(self) end
   if self.season then
     self:season_record(m.score)
     if self.season_info then
@@ -342,6 +348,10 @@ function R:season_open() return self.season ~= nil and self.season_live == true 
 
 -- Back to the title (or the season); ends a Wi-Fi session politely.
 function R:leave()
+  if self.campaign then
+    if self.mode == "range" and #self.log > 0 then return Campaign.finish(self) end
+    return self.app:go_campaign(self.campaign.index)
+  end
   if self.tour then return TourPlay.leave(self.app, self.tour) end
   if self.cup then return self.app:go_daily(3) end
   if self.daily_key and not self.first_player then return self.app:go_daily() end
@@ -1106,7 +1116,7 @@ function R:update(dt, elapsed)
     elseif I.pressed("b") then self:leave() end
     return
   end
-  if self.daily_key and self.match.state == "done" and #self.flights == 0 then
+  if self.daily_key and not self.campaign and self.match.state == "done" and #self.flights == 0 then
     return Daily.finish(self)
   end
   self.time = self.time + dt
@@ -1133,7 +1143,11 @@ function R:update(dt, elapsed)
 
   local m = self.match
   if self.drill and self.drill.state == "done" then
-    if I.pressed("a") and #self.flights == 0 then I.consume("a"); self.app:go_title(); return end
+    if I.pressed("a") and #self.flights == 0 then
+      I.consume("a")
+      if self.campaign then return Campaign.finish(self) end
+      return self.app:go_title()
+    end
   end
   if m then
     if m.state == "brief" then
@@ -1161,7 +1175,7 @@ function R:update(dt, elapsed)
         else
           m.state = "summary"
           self:finish_match()
-          if self.tour or self.season then return end
+          if self.tour or self.season or self.campaign then return end
         end
       end
     elseif m.state == "summary" then
@@ -1440,7 +1454,9 @@ function R:pause_items()
   return {
     "Resume",
     (locked and "Position: " or "Position: ") .. self.pos.name .. (locked and " (set by stage)" or ""),
-    "Session summary", "Settings", self.cup and "Leave Local Cup" or (self.daily_key and not self.first_player and "Return to Daily")
+    "Session summary", "Settings",
+      self.campaign and (self.mode == "range" and #self.log > 0 and "Finish mission" or "Return to Campaign")
+      or (self.cup and "Leave Local Cup") or (self.daily_key and not self.first_player and "Return to Daily")
       or (self.tour and "Return to Tour") or (self:season_open() and "Quit (your score stands)" or "Quit to title"),
   }, locked
 end
@@ -1613,7 +1629,8 @@ function R:draw_hud()
       label("YOUR SPOT", RX, 160)
       value(Duel.SPOT_NAME[d.mine], RX, 176, amber, Fonts.medium)
     else
-      if self.mode == "season" then label("EVENT " .. self.event .. "/" .. #Season.EVENTS, RX, 116)
+      if self.campaign and self.season then label("EXHIBITION", RX, 116)
+      elseif self.mode == "season" then label("EVENT " .. self.event .. "/" .. #Season.EVENTS, RX, 116)
       else label("STAGE " .. m.i .. "/" .. #m.stages, RX, 116) end
       value(st.short or st.name, RX, 130, nil, Fonts.medium)
       local tg = self:called_target()
@@ -1628,7 +1645,7 @@ function R:draw_hud()
       label("YOU / " .. self.duel.target, RX, 310)
       value(tostring(m.stage_points), RX, 324)
     else
-      label("SCORE", RX, 310)
+      label(self.campaign and self.campaign.target and ("GOAL  " .. self.campaign.target) or "SCORE", RX, 310)
       value(tostring(m.score + (m.state == "live" and m.stage_points or 0)), RX, 324)
     end
     if self.versus then
@@ -1660,7 +1677,12 @@ function R:draw_hud()
   label(self.venue.name, RX, 420)
   label(({ match = "Match", prs = "PRS", drill = "Wind Drill", versus = "Versus", challenge = "Challenge", daily = "Daily", field = "Field Stage", season = "Season" })[self.mode] or "Range Day", RX, 434)
 
-  if self.welcome then
+  if self.campaign and self.mode == "range" then
+    G.setFont(Fonts.medium)
+    G.setColor(1, 0.9, 0.6)
+    G.printf(I.prompt(#self.log > 0 and "Result logged    /    {start} then Finish mission"
+      or "First Day    /    Log one result"), 72, 16, 496, "center")
+  elseif self.welcome then
     G.setFont(Fonts.medium)
     G.setColor(1, 0.9, 0.6)
     local goal = self.welcome == "plate" and "First Range Day: ring any plate" or I.prompt("Plate rung! Open the result with {select}")
@@ -1828,7 +1850,7 @@ function R:draw_match_overlay()
     panel(130, 110, 380, 230, 0.93)
     G.setFont(Fonts.small)
     G.setColor(0.6, 0.66, 0.7)
-    G.print(self.duel and ("BEST OF " .. Duel.ROUNDS) or (self.mode == "season" and ("EVENT " .. self.event .. " OF " .. #Season.EVENTS))
+    G.print(self.campaign and self.season and "CAMPAIGN EXHIBITION" or self.duel and ("BEST OF " .. Duel.ROUNDS) or (self.mode == "season" and ("EVENT " .. self.event .. " OF " .. #Season.EVENTS))
       or ("STAGE " .. m.i .. " OF " .. #m.stages), 146, 122)
     G.setFont(Fonts.title)
     G.setColor(1, 0.85, 0.4)
@@ -1862,7 +1884,9 @@ function R:draw_match_overlay()
           or "Both of you shoot the same stage. Timer starts on {a}."
       end
     end
-    if self.season then
+    if self.campaign then
+      rule = "Mission " .. self.campaign.index .. "    /    " .. self.campaign.goal
+    elseif self.season then
       rule = string.format("Season event %d of %d. Once the clock starts, it counts.", self.event, #Season.EVENTS)
     end
     G.printf(I.prompt(rule), 146, 280, 350)
@@ -2425,7 +2449,7 @@ end
 function R:draw_drill_overlay()
   local d = self.drill
   if not d or d.state ~= "done" then return end
-  local y = result_card(self, "Wind Drill complete", 4, "{a} Back to title")
+  local y = result_card(self, "Wind Drill complete", 4, self.campaign and "{a} Mission results" or "{a} Back to title")
   if d.mean_err then
     G.print(string.format("Wind calls off by %.1f mph on average", d.mean_err), 58, y)
     local b = 0
@@ -2443,7 +2467,7 @@ function R:draw_drill_overlay()
 end
 
 function R:draw()
-  if self.daily_key and self.match.state == "done" then
+  if self.daily_key and not self.campaign and self.match.state == "done" then
     Daily.pending(self)
     if self.pause then self:draw_pause() end
     return

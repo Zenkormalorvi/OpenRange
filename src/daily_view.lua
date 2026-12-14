@@ -97,7 +97,7 @@ local function today(self)
     text(Fonts.menu, UI.ink, "Your first score today earns career points.", 26, 338)
     text(Fonts.menu, UI.muted, "Finish seven days in a row to earn a badge.", 26, 370)
   end
-  UI.footer(day and "{a} Play again" or "{a} Play Daily", "{x} Local Cup", "{b} Title")
+  UI.footer(day and "{a} Play again" or "{a} Play Daily", "{x} Local Cup", self.app.campaign_visit and "{b} Campaign" or "{b} Title")
 end
 
 local function history(self)
@@ -129,7 +129,7 @@ local function history(self)
       text(Fonts.menu, score == day.best and UI.mint or UI.ink, score, x+39, y+8, "center")
     end
   end
-  UI.footer("{a} Today", "{x} Local Cup", "{b} Title")
+  UI.footer("{a} Today", "{x} Local Cup", self.app.campaign_visit and "{b} Campaign" or "{b} Title")
 end
 
 local function cup_preview(self)
@@ -145,7 +145,7 @@ local function cup_preview(self)
     text(Fonts.menu, UI.mint, "Player " .. Cup.starter(i) .. " starts", 610, y, "right")
   end
   text(Fonts.medium, UI.muted, "Win two rounds to clinch it. If wins are tied after three, share the cup.", 27, 398)
-  UI.footer("{a} Start cup", "{b} Title")
+  UI.footer("{a} Start cup", self.app.campaign_visit and "{b} Campaign" or "{b} Title")
 end
 
 function V.daily(self)
@@ -235,7 +235,7 @@ function V.daily_pair(self)
   local winner = scores[1] > scores[2] and "Player one wins" or "Player two wins"
   text(Fonts.title, UI.gold, scores[1] == scores[2] and "Tie game" or winner, 320, 290, "center")
   text(Fonts.menu, UI.ink, "Try a best-of-three Local Cup for a rematch.", 320, 350, "center")
-  UI.footer("{a} Title", "{x} Local Cup", "{b} Daily")
+  UI.footer(self.app.campaign_visit and "{a} Campaign" or "{a} Title", "{x} Local Cup", "{b} Daily")
 end
 
 function V.cup_result(self)

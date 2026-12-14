@@ -2,6 +2,13 @@
 
 The version number lives in `src/version.lua`.
 
+## 0.25.0
+
+- Campaign is the first choice on the title screen. Press A to start or continue, X for Range Day or Y for Tour.
+- Play 16 missions across four chapters. Start with an untimed visit and finish with two rival exhibitions, a PRS course and the Desert Open.
+- Open a mission guide with X to check medal goals and visit a related feature. You can finish the entire campaign alone and offline.
+- Bronze opens the next mission. Replay for silver or gold and keep your best result. Exhibition results leave an existing Season intact.
+
 ## 0.24.0
 
 - Daily now has Today, History and Local Cup pages. Press X with Daily highlighted on the title screen for a quick start.

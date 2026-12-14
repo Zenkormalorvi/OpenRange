@@ -11,13 +11,13 @@ local Daily = {}
 Daily.__index = Daily
 
 -- Keep the date captured at launch, including through midnight and handoffs.
-function Daily.start(app, key, guest, cup)
+function Daily.start(app, key, guest, cup, campaign)
   local n = tonumber(key) or 0
   local rifles = {}
   for _, r in ipairs(D.rifles) do if r.id ~= "22lr" then rifles[#rifles + 1] = r end end
   local venue = Title.daily_venue(key)
   local rifle = rifles[math.floor(n / 7) % #rifles + 1]
-  app:start_range("daily", rifle, venue, { seed = n, daily_key = key, first_player = guest, cup = cup })
+  app:start_range("daily", rifle, venue, { seed = n, daily_key = key, first_player = guest, cup = cup, campaign = campaign })
 end
 
 local function find_day(rows, key)

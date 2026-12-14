@@ -1,6 +1,7 @@
 -- Keep one flat selection so repeated Up/Down, including wraparound,
 -- still reaches the same action. Left/Right jumps between sections.
 local A = require("src.audio")
+local Campaign = require("src.campaign")
 local D = require("src.data")
 local Fonts = require("src.fonts")
 local I = require("src.input")
@@ -13,12 +14,12 @@ local G = love.graphics
 
 local Title = {}
 Title.items = {
-  "Range Day", "Match", "Season", "Wind Drill", "Field Stage", "Challenges", "Daily",
+  "Campaign", "Range Day", "Match", "Season", "Wind Drill", "Field Stage", "Challenges", "Daily",
   "Rifle Workshop", "Logbook", "Wi-Fi Play",
   "Settings", "Quit",
 }
 local sections = { "Play", "Clubhouse", "System" }
-local first = { 1, 8, 11 }
+local first = { 1, 9, 12 }
 local help = {
   ["Range Day"] = "Jump into Prairie Flats or customize a session. Stay as long as you like.",
   Match = "Play five timed stages or switch to a three-stage PRS course at venue selection.",
@@ -87,6 +88,25 @@ local function preview(app, item, max_custom)
   return app.settings.venue
 end
 
+local function draw_campaign(c)
+  G.setFont(Fonts.title)
+  G.setColor(UI.gold)
+  G.print("Campaign", 262, 191)
+  G.setFont(Fonts.big)
+  G.setColor(UI.mint)
+  G.printf(c.done .. " / " .. c.total, 468, 196, 146, "right")
+  G.setFont(Fonts.menu)
+  G.setColor(UI.muted)
+  G.print(c.complete and "Campaign complete" or (c.chapter .. "    /    " .. D.venue_by_id(c.venue).name), 263, 230)
+  G.setColor(UI.ink)
+  G.print(c.complete and "Choose a mission to replay" or ("Mission " .. c.current .. "    " .. c.name), 263, 257)
+  local stride = math.floor(354 / c.total)
+  for i = 1, c.total do
+    G.setColor(i <= c.done and UI.mint or (i == c.current and UI.gold or UI.line))
+    G.rectangle("fill", 263 + (i-1)*stride, 291, stride-3, 7)
+  end
+end
+
 local function draw_career(app)
   local pts, next_venue = app:points()
   for _, v in ipairs(D.venues) do
@@ -123,7 +143,13 @@ end
 
 function Title.draw(self)
   local app, item, page = self.app, Title.items[self.sel], section(self.sel)
-  local id, status = preview(app, item, self.MAX_CUSTOM)
+  local id, status, campaign
+  if item == "Campaign" then
+    self.campaign = self.campaign or Campaign.status(app)
+    campaign, id = self.campaign, self.campaign.venue
+  else
+    id, status = preview(app, item, self.MAX_CUSTOM)
+  end
   if not self.tour_hint then
     local snapshot = Tour.snapshot(app)
     self.tour_hint = "{y} Tour  " .. snapshot.count .. " / 12"
@@ -137,24 +163,29 @@ function Title.draw(self)
   UI.banner(id)
   UI.tabs(sections, page)
   local last = first[page + 1] and first[page + 1] - 1 or #Title.items
+  local step = page == 1 and 28 or 32
   G.setColor(UI.line)
   G.rectangle("fill", 240, 194, 1, 222)
   G.setColor(UI.gold)
-  G.rectangle("fill", 20, 194 + (self.sel - first[page]) * 32, 210, 30, 4)
+  G.rectangle("fill", 20, 194 + (self.sel - first[page]) * step, 210, step - 2, 4)
   G.setFont(Fonts.menu)
   for i = first[page], last do
-    local y = 194 + (i - first[page]) * 32
+    local y = 194 + (i - first[page]) * step + (step - 22) / 2
     G.setColor(i == self.sel and UI.dark or UI.ink)
-    G.print(Title.items[i], 32, y + 5)
-    if i == self.sel then G.print(">", 206, y + 5) end
+    G.print(Title.items[i], 32, y)
+    if i == self.sel then G.print(">", 206, y) end
   end
   G.setColor(UI.gold)
-  if app.career_msg and self.sel == 1 then
+  if app.career_msg and campaign then
     G.setFont(Fonts.big)
     G.print("Career update", 262, 194)
     G.setColor(UI.ink)
     G.setFont(Fonts.medium)
     G.printf(app.career_msg.text, 262, 224, 354, "left")
+    G.setColor(UI.mint)
+    G.printf("Campaign    " .. campaign.done .. " / " .. campaign.total, 441, 198, 173, "right")
+  elseif campaign then
+    draw_campaign(campaign)
   else
     G.setFont(Fonts.title)
     G.print(item, 262, 191)
@@ -168,7 +199,10 @@ function Title.draw(self)
     end
   end
   draw_career(app)
-  if item == "Range Day" then UI.footer("{a} Quick start", "{x} Customize", self.tour_hint)
+  if campaign then
+    local action = campaign.complete and "Replay" or (campaign.done > 0 and "Continue" or "Start")
+    UI.footer("{a} " .. action, "{x} Quick start", self.tour_hint)
+  elseif item == "Range Day" then UI.footer("{a} Quick start", "{x} Customize", self.tour_hint)
   elseif item == "Daily" then UI.footer("{a} Daily", "{x} Quick start", self.tour_hint)
   else UI.footer("{a} Select", "{move} Move", self.tour_hint) end
   G.setColor(UI.muted)

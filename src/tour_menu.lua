@@ -142,7 +142,7 @@ function M:draw_map(card)
     notice(app, "Preview any route or earn career points in a Prairie Flats match.")
     hint = "{y} Earn points"
   end
-  UI.footer("{a} View stops", "{b} Title", hint)
+  UI.footer("{a} View stops", app.campaign_visit and "{b} Campaign" or "{b} Title", hint)
 end
 
 local formats = { challenge = "Challenge", match = "Match", prs = "PRS course" }
