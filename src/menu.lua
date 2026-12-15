@@ -353,7 +353,10 @@ end
 
 function M:update(dt)
   self.time = self.time + dt
-  if self.screen == "settings" and self.handheld then return SettingsMenu.update_handheld(self, dt) end
+  if self.screen == "settings" then
+    if self.about then return SettingsMenu.update_about(self) end
+    if self.handheld then return SettingsMenu.update_handheld(self, dt) end
+  end
   if self.screen == "versus" then return self:update_versus(dt) end
   if self.quitting then return Title.update(self) end
   local n = self:count()

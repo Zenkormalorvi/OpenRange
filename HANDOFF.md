@@ -2,7 +2,7 @@
 
 ## Current build
 
-v0.29.0. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
+v0.29.1. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
 
 ## Where to make changes
 
@@ -68,7 +68,7 @@ PortMaster publication. Check the candidate ZIP on the RG35XX Pro before merging
 
 ## Known issues and next priorities
 
-Physical RG35XX Pro and two-device verification for v0.29.0 are pending.
+Physical RG35XX Pro and two-device verification for v0.29.1 are pending.
 In Ten Rounds, check that the gold T2 arrows on the right change to
 brackets when T2 enters the view. Repeat with regular labels off.
 Headless drawing operation counts measure scripted rendering work. Use the

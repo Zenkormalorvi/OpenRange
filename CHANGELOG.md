@@ -2,6 +2,12 @@
 
 The version number lives in `src/version.lua`.
 
+## 0.29.1
+
+- In Settings, press Y or G to see About & Credits, the version and the simulation disclaimer.
+- Desktop and PortMaster builds include license notices, credits and source information.
+- Added contribution, security and support guides and forms for bugs, ideas and handheld tests.
+
 ## 0.29.0
 
 - Open Controls from pause with Tab or Select to see keyboard shortcuts and your current gamepad bindings side by side.

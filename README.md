@@ -1,5 +1,10 @@
 # Open Range
 
+[![Code license: MPL-2.0](https://img.shields.io/badge/code-MPL--2.0-blue)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/Zenkormalorvi/OpenRange?label=release&display_name=release)](https://github.com/Zenkormalorvi/OpenRange/releases/latest)
+[![PortMaster build](https://github.com/Zenkormalorvi/OpenRange/actions/workflows/portmaster.yml/badge.svg?branch=main)](https://github.com/Zenkormalorvi/OpenRange/actions/workflows/portmaster.yml)
+[![Platforms](https://img.shields.io/badge/platforms-muOS%20%7C%20desktop-276653)](https://github.com/Zenkormalorvi/OpenRange/blob/main/SUPPORT.md)
+
 A long range shooting sim for the Anbernic RG35XX Pro (muOS, 640×480), written
 in LÖVE 11. You lie behind a rifle with a 5–25× first-focal-plane scope, lase
 steel plates, dial elevation and windage, read flags and mirage, and ring steel
@@ -8,6 +13,12 @@ out past a mile. Every shot is flown by a Lua port of the
 solver. Current version: see `src/version.lua` (shown at the bottom right of the
 title screen). See `HANDOFF.md` for how the project is organised and `CHANGELOG.md`
 for what changed.
+
+> **For entertainment only.** The simulation may be inaccurate. Do not use
+> it for real-world training or safety decisions. See the [disclaimer](DISCLAIMER.md).
+
+[Support](https://github.com/Zenkormalorvi/OpenRange/blob/main/SUPPORT.md) · [Contributing](https://github.com/Zenkormalorvi/OpenRange/blob/main/CONTRIBUTING.md) · [Roadmap](https://github.com/Zenkormalorvi/OpenRange/blob/main/ROADMAP.md) ·
+[Code of conduct](https://github.com/Zenkormalorvi/OpenRange/blob/main/CODE_OF_CONDUCT.md) · [Security](https://github.com/Zenkormalorvi/OpenRange/blob/main/SECURITY.md)
 
 ## On the RG35XX Pro
 
@@ -105,7 +116,8 @@ screen **B** opens a quit prompt. Confirm with **A** or cancel with **B**.
 **Competition → Multiplayer** offers Quick Play for two and Local Cup on
 one handheld, plus Wi-Fi Play on two. Local Cup is also under Challenges.
 
-In Settings, use **L1 / R1** or **Q / E** to jump between Feedback, Play
+In Settings, press **Y** or **G** for **About & Credits**.
+Use **L1 / R1** or **Q / E** to jump between Feedback, Play
 rules and System. Left and right change the highlighted value. Up and down
 still move through the full list. Press **Select** or **X** for Handheld
 settings. Check the printed face buttons against the muOS layout, remap
@@ -752,5 +764,20 @@ Layout: `main.lua`, `conf.lua`, `ob/` (solver and tables), `src/` (game),
 
 ## Licence
 
-Open Range includes a Lua port of the OpenBallistics solver, which is
-licensed under the Mozilla Public License 2.0; see `LICENSE`.
+Open Range is free and open source. The game code, including the Lua port of
+OpenBallistics, tests, launcher, build tools and asset generators are covered
+by the [Mozilla Public License 2.0](LICENSE) (MPL-2.0).
+
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+- Original artwork and music use **CC BY-SA 4.0**.
+- Original documentation and screenshots use **CC BY 4.0**.
+- See [asset licenses and attribution](ASSETS-LICENSE.md), [credits](CREDITS.md)
+  and [third-party notices](THIRD_PARTY_NOTICES.md) for details.
+- The project reserves trademark rights in the [name and logo](TRADEMARKS.md).
+  Avoid implying official endorsement of modified builds.
+
+Published packages include `SOURCE.txt` with the corresponding source link.
+The desktop `.love` file is a ZIP archive containing the Lua sources and notices.

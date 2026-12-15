@@ -1,0 +1,33 @@
+name: Handheld compatibility
+description: Record a successful or unsuccessful device test.
+title: "[Handheld] "
+body:
+  - type: input
+    id: device
+    attributes:
+      label: Handheld model and firmware version
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: Game version, PortMaster version, runtime and install method
+    validations:
+      required: true
+  - type: dropdown
+    id: status
+    attributes:
+      label: Result
+      options:
+        - Works as expected
+        - Playable with issues
+        - Cannot play
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What did you test?
+      description: Note startup, controls, display, sound, frame pacing and saving where tested. Redact personal data.
+    validations:
+      required: true

@@ -4613,6 +4613,21 @@ function scripts.handheld()
   assert(app.scene.screen == "settings")
   press("dpup"); press("dpup")
   assert(Menu.SETTINGS[app.scene.sel].key == "perf")
+  assert(screen("about_prompt"):find("Y About"))
+  local row = app.scene.sel
+  press("y")
+  local about = screen("about")
+  for _, label in ipairs({"About & Credits", "v" .. version, "OpenBallistics", "MPL-2.0",
+                          "CC BY-SA 4.0", "CC BY 4.0", "For entertainment only"}) do
+    assert(about:find(label, 1, true), "missing About text: " .. label)
+  end
+  press("dpdown"); press("a"); press("b")
+  assert(app.scene.screen == "settings" and app.scene.sel == row and not app.scene.about
+    and not app.settings.perf, "About must not change the underlying settings")
+  love.keypressed("g"); step(1); love.keyreleased("g"); step(1)
+  assert(app.scene.about and screen("about_keys"):find("Backspace Back"))
+  love.keypressed("escape"); step(1); love.keyreleased("escape"); step(1)
+  assert(not app.scene.about and app.scene.sel == row)
   press("dpright"); step(31)
   assert(screen("perf_settings"):find("30 FPS"), "setting does not show raw frame rate")
   press("b")

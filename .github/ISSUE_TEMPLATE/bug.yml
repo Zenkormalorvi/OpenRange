@@ -1,0 +1,28 @@
+name: Bug report
+description: Report a reproducible game or installation problem.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: "For sensitive issues, follow the [security policy](https://github.com/Zenkormalorvi/OpenRange/security/policy). Remove private information from logs."
+  - type: input
+    id: build
+    attributes:
+      label: Version, device, OS and runtime
+      placeholder: Game version from the title screen, handheld model, firmware, LÖVE version
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the install method and whether the problem occurs with an existing save.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual behavior
+      description: Include relevant error messages or a redacted log excerpt.
+    validations:
+      required: true

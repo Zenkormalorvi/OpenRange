@@ -1,0 +1,18 @@
+name: Feature request
+description: Suggest a change to the game or its tools.
+title: "[Idea] "
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What would you like to do?
+      description: Describe the problem or the experience you want.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: How could this work?
+      description: Consider the handheld controls, 640×480 screen and any alternatives.
+    validations:
+      required: true
