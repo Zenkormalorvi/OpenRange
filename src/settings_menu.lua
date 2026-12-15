@@ -3,6 +3,7 @@ local A = require("src.audio")
 local Fonts = require("src.fonts")
 local I = require("src.input")
 local UI = require("src.guide")
+local Handheld = require("src.handheld_menu")
 local G = love.graphics
 local M = {}
 local groups = { "Feedback", "Play rules", "System" }
@@ -10,7 +11,14 @@ local rows = 6
 
 local function page(sel) return math.ceil(sel / rows) end
 
+M.update_handheld = Handheld.update
+
 function M.turn(self)
+  if I.pressed("x") or I.pressed("select") then
+    self.handheld = { sel = 1 }
+    A.play("click", 0.4)
+    return true
+  end
   local dir = I.pressed("zoomout") and -1 or (I.pressed("zoomin") and 1)
   if not dir then return false end
   self.sel = ((page(self.sel) - 1 + dir) % #groups) * rows + 1
@@ -19,6 +27,7 @@ function M.turn(self)
 end
 
 function M.draw(self)
+  if self.handheld then return Handheld.draw(self) end
   local tab = page(self.sel)
   UI.banner("desert", "Settings", "OPEN RANGE    /    SYSTEM")
   UI.tabs(groups, tab, true)
@@ -49,7 +58,7 @@ function M.draw(self)
   G.setColor(UI.muted)
   G.setFont(Fonts.medium)
   G.printf(item and (item.help or "Use left and right to change this setting.") or "Save settings and return.", 30, 379, 580, "left")
-  UI.footer(item and "{a} Change" or "{a} Done", "{b} Back", "{zoomout} / {zoomin} Page")
+  UI.footer(item and "{a} Change" or "{a} Done", "{b} Back", "{x} / {select} Handheld     {zoomout} / {zoomin} Page")
 end
 
 return M

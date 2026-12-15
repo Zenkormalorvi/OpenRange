@@ -7,7 +7,7 @@ C.chapters = { "First Steps", "Canyon", "High Country", "Finals" }
 C.missions = {
   { name="First Day", mode="range", venue="prairie", marks={1,3,5},
     goal="Hit T1",
-    tip="No timer. Once T1 counts, press {start} and choose Finish mission. Stay for extra hits to earn medals.",
+    tip="No timer. Finish when T1 counts or keep playing for medals. {start} lets you finish later.",
     visit="settings", topic="Your controls",
     note="Use {move} to move, {a} to select and {b} to go back. In Settings you can swap A and B, lower scenery detail or turn on the performance display." },
   { name="Ten Rounds", mode="drill", venue="prairie", marks={0,3,6},
@@ -17,7 +17,7 @@ C.missions = {
     note="The Logbook saves recent results, newest first. Scroll with up and down to compare entries from different sessions. Your campaign medals stay on the mission list." },
   { name="Daily Debut", mode="daily", marks={0,10,20},
     goal="Finish today's Daily",
-    tip="One short event, shared by everyone today. Finish it solo. Any score counts.",
+    tip="Guided retries. Any score clears. Shares today's best and first payout with Daily.",
     visit="history", topic="Daily history",
     note="Each date has its own best score and up to eight recent results. Only the first score that day earns career points. Finish on seven consecutive dates to earn a badge." },
   { name="Prairie Open", mode="match", venue="prairie", marks={10,20,35},

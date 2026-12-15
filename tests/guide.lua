@@ -20,7 +20,8 @@ return function(app, screen, step, press)
   for _,name in ipairs({"Tour", "X Quick start", "Wind Drill", "Season", "System", "Rookie"}) do
     assert(not title:find(name,1,true))
   end
-  tap("x","y","dpleft","dpright"); at(nil,1)
+  has(title, "X Quick Play")
+  tap("y","dpleft","dpright"); at(nil,1)
   tap("dpdown","a"); at("Range Day",1)
   has(screen("range_day"), "Quick Start")
   tap("dpup","a"); assert(app.scene.opts.mode=="drill")

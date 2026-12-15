@@ -2,6 +2,17 @@
 
 The version number lives in `src/version.lua`.
 
+## 0.29.0
+
+- Open Controls from pause with Tab or Select to see keyboard shortcuts and your current gamepad bindings side by side.
+- Quick Play launches from the title with X. Race your best pace, collect weekly cups or pass one handheld between two players.
+- Campaign gained a 16-stop illustrated map, five rival hosts, medal celebrations and milestone headlines. Season results now include The Range Gazette. Unlocked postcard goals launch directly.
+- The Clubhouse gained five trophies, four sponsors, eight decorations and a ten-page album. An original menu theme and medal sound accompany the new screens.
+- Added a compact HUD, lighter pause screen, Auto scenery, a controller display, muOS layout check, remapping, stick calibration and optional vibration.
+- Save and exit between solo Quick Match or PRS stages, including those in Campaign. Resume from the title with Y. Losing focus or returning from a long freeze pauses offline play.
+- Corrected timed scoring across frame rates and impact views. First Day shows its reward and offers an immediate choice to finish or keep playing.
+- Older saves retain existing records, settings and previously earned milestones. The build checks launcher permissions and includes the new regression tests.
+
 ## 0.28.0
 
 - Added changing light between sessions, drifting clouds, haze, prairie rain, desert and canyon dust, and alpine snow. Animated foliage and smoother flags bring the scenery to life.

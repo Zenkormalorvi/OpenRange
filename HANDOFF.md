@@ -2,9 +2,15 @@
 
 ## Current build
 
-v0.28.0. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
+v0.29.0. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
 
 ## Where to make changes
+
+- `src/arcade.lua` stores this week's best scores and pace samples. `src/arcade_view.lua` draws Quick Play. Shared scores stay in memory.
+- `src/checkpoint.lua` validates one between-stage save. Returning from a preview preserves it. Starting the next stage consumes it with a verified profile write.
+- `src/handheld_menu.lua`, `src/input.lua`, `src/handheld_hud.lua` and `src/adaptive.lua` handle calibration, controls, the compact HUD and Auto detail.
+- `src/campaign_road.lua` and `src/campaign_story.lua` read mission records and the current Season. `src/gazette.lua` draws Season coverage. `src/clubroom.lua` manages decor, deals and dated milestones.
+- Rebuild scenery for the new menus with `python3 tools/road_art.py` and `python3 tools/clubroom_art.py`. The theme generator `python3 tools/theme.py` needs NumPy and FFmpeg. Generated files ship with the game.
 
 `src/menu.lua` routes the menus. The illustrated screens live in
 `src/title_menu.lua`, `src/venue_menu.lua`, `src/challenge_menu.lua`,
@@ -33,10 +39,15 @@ From the repository root run `love .` for local play. Build with `sh tools/build
 Run the checks in the README first. Merging game changes to `main` triggers
 PortMaster publication. Check the candidate ZIP on the RG35XX Pro before merging.
 
+- [ ] Confirm both muOS face layouts, stick centering, remaps and button prompts. Test optional vibration if SDL exposes it.
+- [ ] Compare Auto, High and Low in a busy scene. Check both HUDs and pause. Record frame pacing with the performance overlay.
+- [ ] Suspend during a solo stage, then wake. Check for a pause without lost time. Save after a stage, relaunch, preview with Y, back out, resume, then finish. Verify exactly one payout.
+- [ ] Check X Quick Play, pace, rematch, alternate starts and weekly wins. Check the clock and date before playing.
+- [ ] Open the Campaign map with Select. Check invitations, postcards, the Gazette, sponsorships, album dates and decor after restarting.
 - [ ] Record the commit, release number, package filename, runtime or device, and result.
 - [ ] Start the package with a fresh profile. Read the lower-right version and use the focused primary action.
 - [ ] Check that Prairie T5 is clear of T10 on both detail settings. Continue from First Day into Ten Rounds and confirm the first three calls are T2, T3 and T4.
-- [ ] Confirm Campaign is first. Check all six rows and cancel the quit prompt. Open Campaign with A and try the controls guide with X. In First Day check that Finish mission appears only after T1 counts.
+- [ ] Confirm Campaign is first. Check all six rows and cancel the quit prompt. Open Campaign with A and try the controls guide with X. In First Day confirm the bronze prompt offers Finish or Keep playing, then check the payout.
 - [ ] In Ten Rounds check that T2 stays highlighted until a scoring hit. Confirm T3 is next. Repeat on a timed stage and verify the clock continues during retries.
 - [ ] Restart between missions. Check the current mission and the last medal, including with swapped buttons. Try a locked preview and an optional guide visit.
 - [ ] Try each chapter's closing match with career locks on. Check that the two rival exhibitions leave a running Season unchanged. Compare difficulty across chapters with a new player.
@@ -57,7 +68,7 @@ PortMaster publication. Check the candidate ZIP on the RG35XX Pro before merging
 
 ## Known issues and next priorities
 
-Physical RG35XX Pro and two-device verification for v0.28.0 are pending.
+Physical RG35XX Pro and two-device verification for v0.29.0 are pending.
 In Ten Rounds, check that the gold T2 arrows on the right change to
 brackets when T2 enters the view. Repeat with regular labels off.
 Headless drawing operation counts measure scripted rendering work. Use the

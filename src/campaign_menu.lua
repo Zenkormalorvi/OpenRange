@@ -7,6 +7,7 @@ local Daily = require("src.daily_menu")
 local I = require("src.input")
 local Menu = require("src.menu")
 local Season = require("src.season")
+local Story = require("src.campaign_story")
 local View = require("src.campaign_view")
 local M = {}
 M.__index = M
@@ -39,8 +40,9 @@ end
 
 function M.new(app, index)
   local status = C.status(app)
-  local self = setmetatable({ app=app, screen="campaign", status=status }, M)
+  local self = setmetatable({ app=app, screen="campaign", status=status, age=0 }, M)
   self.index = C.missions[index] and index or status.current
+  self.card = Story.card(app,self.index)
   return self
 end
 
@@ -83,7 +85,8 @@ local function start(app, index, date)
 end
 
 function M.result(app, receipt)
-  return setmetatable({ app=app, screen="campaign_result", index=receipt.index, receipt=receipt }, M)
+  return setmetatable({ app=app, screen="campaign_result", index=receipt.index, receipt=receipt,
+    age=0, card=Story.card(app,receipt.index,receipt) }, M)
 end
 
 function M.finish(range)
@@ -112,7 +115,7 @@ function M.finish(range)
   end
   receipt.venue, receipt.date = range.venue.id, range.daily_key
   receipt.reward = range.reward and range.reward.text
-  receipt.badge = range.match and range.match.badge
+  receipt.badge = range.match and range.match.badge or range.first_badge
   A.clear()
   app:save_log()
   app:save()
@@ -121,7 +124,10 @@ end
 
 local function results(self)
   local app, r = self.app, self.receipt
-  if I.pressed("b") then app:go_campaign(r.index)
+  if I.pressed("select") then
+    app:go_campaign(r.fresh and r.status.current or r.index)
+    app.scene.map = true
+  elseif I.pressed("b") then app:go_campaign(r.index)
   elseif I.pressed("x") or ((I.pressed("a") or I.pressed("start")) and r.grade == 0) then
     start(app, r.index, r.date)
   elseif I.pressed("a") or I.pressed("start") then
@@ -129,7 +135,8 @@ local function results(self)
   end
 end
 
-function M:update()
+function M:update(dt)
+  self.age = self.age + (dt or 0)
   if self.receipt then return results(self) end
   local confirm = I.pressed("a") or I.pressed("start")
   if self.guide then
@@ -139,7 +146,13 @@ function M:update()
   end
   local turn = I.pressed("right") and 1 or (I.pressed("left") and -1)
   local step = I.pressed("down") and 1 or (I.pressed("up") and -1)
-  if I.pressed("b") then self.app:go_title()
+  -- Travel horizontally along the road, vertically down the mission list.
+  if self.map then turn,step = step,turn end
+  local previous = self.index
+  if I.pressed("select") or (self.map and I.pressed("b")) then
+    self.map = not self.map
+    A.play("click",0.3)
+  elseif I.pressed("b") then self.app:go_title()
   elseif I.pressed("x") then self.guide = true
   elseif turn or step then
     if turn then
@@ -155,6 +168,7 @@ function M:update()
     if self.index > self.status.current then self.index = self.status.current
     else start(self.app, self.index) end
   end
+  if previous ~= self.index then self.card = Story.card(self.app,self.index) end
 end
 
 function M:draw()

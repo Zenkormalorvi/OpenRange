@@ -8,6 +8,7 @@ local I = require("src.input")
 local A = require("src.audio")
 local Fonts = require("src.fonts")
 local Perf = require("src.perf")
+local Adaptive = require("src.adaptive")
 local Menu = require("src.menu")
 local Campaign = require("src.campaign")
 local CampaignMenu = require("src.campaign_menu")
@@ -21,6 +22,8 @@ local Season = require("src.season")
 local Book = require("src.season_book")
 local Prs = require("src.prs")
 local Storage = require("src.storage")
+local Checkpoint = require("src.checkpoint")
+local Clubroom = require("src.clubroom")
 
 local SAVE = "openrange.sav"
 
@@ -29,7 +32,8 @@ local app = {
     units = "yd_mil", spotter = true, sway = "real", coriolis = true, spin = true,
     trace = true, labels = true, swap_ab = false, volume = 0.8,
     rifle = "308", venue = "prairie",
-    help = "calc", career_locks = true, detail = "high",
+    help = "calc", career_locks = true, detail = "auto",
+    controller = {}, hud = "compact", music = true,
     perf = false, postcard = "",
     spotter_style = "standard", slowmo = "slow", ghost = true, forgiving = false,
   },
@@ -68,6 +72,7 @@ end)
 
 function app:save()
   if not love.filesystem then return end
+  Clubroom.sync(self)
   self.save_dirty = not profile:save({ settings = self.settings, scores = self.scores, career = self.career, custom = self.custom })
   self.storage_notice, self.storage_error = Storage.notice(profile, log)
   return not self.save_dirty
@@ -133,6 +138,8 @@ function app:load_save()
   end
   -- A career saved before the parts budget keeps what it had.
   Shop.ensure(self)
+  Clubroom.sync(self, true)
+  self.career.checkpoint = Checkpoint.validate(self, self.career.checkpoint)
   local lb = log:load()
   if lb then
     self.logbook = lb
@@ -143,13 +150,18 @@ end
 
 function app:apply_settings()
   U.settings = self.settings
-  I.swap_ab = self.settings.swap_ab
+  I.configure(self.settings)
   A.volume = self.settings.volume
 end
 
 function app:set_scene(s)
   self.scene = s
   I.reset()
+  if (s.screen=="campaign_result" and s.receipt.grade > 0) or
+      (s.screen=="season_result" and s.story.your_place==1) then
+    I.vibrate(0.38, 0.1)
+    A.play("medal", 0.6)
+  end
 end
 
 function app:all_rifles()
@@ -195,6 +207,7 @@ end
 
 function app:go_title()
   self.menu_parent = nil
+  self.career.checkpoint = Checkpoint.validate(self, self.career.checkpoint)
   end_session(self)
   -- A guide visit can span several screens. Consume the return address
   -- only when leaving the whole activity, never on a change of page.
@@ -235,11 +248,11 @@ function app:start_range(mode, rifle, venue, extra)
   self:set_scene(Range.new(opts))
 end
 
-function app:go_postcards()
+function app:go_postcards(return_to)
   A.clear()
   self:save_log()
   if self.save_dirty then self:save() end
-  self:set_scene(PostcardMenu.new(self))
+  self:set_scene(PostcardMenu.new(self, return_to))
 end
 
 function app:go_challenges(challenge)
@@ -493,7 +506,34 @@ function love.quit()
   app:save()
 end
 
+-- The SDL callbacks vary by firmware. A long gap also protects solo play
+-- on machines which freeze the process without sending focus events.
+local unfocused, hidden = false, false
+local function interrupt()
+  I.reset()
+  A.music(false, 1)
+  local s = app.scene
+  if getmetatable(s) == Range and not s.versus and not s.pause and not (s.arcade and s.match.state=="done") then
+    s.pause = {sel=1}
+    A.set_ambient(0)
+  end
+end
+function love.focus(active)
+  unfocused = not active
+  if not active then interrupt() end
+end
+function love.visible(active)
+  hidden = not active
+  if not active then interrupt() end
+end
+
 function love.update(elapsed)
+  if elapsed >= 5 and getmetatable(app.scene) == Range and not app.scene.versus then interrupt() end
+  if (unfocused or hidden) and app.scene and not (app.scene.versus or app.scene.sess or app.scene.vs) then
+    I.reset()
+    return
+  end
+  Adaptive.update(elapsed, app.settings.detail, app.scene)
   Perf.update(elapsed, app.settings.perf)
   local dt = math.min(elapsed, 1 / 20)
   -- Time spent in results, gameplay or a submenu cannot use up a title notice.
@@ -501,6 +541,7 @@ function love.update(elapsed)
     app.career_msg.t = app.career_msg.t - dt
     if app.career_msg.t <= 0 then app.career_msg = nil end
   end
+  A.music(app.settings.music and app.scene.screen ~= nil and app.scene.screen ~= "versus", dt)
   I.update(dt)
   app.scene:update(dt, elapsed)
   I.end_frame()

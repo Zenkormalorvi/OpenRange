@@ -366,7 +366,7 @@ function Bench:draw_load(x, y, w, h)
     text("Max spread", tx, y + 222, GREY)
     text(string.format("%.0f fps", res.es), tx + 84, y + 222)
   else
-    text("Press A to shoot a five-shot group.", tx, y + 140, GREY)
+    text(I.prompt("Press {a} for a group."), tx, y + 140, GREY)
   end
   if #self.paper > 0 then
     text("Chronograph (fps)", tx, y + 246, GREY)
@@ -539,7 +539,7 @@ function Bench:draw_ladder()
   text(string.format("Seating %s   %d full pass%s on paper   D-pad left/right picks the charge you load.",
     seat_text(r.hand.seat), l and l.passes or 0, (l and l.passes == 1) and "" or "es"), 32, 389)
   text("A node is a flat spot: speed and height hardly move from one step to the next.", 32, 407, GREY)
-  text(string.format("A fires a pass of %d rounds. More passes average out the noise.", Bench.RUNGS), 32, 425, GREY)
+  text(I.prompt(string.format("{a} starts a pass of %d rounds. More passes average out the noise.", Bench.RUNGS)), 32, 425, GREY)
 end
 
 function Bench:draw()
@@ -561,7 +561,7 @@ function Bench:draw()
     text(string.format("Firing: round %d of %d", self.string.i, #self.string.shots), 262, 38, { 1, 0.75, 0.35 })
   end
   if self.test == "group" then self:draw_group() else self:draw_ladder() end
-  text("A / R2 shoot    L1 / R1 group or ladder    D-pad: charge, seating    X fresh paper    B back", 20, 457, GREY)
+  text(I.prompt("{a} / {fire} Run    {zoomout} / {zoomin} Page    {move} Adjust    {x} Fresh paper    {b} Back"), 20, 457, GREY)
 end
 
 return Bench

@@ -1,6 +1,7 @@
 -- Two levels: the four postcards and a three-stop itinerary for each.
--- Only snapshot on entry. Browsing never changes a score or loads a venue.
+-- Refresh records on return from an event. A stamp always comes from a real result.
 local A = require("src.audio")
+local D = require("src.data")
 local Fonts = require("src.fonts")
 local I = require("src.input")
 local Tour = require("src.tour")
@@ -26,16 +27,18 @@ local function suggested(card)
   end
 end
 
-function M.new(app)
+function M.new(app, back)
   local data = Tour.snapshot(app)
-  local index = focus(data)
+  local index = back and back.card or focus(data)
   local names = {}
   for i, c in ipairs(data.cards) do names[i] = c.venue.name end
   local next_up = suggested(data.cards[index])
+  local earned = back and not back.done and data.cards[index].stops[back.index].done
+  if earned then A.play("medal",0.55); I.vibrate(0.35,0.1) end
   return setmetatable({
     screen = "postcards", app = app, data = data, names = names,
-    page = "map", card = index,
-    stop = (next_up and next_up.index) or 1,
+    page = back and "route" or "map", card = index, stamped = earned,
+    stop = back and back.index or (next_up and next_up.index) or 1,
   }, M)
 end
 
@@ -47,6 +50,7 @@ function M:update()
   if I.pressed("b") then
     if map then self.app:back_menu() else self.page = "map" end
   elseif step or turn then
+    self.stamped = false
     if map or turn then
       self.card = (self.card - 1 + (turn or step)) % #self.names + 1
       local next_up = suggested(self.data.cards[self.card])
@@ -55,8 +59,15 @@ function M:update()
       self.stop = (self.stop - 1 + step) % #card.stops + 1
     end
     A.play("click", 0.3)
-  elseif map and (I.pressed("a") or I.pressed("start")) then
-    self.page = "route"
+  elseif I.pressed("a") or I.pressed("start") then
+    if map then self.page, self.stamped = "route", false; return end
+    local goal = card.stops[self.stop]
+    if not goal.open then return A.play("beep",0.3) end
+    local app, challenge = self.app, goal.challenge
+    local entry = app:rifle_by_id(challenge and challenge.rifle or app.settings.rifle)
+    if not app:unlocked(entry) then entry = D.rifle_by_id("308") end
+    local back = { card=self.card, index=self.stop, done=goal.done }
+    app:start_range(goal.mode, entry, card.venue, {challenge=challenge, postcard=back})
   elseif map and I.pressed("x") and card.count == #card.stops then
     local app, id = self.app, card.venue.id
     app.settings.postcard = app.settings.postcard == id and "" or id
@@ -165,8 +176,13 @@ function M:draw_route(card)
   text(Fonts.menu, UI.mint, path, 27, 372)
   local hint = stop.done and "Stamp collected" or (stop.open and "Complete this goal to earn a stamp."
     or remaining(stop.need) .. " to unlock")
+  if self.stamped then
+    hint = card.count == 3 and "New stamp! Postcard complete. Pin it from the collection."
+       or "New stamp! " .. card.count .. " of 3 collected."
+  end
   notice(self.app, hint)
-  UI.footer("{move} Browse", "{b} Postcards")
+  UI.footer(stop.open and (stop.done and "{a} Replay" or "{a} Play goal") or "{move} Browse",
+    "{b} Postcards", stop.open and "{move} Browse" or nil)
 end
 
 function M:draw()

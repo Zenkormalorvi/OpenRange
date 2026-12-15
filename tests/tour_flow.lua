@@ -6,7 +6,7 @@ return function(app, screen, step, press)
   local function has(text, wanted) assert(text:find(wanted, 1, true), wanted) end
   local function collection(confirm)
     press("dpup"); press("dpup"); press(confirm)
-    press("dpup"); press(confirm)
+    press("dpup"); press("dpup"); press(confirm)
     assert(app.scene.screen=="postcards" and app.scene.page=="map")
   end
   local function pin()

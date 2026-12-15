@@ -8,6 +8,8 @@ zip -q -9 -r dist/openrange.love main.lua conf.lua ob src -x '*.DS_Store'
 cp dist/openrange.love dist/stage/openrange/
 cp port/port.json README.md dist/stage/openrange/
 cp "port/Open Range.sh" dist/stage/
+chmod 755 "dist/stage/Open Range.sh" dist/stage/openrange
+chmod 644 dist/stage/openrange/*
 (cd dist/stage && zip -q -9 -r ../openrange.zip "Open Range.sh" openrange)
 rm -rf dist/stage
 ls -l dist

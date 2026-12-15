@@ -9,7 +9,28 @@ solver. Current version: see `src/version.lua` (shown at the bottom right of the
 title screen). See `HANDOFF.md` for how the project is organised and `CHANGELOG.md`
 for what changed.
 
+## On the RG35XX Pro
+
+Press **X** on the title screen for a one-minute to 90-second round.
+For a longer trip, choose **Campaign** and press **Select** for the road map.
+In **Settings**, press **Select** to check the controller and center the sticks.
+
+| Campaign road map | Weekly cup |
+| --- | --- |
+| ![Campaign map](docs/handheld/road.png) | ![Quick Play results](docs/handheld/cup.png) |
+| **First Day** | **Trophy Room** |
+| ![Medal ceremony](docs/handheld/medal.png) | ![Trophy Room](docs/handheld/trophies.png) |
+| **The Range Gazette** | **Handheld settings** |
+| ![Season newspaper](docs/handheld/gazette.png) | ![Controller settings](docs/handheld/settings.png) |
+
+Screens captured in desktop LÖVE at 640×480 using test careers, dates and results.
+
 ## Install or update
+
+For a pull request build, download **OpenRange-handheld-test** from the
+**Check handheld build** workflow while signed in to GitHub. Extract it once
+to get `openrange.zip`, then follow the manual steps below. The Wi-Fi catalog
+only carries published builds. Back up `ports/openrange/save/` before testing.
 
 Update through the PortMaster catalog or extract openrange.zip using the manual install instructions below. Keep your career data and settings. Verify the version at the lower right of the title screen.
 
@@ -34,7 +55,9 @@ The publish workflow builds from changes on `main` and publishes the ZIP and mat
    your device, you can copy that script and point it at
    `ports/openrange/openrange.love` instead.
 
-On a desktop: `love .` from this folder, or `love dist/openrange.love` (keyboard, or any gamepad).
+On a desktop, download **OpenRange-desktop-test** from the same workflow,
+extract the ZIP and open `openrange.love` with [LÖVE 11.5](https://love2d.org/).
+From a checkout, run `love .` or `love dist/openrange.love`.
 
 ## Saves and recovery
 
@@ -48,6 +71,19 @@ available. The most recent change may be lost. Check the title screen for
 recovery and save messages. If saving is disabled, copy the whole save folder
 before checking the SD card, free space and file permissions. Restart after
 resolving the issue. A file with two unreadable copies stays untouched.
+
+### Save a match between stages
+
+After a stage in solo Quick Match or PRS, press **Start → Save and exit**
+on the scorecard or next briefing. These formats also support saving during
+Campaign. You get one slot. Confirm before replacing an earlier match.
+
+Press **Y** (**G** on keyboard) on the title screen to preview the next
+stage. **B** keeps the save and backs out. **A** consumes it and starts the
+clock. The checkpoint keeps your setup ID, course seed and completed scores.
+Live stages, Season, shared play, Wi-Fi, guide visits and postcard trips
+are excluded. Sleep or focus loss pauses offline range play when the system
+reports it. A gap of five seconds or more also pauses it. Save before quitting.
 
 ## Main menu
 
@@ -63,15 +99,34 @@ screen **B** opens a quit prompt. Confirm with **A** or cancel with **B**.
 | Range Day | Quick Start, Customize, Wind Drill |
 | Competition | Season, Quick Match, PRS, Multiplayer |
 | Challenges | Today's Challenge, Skill Challenges, Field Stage, Local Cup |
-| Clubhouse | Workshop, Logbook, Records and Badges, Postcard Collection |
+| Clubhouse | Workshop, Logbook, Records and Badges, Postcard Collection, Trophy Room |
 | Settings | Feedback, Play rules, System |
 
-**Competition → Multiplayer** offers Local Cup on one handheld and Wi-Fi
-Play on two. The Local Cup under Challenges opens the same event.
+**Competition → Multiplayer** offers Quick Play for two and Local Cup on
+one handheld, plus Wi-Fi Play on two. Local Cup is also under Challenges.
 
 In Settings, use **L1 / R1** or **Q / E** to jump between Feedback, Play
 rules and System. Left and right change the highlighted value. Up and down
-still move through the full list.
+still move through the full list. Press **Select** or **X** for Handheld
+settings. Check the printed face buttons against the muOS layout, remap
+eight buttons, or set a separate dead zone for each stick. For **Center
+sticks**, rest the handheld on a table and release both sticks. Vibration
+starts off and requires controller support. The same page switches between
+Compact and Detailed HUDs and toggles menu music. Wi-Fi uses the detailed HUD.
+
+## Quick Play
+
+From the title, press **X** (**F** on keyboard) to play today's course
+offline. The handheld's date selects the rival, venue and time limit.
+Beat that rival for two career points. Win on three different dates in the
+same Monday-to-Sunday week for a cup and eight more points. Each prize
+pays once. The course is separate from Today's Challenge.
+
+On the result screen, use **left and right** for earlier days this week.
+Press **A** to replay and compare your score with your best pace at the same
+elapsed time. Press **X** to share that course. Each player takes a turn,
+then both scores appear together. Rematches alternate the starter. Shared
+turns leave career records and prizes alone.
 
 ## Campaign
 
@@ -79,8 +134,13 @@ Campaign is selected on startup. Press **A** to open the current mission.
 Once you finish the campaign the first row changes to **Replay Campaign**.
 
 Campaign has four chapters of four missions. In **First Day**, hit T1.
-When **T1 complete** appears, press **Start** (Esc on keyboard), then
-choose **Finish mission**. You can stay for extra hits to earn medals.
+When you earn bronze, press **A** to finish or **B** to keep playing for
+silver or gold. You can finish later from the **Start** menu.
+
+Press **Select** (**Tab** on keyboard) from the mission list or results to
+see the road map. Use **left and right** for stops, **up and down** for
+chapters, **Y** for your current mission and **A** to play. Each of the five
+hosts counts silver or better at their stops. Bronze still opens the next one.
 
 Follow the **gold marker**. If the target is off-screen, a pair of arrows
 at the edge points toward it. When it comes into view, gold brackets frame
@@ -128,10 +188,21 @@ and personal bests automatically count, including those in older saves.
 
 - Press **A** on a venue to see its goals. Switch venues with left and
   right and move between goals with up and down. Each goal shows where
-  to play it in Challenges or Competition.
+  to play it in Challenges or Competition. Press **A** on an unlocked goal
+  to start there. Finish to return to that same postcard and check your stamp.
 - Collect all three stamps at a venue to earn its landscape. In the
   collection list, press **X** on an earned postcard to pin it to the
   title screen. Press **X** again to follow the campaign scenery.
+
+## Trophy Room
+
+In **Clubhouse → Trophy Room** use **left and right** for tabs, **up and
+down** for items and **A** to act. The shelf holds four chapter trophies
+and the season championship. Spend game cash on furnishings in **Decor**.
+In **Sponsors**, sign a deal, meet the goal, then return to claim the gift
+and cash. Pine Ridge Rescue can bring Ginger the cat to your cabin.
+The ten-page **Album** marks new milestones with a date and labels older
+achievements *Earlier career*.
 
 ## Season rivals and records
 
@@ -149,7 +220,8 @@ If both are still equal, you place ahead of a rival.
   before the clock starts to return to the result. Once it starts, your score
   counts even if you leave.
 - Press **A** for standings or **B** for the schedule. Use **left or right**
-  on the result to see the scorecard, career payout and any season bonus.
+  on the result to see the scorecard, payout and season bonus. The third
+  tab opens **The Range Gazette** with standings and a rival reaction.
 - After the final, **Y** opens **Records**. Use **up and down** to browse
   your five most recent finishes. The book includes a completed season still
   present in an older save. Earlier seasons that have already been replaced
@@ -182,6 +254,11 @@ The challenge changes with the handheld's local date.
 
 ## Performance on the handheld
 
+New profiles use **Auto** scenery. Two consecutive one-second samples with
+at least one in five frames longer than 34 ms switch that session to Low.
+A new session tries High again. Older profiles retain their chosen detail.
+Choose **Settings → Play rules → Scenery detail** to change it.
+
 Turn on **Settings → System → Performance** to see FPS, the longest frame and counts of
 frames over 34 and 50 ms in the last sample. The display refreshes about once a
 second. The 50 ms count is included in the 34 ms count. **Lua** measures the
@@ -190,6 +267,15 @@ The display starts off and saves your choice. Try **Scenery detail → Low** if
 you see frequent slow frames during play.
 
 ## Controls
+
+Press **Esc** or **P** to pause, then **Tab** to open Controls. On a
+gamepad, press **Start**, then **Select**. You can also choose **Controls**
+from the pause menu. Use **left and right** to switch between gameplay
+and menu shortcuts. **Backspace** or **B** takes you back to pause.
+
+| Game controls | Menu shortcuts |
+| --- | --- |
+| ![Game controls](docs/handheld/controls.png) | ![Menu shortcuts](docs/handheld/shortcuts.png) |
 
 | Device | Keyboard | Action |
 | --- | --- | --- |
@@ -207,8 +293,8 @@ you see frequent slow frames during play.
 | Select | Tab | Shot debrief, then target list, then close |
 | Start | Esc or P | Pause |
 
-Menu and result prompts follow the device you use. If A and B feel reversed
-on your gamepad, turn on **Settings → Swap A/B**.
+Menu and result prompts follow the device you use. If the printed buttons
+do not match, open **Settings → Select → Face buttons** to check the layout.
 
 ## How a shot works
 
@@ -602,6 +688,14 @@ texlua tests/season_story.lua
 texlua tests/season_book.lua
 texlua tests/daily_history.lua
 texlua tests/local_cup.lua
+texlua tests/controller.lua
+texlua tests/headless.lua . /tmp/shots score_flow
+texlua tests/headless.lua . /tmp/shots handheld_hud
+texlua tests/headless.lua . /tmp/shots controls
+texlua tests/headless.lua . /tmp/shots checkpoints
+texlua tests/headless.lua . /tmp/shots arcade_flow
+texlua tests/headless.lua . /tmp/shots clubroom
+texlua tests/headless.lua . /tmp/shots road
 texlua tests/campaign.lua
 texlua tests/headless.lua . /tmp/shots handheld
 texlua tests/headless.lua . /tmp/shots results

@@ -28,6 +28,14 @@ jobs:
           lua5.3 tests/campaign.lua
           lua5.3 tests/visibility.lua .
           lua5.3 tests/local_cup.lua
+          lua5.3 tests/controller.lua
+          lua5.3 tests/headless.lua . "$RUNNER_TEMP" score_flow
+          lua5.3 tests/headless.lua . "$RUNNER_TEMP" handheld_hud
+          lua5.3 tests/headless.lua . "$RUNNER_TEMP" controls
+          lua5.3 tests/headless.lua . "$RUNNER_TEMP" checkpoints
+          lua5.3 tests/headless.lua . "$RUNNER_TEMP" arcade_flow
+          lua5.3 tests/headless.lua . "$RUNNER_TEMP" clubroom
+          lua5.3 tests/headless.lua . "$RUNNER_TEMP" road
           lua5.3 tests/headless.lua . "$RUNNER_TEMP" handheld
           lua5.3 tests/headless.lua . "$RUNNER_TEMP" results
           lua5.3 tests/headless.lua . "$RUNNER_TEMP" guide
@@ -48,5 +56,11 @@ jobs:
         with:
           name: OpenRange-handheld-test
           path: dist/openrange.zip
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenRange-desktop-test
+          path: dist/openrange.love
           if-no-files-found: error
           retention-days: 14

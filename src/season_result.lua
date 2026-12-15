@@ -12,7 +12,7 @@ local G = love.graphics
 local text = Cards.text
 local Result = {}
 Result.__index = Result
-local tabs = { "Head to head", "Scorecard" }
+local tabs = { "Head to head", "Scorecard", "Gazette" }
 
 local function outcome(s, story)
   if Season.over(s) then
@@ -60,7 +60,7 @@ function Result:update()
       app:go_season()
     end
   elseif I.pressed("left") or I.pressed("right") then
-    self.tab = 3 - self.tab
+    self.tab = (self.tab - 1 + (I.pressed("left") and -1 or 1)) % #tabs + 1
     A.play("click", 0.3)
   end
 end
@@ -158,10 +158,16 @@ function Result:draw()
   local event = Season.EVENTS[self.k]
   G.setColor(UI.bg)
   G.rectangle("fill", 0, 144, 640, 336)
-  UI.banner(event.venue, event.name, "SEASON " .. self.season.n .. "    /    EVENT " .. self.k .. " OF " .. #Season.EVENTS)
+  if self.tab == 3 then
+    require("src.gazette").draw(self,event)
+  else
+    UI.banner(event.venue, event.name, "SEASON " .. self.season.n .. "    /    EVENT " .. self.k .. " OF " .. #Season.EVENTS)
+    if self.tab == 1 then comparison(self, event) else details(self) end
+  end
   UI.tabs(tabs, self.tab)
-  if self.tab == 1 then comparison(self, event) else details(self) end
   if self.app.storage_error then
+    G.setColor(UI.bg)
+    G.rectangle("fill",0,391,640,37)
     text(Fonts.menu, UI.danger, self.app.storage_notice or "Progress not saved.", 26, 395)
   end
   UI.footer(self.final and "{y} Records" or "{y} Next event", "{a} Standings", "{b} Schedule")
