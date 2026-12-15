@@ -4545,6 +4545,13 @@ local function guide_checks(module)
   assert(atlas_count == 1 and quad_count == 5 and tex_count == 0, "art should be reused without terrain")
 end
 
+function scripts.score_flow() require("tests.score_flow")(app, capture, step, press) end
+function scripts.arcade_flow() require("tests.arcade_flow")(app, capture, step, press) end
+function scripts.clubroom() require("tests.clubroom")(app, capture, step, press) end
+function scripts.handheld_hud() require("tests.handheld_hud")(app, capture, step, press) end
+function scripts.checkpoints() require("tests.checkpoints")(app, capture, step, press) end
+function scripts.road() require("tests.road")(app, capture, step, press) end
+
 function scripts.guide() guide_checks("tests.guide") end
 function scripts.tour_flow() guide_checks("tests.tour_flow") end
 

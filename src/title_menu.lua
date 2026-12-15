@@ -28,6 +28,7 @@ local pages = {
   Multiplayer = {
     {"Local Cup", "Share one handheld", daily=3},
     {"Wi-Fi Play", "Two devices", screen="versus"},
+    {"Quick Play for two", "Pass the handheld", arcade=true},
   },
   Challenges = {
     {"Today's Challenge", "Daily scores and history", daily=1},
@@ -40,6 +41,7 @@ local pages = {
     {"Logbook", "Recent results", screen="logbook"},
     {"Records and Badges", "Career bests", screen="records"},
     {"Postcard Collection", "Title landscapes", collection=true},
+    {"Trophy Room", "Decor, sponsors and album", room=true},
   },
 }
 
@@ -74,6 +76,10 @@ function Title.update(self)
     end
     return
   end
+  if not self.page then
+    if I.pressed("x") then return require("src.arcade").start(app) end
+    if I.pressed("y") and app.career.checkpoint then return require("src.checkpoint").resume(app) end
+  end
   if not (I.pressed("a") or I.pressed("start")) then return end
   if not self.page then
     local item = Title.items[self.sel]
@@ -90,6 +96,8 @@ function Title.update(self)
   end
   -- Restore the same list and row on Back from a picker or activity menu.
   app.menu_parent = self
+  if row.arcade then return require("src.arcade").pair(app) end
+  if row.room then return app:set_scene(require("src.clubroom").new(app)) end
   if row.daily then return app:go_daily(row.daily) end
   if row.collection then return app:go_postcards() end
   if row.mode then
@@ -145,14 +153,20 @@ local function home(self)
     end
     center(Fonts.big, on and UI.dark or UI.ink, i==1 and c.label or item, y+5)
   end
-  local notice = app.storage_notice or app.career_msg
+  local checkpoint = app.career.checkpoint
+  local notice = app.storage_notice or app.career_msg or checkpoint
   center(Fonts.menu, UI.mint, c.progress, notice and 377 or 389)
   if app.storage_notice then
     center(Fonts.menu, app.storage_error and UI.danger or UI.gold, app.storage_notice, 401)
+  elseif checkpoint then
+    local title = checkpoint.mission and Campaign.missions[checkpoint.mission].name
+        or (checkpoint.mode=="prs" and "PRS" or "Quick Match")
+    center(Fonts.menu, UI.gold, I.prompt("{y} Resume   /   ") .. title .. "   /   "
+      .. D.venue_by_id(checkpoint.venue).name .. "   /   Stage " .. checkpoint.next, 401)
   elseif app.career_msg then
     center(Fonts.menu, UI.muted, app.career_msg.summary, 401)
   end
-  UI.footer("{a} Select", "{b} Quit")
+  UI.footer("{a} Select", "{x} Quick Play", "{b} Quit")
   G.setColor(UI.muted)
   G.setFont(Fonts.medium)
   G.printf("v" .. Version.number, 528, 446, 92, "right")
@@ -162,9 +176,10 @@ function Title.draw(self)
   if not self.page then return home(self) end
   local app, rows = self.app, pages[self.page]
   UI.banner(app.settings.venue, self.page, "OPEN RANGE")
-  local top = 276 - #rows * 26
+  local top = #rows == 5 and 155 or 276 - #rows * 26
+  local gap = #rows == 5 and 48 or 52
   for i, row in ipairs(rows) do
-    local on, y = self.sel == i, top + (i-1)*52
+    local on, y = self.sel == i, top + (i-1)*gap
     G.setColor(on and UI.gold or UI.panel)
     G.rectangle("fill", 48, y, 544, 46, 5)
     G.setColor(on and UI.dark or UI.ink)
@@ -176,7 +191,7 @@ function Title.draw(self)
   end
   if self.page == "Clubhouse" then
     center(Fonts.menu, UI.mint, D.rank_for(app:points()) .. "    /    " .. app:points()
-      .. " pts    /    " .. Shop.money(Shop.cash(app)), 391)
+      .. " pts    /    " .. Shop.money(Shop.cash(app)), 398)
   end
   UI.footer("{a} Select", "{b} Back")
 end

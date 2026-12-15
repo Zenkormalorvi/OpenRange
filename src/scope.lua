@@ -9,6 +9,7 @@ local Props = require("src.props")
 local GroundTex = require("src.groundtex")
 local Art = require("src.range_art")
 local Air = require("src.atmosphere")
+local Adaptive = require("src.adaptive")
 local Marker = require("src.campaign_marker")
 local G = love.graphics
 
@@ -140,8 +141,10 @@ end
 
 local function ground_setup(low)
   local key = low and "low" or "high"
-  if Ground.key == key and Ground.mesh then return true end
+  -- A driver can fail while updating or drawing a previously valid mesh.
+  -- Do not retry that upload every frame after switching to flat bands.
   if Ground.ok == false then return false end
+  if Ground.key == key and Ground.mesh then return true end
   if not (love.graphics.newMesh and love.graphics.newImage and love.image and love.image.newImageData) then
     Ground.ok = false
     return false
@@ -555,21 +558,19 @@ end
 local MASK = {}
 do
   local n = 48
+  local cx, cy, R, OUT = Scope.cx, Scope.cy, Scope.r, 520
   for i = 0, n - 1 do
     local a0, a1 = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
-    MASK[#MASK + 1] = { a0, a1 }
+    local c0, s0, c1, s1 = cos(a0), sin(a0), cos(a1), sin(a1)
+    MASK[#MASK + 1] = { cx + c0 * R, cy + s0 * R, cx + c0 * OUT, cy + s0 * OUT,
+      cx + c1 * OUT, cy + s1 * OUT, cx + c1 * R, cy + s1 * R }
   end
 end
 
 local function draw_mask()
   local cx, cy, R = Scope.cx, Scope.cy, Scope.r
-  local OUT = 520
   G.setColor(0, 0, 0)
-  for _, m in ipairs(MASK) do
-    local c0, s0, c1, s1 = cos(m[1]), sin(m[1]), cos(m[2]), sin(m[2])
-    G.polygon("fill", cx + c0 * R, cy + s0 * R, cx + c0 * OUT, cy + s0 * OUT,
-      cx + c1 * OUT, cy + s1 * OUT, cx + c1 * R, cy + s1 * R)
-  end
+  for _, vertices in ipairs(MASK) do G.polygon("fill", vertices) end
   -- Soft edge.
   for i = 1, 6 do
     G.setColor(0, 0, 0, 0.12 * (7 - i) / 6)
@@ -611,7 +612,7 @@ end
 function Scope.draw(world, view)
   cam.yaw, cam.pitch, cam.mag = view.yaw, view.pitch, view.mag
   cam.ppr = Scope.ppr(view.mag)
-  cam.low = view.settings.detail == "low"
+  cam.low = Adaptive.low(world, view.settings.detail)
   BANDS = cam.low and BANDS_LOW or BANDS_HIGH
   cam.warm = 1-world.sun.tod
   Air.begin(world,cam,view.time or 0)

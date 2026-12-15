@@ -19,6 +19,7 @@ local Props = require("src.props")
 local Shop = require("src.shop")
 local Daily = require("src.daily_menu")
 local Campaign = require("src.campaign_menu")
+local Checkpoint = require("src.checkpoint")
 
 local G = love.graphics
 local atan2 = math.atan2 or math.atan
@@ -33,6 +34,8 @@ function R.new(opts)
   self.app = opts.app
   self.settings = opts.app.settings
   self.mode = opts.mode
+  self.seed = opts.seed or os.time()
+  self.postcard = opts.postcard
   self.campaign = opts.campaign
   self.welcome = opts.welcome and "plate" or nil
   self.preset = opts.rifle
@@ -119,7 +122,7 @@ function R.new(opts)
     end
     self.drill = { n = 1, total = 10, hits = 0, pending = 0, seq = seq, state = "live", errs = {}, strength = {} }
     self:message(self.campaign and "Follow the gold marker to T2. Each hit clears one step."
-      or "Wind Drill: call the wind in the calculator (Y), then shoot.", 6)
+      or I.prompt("Wind Drill: open the calculator with {y}."), 6)
   elseif self.mode == "match" then
     local stages = D.matches[self.venue.id]
     if self.campaign and (self.venue.id == "prairie" or self.venue.id == "canyon") then
@@ -143,7 +146,7 @@ function R.new(opts)
     }
     self:start_brief()
   elseif self.mode == "challenge" or self.mode == "daily" or self.mode == "field" or self.mode == "versus"
-    or self.mode == "season" then
+    or self.mode == "season" or self.mode == "arcade" then
     -- One synthetic stage run through the match machinery.
     local st
     if self.mode == "challenge" then
@@ -177,6 +180,9 @@ function R.new(opts)
       local ev = Season.EVENTS[opts.event]
       st = { name = ev.name, short = ev.short, pos = ev.pos, time = ev.time, seq = self:pick_targets(ev.rounds, ev.movers),
         info = ev.info, front = ev.front, heat = ev.heat }
+    elseif self.mode == "arcade" then
+      self.arcade, self.guest = opts.arcade, true
+      st = require("src.arcade").stage(self)
     elseif self.mode == "daily" then
       self.daily_key = opts.daily_key
       self.first_player = opts.first_player
@@ -227,7 +233,7 @@ end
 -- A finish can pay several times (score, badges, season bonus). Keep the
 -- whole event here, independent of the title's temporary announcement.
 function R:note_reward(points, money, unlocked)
-  if self.guest or not (self.match or self.drill) then return end
+  if self.guest or not (self.match or self.drill or self.campaign) then return end
   local r = self.reward or { points = 0, money = 0 }
   r.points, r.money = r.points + points, r.money + money
   if #unlocked > 0 then
@@ -259,6 +265,7 @@ end
 
 -- The timer starts. A stage with a gust front gets it 12 to 30 s in.
 function R:go_live()
+  if not Checkpoint.begin(self) then return end
   local m = self.match
   m.state = "live"
   if self.season then
@@ -304,6 +311,7 @@ end
 function R:finish_match()
   local m, app = self.match, self.app
   if self.campaign and self.campaign.finished then return end
+  if self.arcade then return end
   if self.challenge then
     local ch = self.challenge
     m.goal_ok = D.goal_met(ch.goal, m)
@@ -364,6 +372,7 @@ function R:season_open() return self.season ~= nil and self.season_live == true 
 
 -- Back to the title (or the season); ends a Wi-Fi session politely.
 function R:leave()
+  if self.postcard then return self.app:go_postcards(self.postcard) end
   if self.campaign then
     if self.mode == "range" and self.hits > 0 then return Campaign.finish(self) end
     return self.app:go_campaign(self.campaign.index)
@@ -406,11 +415,55 @@ end
 function R:end_stage(reason)
   local m = self.match
   if m.state ~= "live" then return end
+  -- Any results still pending at zero are outside the scoring window.
+  -- Record them without awarding a hit, badge or streak after the scorecard.
+  if reason == "time" and not self.duel and m.pending > 0 then
+    for i = #self.flights, 1, -1 do
+      local fl = self.flights[i]
+      if not fl.done then
+        fl.scored = false
+        self.log[#self.log + 1] = { n = fl.n, hit = false, text = "Out of time. No score." }
+        if not self.guest then
+          self.app:note_miss()
+          if self.app.log_shot then self.app:log_shot(self, fl) end
+        end
+        table.remove(self.flights, i)
+      end
+    end
+    m.pending = 0
+    if self.campaign then self.campaign.pending = nil end
+  end
   m.state = "done"
   m.reason = reason
   self.moving, self.settle = nil, nil
   m.results[m.i] = { hits = m.stage_hits, points = m.stage_points, of = #m.stages[m.i].seq }
   m.score = m.score + m.stage_points
+end
+
+-- Stage time is real playing time, independent of camera effects and the
+-- simulation's frame cap. Resolve events due by the buzzer before finalizing
+-- the scorecard, even when a single frame crosses both deadlines.
+local function tick_stage(self, elapsed)
+  local m = self.match
+  local tick = math.min(elapsed, m.time_left)
+  m.time_left = m.time_left - tick
+  if m.time_left <= 1e-8 then m.time_left = 0 end
+  if self.duel then return end  -- The host decides the round.
+  if m.pending > 0 then
+    for _, fl in ipairs(self.flights) do
+      if not fl.done then
+        fl.stage_time = (fl.stage_time or 0) + tick
+        if fl.stage_time + 1e-8 >= fl.res.tof then
+          fl.done, fl.done_at, fl.t = true, self.time, fl.res.tof
+          self:resolve(fl)
+        end
+      end
+    end
+  end
+  if m.time_left == 0 and m.state == "live" then
+    self:end_stage("time")
+    self:message("Time!", 3)
+  end
 end
 
 ---------------------------------------------------------------------------
@@ -657,7 +710,7 @@ function R:resolve(fl)
   local tg_hit = hit and imp.target or nil
   local counts = hit and imp.counts ~= false
   local scored = counts and (not called or tg_hit == called)
-  if self.campaign and called then fl.scored = not not scored end
+  if (self.campaign or (self.match and not self.duel)) and called then fl.scored = not not scored end
   local zone = hit and imp.zone or nil
   local pts = scored and Targets.points(tg_hit.dist, zone) or 0
   if scored and self.vmode == "duel" then pts = ({ A = 4, C = 2, D = 1 })[zone] or 1 end
@@ -788,6 +841,10 @@ function R:resolve(fl)
     self.hits = self.hits + 1
     if zone and Targets.ZONE_VALUE[zone] then self.zones[zone] = (self.zones[zone] or 0) + 1 end
     if self.welcome == "plate" then self.welcome = "debrief" end
+    if self.campaign and self.mode == "range" and self.hits == 1 then
+      self.finish_pending = fl.n
+      self.first_badge = not self.app.career.badges.first_hit
+    end
     local rec = not self.guest and self.app:note_hit(self, tg_hit, zone)
     if rec then self:message(text .. "   " .. rec, 7) end
   elseif not self.guest then
@@ -1160,6 +1217,15 @@ function R:update(dt, elapsed)
   elapsed = elapsed or dt
   self:pump_versus(dt)
   if self.pause then return self:update_pause(dt) end
+  if self.arcade and require("src.arcade").tick(self) then return end
+  if self.finish_choice then
+    if I.pressed("a") then return self:leave() end
+    if I.pressed("b") or I.pressed("start") then
+      self.finish_choice = nil
+      if I.pressed("start") then self.pause = { sel = 1 } end
+    end
+    return
+  end
   -- Both Daily players start the course at the same simulation time, even
   -- when handing the device over takes a while.
   if self.daily_key and self.match.state == "brief" then
@@ -1202,18 +1268,10 @@ function R:update(dt, elapsed)
   end
   if m then
     if m.state == "brief" then
-      if I.pressed("a") then self:go_live(); I.consume("a") end
       if I.pressed("b") then self:leave(); return end
+      if I.pressed("a") then self:go_live(); I.consume("a") end
     elseif m.state == "live" then
-      m.time_left = m.time_left - elapsed
-      if m.time_left <= 1e-8 then
-        m.time_left = 0
-        -- A duel round at time waits for the host's word.
-        if not self.duel then
-          self:end_stage("time")
-          self:message("Time!", 3)
-        end
-      end
+      tick_stage(self, elapsed)
     elseif m.state == "break" then
       self.duel.break_t = self.duel.break_t - elapsed
       if self.duel.break_t <= 0 then self:duel_next_round() end
@@ -1233,9 +1291,10 @@ function R:update(dt, elapsed)
       if self.challenge then
         if I.pressed("a") then
           self.app:save_log()
-          self.app:start_range("challenge", self.preset, self.venue, { challenge = self.challenge, seed = self.challenge_seed })
+          self.app:start_range("challenge", self.preset, self.venue, { challenge = self.challenge, seed = self.challenge_seed, postcard=self.postcard })
           return
         elseif I.pressed("b") then
+          if self.postcard then return self:leave() end
           self.app:go_challenges(self.challenge)
           return
         end
@@ -1291,7 +1350,7 @@ function R:update(dt, elapsed)
       else
         self.zero_arm = self.time + 0.6
         A.play("click", 0.3)
-        self:message("Press B again to zero the turrets.", 1)
+        self:message(I.prompt("Press {b} again to zero the turrets."), 1)
       end
     end
   end
@@ -1330,7 +1389,13 @@ function R:update(dt, elapsed)
       self:message("First Range Day complete. Stay as long as you like.", 6)
     end
   end
-  if I.pressed("start") then self.pause = { sel = 1 }; I.consume("start"); return end
+  if I.pressed("start") and not (self.arcade and m.state == "done") then
+    A.set_ambient(0)
+    self.finish_pending = nil
+    self.pause = { sel = 1 }
+    I.consume("start")
+    return
+  end
 
   if self.moving and m and m.state == "live" then self:update_move(dt) end
   self.sway_x, self.sway_y = self:sway(dt)
@@ -1365,22 +1430,32 @@ function R:update(dt, elapsed)
   local focus, slowing = nil, false
   for i = #self.flights, 1, -1 do
     local fl = self.flights[i]
-    local k = 1
-    -- No slow motion in a duel: he is ducking in real time.
-    if sm ~= "off" and not self.duel and not fl.done and fl.res.tof >= 0.7 and fl.res.tof - fl.t < 0.45 then
-      k = 0.25
+    local timed = m and m.state == "live" and not self.duel and not fl.done
+    local remaining = fl.res.tof - (timed and (fl.stage_time or 0) or fl.t)
+    fl.slow = sm ~= "off" and not self.duel and not fl.done and fl.res.tof >= 0.7 and remaining < 0.45
+    if fl.slow then
       slowing = true
       focus = fl
     end
-    fl.slow = k < 1
-    fl.t = fl.t + dt * k
-    if not fl.done and fl.t >= fl.res.tof then
+    if timed then
+      -- Ease only the animation. The timed result comes from tick_stage.
+      fl.t = fl.slow and (fl.res.tof - remaining * remaining / 0.45) or (fl.stage_time or 0)
+    else
+      fl.t = fl.t + dt * (fl.slow and 0.25 or 1)
+    end
+    if not timed and not fl.done and fl.t >= fl.res.tof then
       fl.done = true
       fl.done_at = self.time
       self:resolve(fl)
     end
     if fl.done and sm ~= "off" and fl.res.tof >= 0.7 and self.time - fl.done_at < 0.9 then focus = focus or fl end
     if fl.done and fl.t > fl.res.tof + 0.5 and self.time - (fl.done_at or 0) > 0.9 then table.remove(self.flights, i) end
+  end
+  -- Let the first success play out. Already continuing or opening the
+  -- pause menu should never interrupt the player's chosen path.
+  if self.finish_pending and #self.flights == 0 and not self.overlay then
+    if self.shots == self.finish_pending then self.finish_choice = true end
+    self.finish_pending = nil
   end
   self.slowing = slowing
   -- Impact camera: eases onto the plate, lets go if the stick moves.
@@ -1502,14 +1577,18 @@ end
 function R:pause_items()
   local m = self.match
   local locked = m and m.state ~= "summary" and m.stages[m.i] and m.stages[m.i].pos
-  return {
+  local items = {
     "Resume",
     (locked and "Position: " or "Position: ") .. self.pos.name .. (locked and " (set by stage)" or ""),
     "Session summary", "Settings",
       self.campaign and (self.mode == "range" and self.hits > 0 and "Finish mission" or "Return to Campaign")
-      or (self.cup and "Leave Local Cup") or (self.daily_key and not self.first_player and "Return to Daily")
+      or (self.postcard and "Return to Postcards") or (self.cup and "Leave Local Cup") or (self.daily_key and not self.first_player and "Return to Daily")
       or (self:season_open() and "Quit (your score stands)" or "Quit to title"),
-  }, locked
+  }
+  if Checkpoint.next(self) then
+    items[6] = self.pause and self.pause.replace and "Replace saved stage?" or "Save and exit"
+  end
+  return items, locked
 end
 
 function R:update_pause(dt)
@@ -1521,6 +1600,7 @@ function R:update_pause(dt)
   local items, locked = self:pause_items()
   if I.pressed("up") then p.sel = (p.sel - 2) % #items + 1 end
   if I.pressed("down") then p.sel = p.sel % #items + 1 end
+  if p.sel ~= 6 then p.replace = nil end
   if I.pressed("b") or I.pressed("start") then self.pause = nil; return end
   local function cycle_pos(dir)
     if locked then return end
@@ -1537,6 +1617,7 @@ function R:update_pause(dt)
     elseif p.sel == 4 then
       self.app:open_settings(self)
       self.pause = nil
+    elseif p.sel == 6 then return Checkpoint.save(self)
     else self:leave() end
   end
 end
@@ -1570,6 +1651,8 @@ local function panel(x, y, w, h, alpha)
   G.rectangle("line", x + 0.5, y + 0.5, w - 1, h - 1, 6, 6)
 end
 
+local Handheld = require("src.handheld_hud")
+
 local function label(text, x, y, color)
   G.setFont(Fonts.small)
   G.setColor(color or { 0.6, 0.66, 0.7 })
@@ -1599,6 +1682,11 @@ function R:draw_level()
 end
 
 function R:draw_hud()
+  -- Keep the team / duel screen's dedicated partner and connection data.
+  if self.settings.hud == "compact" and not self.versus then
+    Handheld.draw(self)
+    return self:draw_message()
+  end
   local m = self.match
   local L, RX = 8, 546
   local amber = { 1, 0.78, 0.25 }
@@ -1620,7 +1708,7 @@ function R:draw_hud()
   local col = (b.state == "hold") and { 0.4, 0.8, 1 } or ((b.recover > 0) and { 0.9, 0.3, 0.2 } or { 0.5, 0.7, 0.5 })
   G.setColor(col)
   G.rectangle("fill", L, 232, 84 * b.meter, 8)
-  label(b.state == "hold" and "holding" or (b.recover > 0 and "recovering" or "L2 to hold"), L, 244)
+  label(b.state == "hold" and "holding" or (b.recover > 0 and "recovering" or I.prompt("{breath} to hold")), L, 244)
   label("BOLT", L, 272)
   if self.bolt > 0 then label("cycling", L, 286, { 0.9, 0.5, 0.3 })
   else label("ready", L, 286, { 0.5, 0.9, 0.5 }) end
@@ -1651,7 +1739,8 @@ function R:draw_hud()
     label("no return", RX + 2, 76)
   else
     value("----", RX, 48, { 0.4, 0.4, 0.4 })
-    label(self.field and string.format("A to lase (%d left)", self.lase_left) or "A to lase", RX + 2, 76)
+    label(I.prompt("{a} to lase"), RX + 2, 76)
+    if self.field then label(self.lase_left .. " left", RX + 2, 90) end
   end
   if self.drill then
     local d = self.drill
@@ -1708,7 +1797,7 @@ function R:draw_hud()
         if self.spot_wind_hud then label(self.spot_wind_hud, RX, 383, blue) end
       elseif self.vmode == "duel" then
         label("COVER", RX, 356, blue)
-        local c = self.cover_t > 0 and "IN COVER" or (self.cover_cd > 0 and string.format("%.1f s", self.cover_cd) or "ready (X)")
+        local c = self.cover_t > 0 and "IN COVER" or (self.cover_cd > 0 and string.format("%.1f s", self.cover_cd) or I.prompt("ready ({x})"))
         value(c, RX, 370, self.cover_t > 0 and { 1, 0.85, 0.3 } or blue, Fonts.small)
         label(string.format("THEM %d", d.taken), RX, 392, blue)
       else
@@ -1726,12 +1815,12 @@ function R:draw_hud()
     label(I.prompt("{select}: debrief"), RX, self.vmode == "duel" and 406 or 392, { 0.55, 0.7, 0.85 })
   end
   label(self.venue.name, RX, 420)
-  label(({ match = "Match", prs = "PRS", drill = "Wind Drill", versus = "Versus", challenge = "Challenge", daily = "Daily", field = "Field Stage", season = "Season" })[self.mode] or "Range Day", RX, 434)
+  label(({ match = "Match", prs = "PRS", drill = "Wind Drill", versus = "Versus", challenge = "Challenge", daily = "Daily", field = "Field Stage", season = "Season", arcade = "Quick Play" })[self.mode] or "Range Day", RX, 434)
 
   if self.campaign and self.mode == "range" then
     G.setFont(Fonts.medium)
     G.setColor(1, 0.9, 0.6)
-    G.printf(I.prompt(self.hits > 0 and "T1 complete    /    {start} then Finish mission"
+    G.printf(I.prompt(self.finish_choice and "First Day    /    T1 complete" or self.hits > 0 and "T1 complete    /    {start} then Finish mission"
       or "First Day    /    Hit T1 to finish"), 72, 16, 496, "center")
   elseif self.welcome then
     G.setFont(Fonts.medium)
@@ -1744,12 +1833,14 @@ end
 
 function R:draw_message()
   if self.msg and self.msg_t > 0 then
-    G.setFont(Fonts.medium)
-    local tw = Fonts.medium:getWidth(self.msg)
-    G.setColor(0, 0, 0, 0.6)
-    G.rectangle("fill", 320 - tw / 2 - 8, 456, tw + 16, 22, 4, 4)
+    local font = Fonts.menu:getWidth(self.msg) <= 616 and Fonts.menu or Fonts.medium
+    G.setFont(font)
+    local tw = font:getWidth(self.msg)
+    local top = tw > 616 and 442 or 456
+    G.setColor(.06, .15, .14, .96)
+    G.rectangle("fill", 12, top, 616, 480-top, 4, 4)
     G.setColor(1, 1, 0.92)
-    G.print(self.msg, 320 - tw / 2, 459)
+    G.printf(self.msg, 12, top+2, 616, "center")
   end
 end
 
@@ -1898,26 +1989,27 @@ function R:draw_match_overlay()
   if not m then return end
   if m.state == "brief" then
     local st = m.stages[m.i]
-    panel(130, 110, 380, 230, 0.93)
-    G.setFont(Fonts.small)
-    G.setColor(0.6, 0.66, 0.7)
+    local y = self.story and 44 or 80
+    panel(103, y, 434, 298, 0.97)
+    G.setFont(Fonts.medium)
+    G.setColor(0.72, 0.81, 0.77)
     G.print(self.campaign and self.season and "CAMPAIGN EXHIBITION" or self.duel and ("BEST OF " .. Duel.ROUNDS) or (self.mode == "season" and ("EVENT " .. self.event .. " OF " .. #Season.EVENTS))
-      or ("STAGE " .. m.i .. " OF " .. #m.stages), 146, 122)
+      or ("STAGE " .. m.i .. " OF " .. #m.stages), 119, y+13)
     G.setFont(Fonts.title)
     G.setColor(1, 0.85, 0.4)
-    G.print(self.duel and "Sniper duel" or st.name, 146, 138)
-    G.setFont(Fonts.medium)
+    G.print(self.duel and "Sniper duel" or st.name, 119, y+31)
+    G.setFont(Fonts.menu)
     G.setColor(0.92, 0.92, 0.88)
-    G.printf(m.brief_info, 146, 180, 350)
+    G.printf(I.prompt(m.brief_info:gsub("Select","{select}")), 119, y+72, 402)
     if not self.duel then
       local seq = {}
       for _, n in ipairs(st.seq) do seq[#seq + 1] = "T" .. n end
-      G.print(st.where or ("Order: " .. table.concat(seq, "  ")), 146, 222)
+      G.print(st.where or ("Order: " .. table.concat(seq, "  ")), 119, y+154)
       G.print(string.format(self.campaign and "Hits to clear: %d    Time: %d s"
-        or "Rounds: %d    Par time: %d s", #st.seq, st.time), 146, 246)
+        or "Rounds: %d    Par time: %d s", #st.seq, st.time), 119, y+179)
     end
-    G.setFont(Fonts.small)
-    G.setColor(0.6, 0.66, 0.7)
+    G.setFont(Fonts.medium)
+    G.setColor(0.72, 0.81, 0.77)
     local rule = st.legs and "One point a hit. You move on by yourself; dial on the way."
       or "Hits score 1 point per 100 yd. Timer starts on {a}."
     if m.single then
@@ -1942,10 +2034,18 @@ function R:draw_match_overlay()
     elseif self.season then
       rule = string.format("Season event %d of %d. Once the clock starts, it counts.", self.event, #Season.EVENTS)
     end
-    G.printf(I.prompt(rule), 146, self.campaign and 271 or 280, 350)
-    G.setColor(1, 1, 1)
-    G.setFont(Fonts.medium)
-    G.print(I.prompt(self.previous_result and "{a} Start stage     {b} Results" or "{a} Start stage     {b} Leave"), 146, 306)
+    if self.checkpoint_error then
+      rule = "Save failed. Check storage and try again. Your saved stage is still available."
+      G.setColor(1, .65, .47)
+    end
+    G.printf(I.prompt(rule), 119, y+210, 402)
+    G.setColor(1, 0.85, 0.4)
+    local prompt = self.previous_result and "{a} Start stage    {b} Results" or "{a} Start stage    {b} Leave"
+    if self.pending_checkpoint then prompt = "{a} Start stage    {b} Back and keep save"
+    elseif Checkpoint.next(self) then prompt = prompt .. "    {start} Save menu" end
+    prompt = I.prompt(prompt)
+    G.setFont(Fonts.menu:getWidth(prompt) <= 402 and Fonts.menu or Fonts.medium)
+    G.print(prompt, 119, y+261)
     if self.story then SeasonResult.comment(self.story) end
   elseif m.state == "break" then
     local d = self.duel
@@ -1976,19 +2076,21 @@ function R:draw_match_overlay()
       or (res == "win" and (m.badge and "You win! Duelist badge." or "You win!") or (res == "loss" and "They win." or "A tie.")), 58, y + ROW, 524)
   elseif m.state == "done" then
     local r = m.results[m.i]
-    panel(170, 150, 300, 150, 0.93)
+    panel(126, 143, 388, 172, 0.97)
     G.setFont(Fonts.title)
     G.setColor(1, 0.85, 0.4)
-    G.print(m.reason == "time" and "Time!" or "Stage done", 186, 162)
-    G.setFont(Fonts.medium)
+    G.print(m.reason == "time" and "Time!" or "Stage done", 146, 158)
+    G.setFont(Fonts.menu)
     G.setColor(0.92, 0.92, 0.88)
-    G.print(string.format("Hits %d of %d   Points %d", r.hits, r.of, r.points), 186, 208)
-    G.print("Total " .. m.score, 186, 232)
-    G.setColor(1, 1, 1)
-    G.print(#self.flights > 0 and "(waiting for impact...)" or I.prompt("{a} Continue"), 186, 266)
+    G.print(string.format("Hits %d of %d   Points %d", r.hits, r.of, r.points), 146, 203)
+    G.print("Total " .. m.score, 146, 230)
+    G.setColor(1, 0.85, 0.4)
+    local prompt = Checkpoint.next(self) and "{a} Continue     {start} Save menu" or "{a} Continue"
+    G.print(#self.flights > 0 and "(waiting for impact...)" or I.prompt(prompt), 146, 275)
   elseif m.state == "summary" then
     local title = m.single and m.stages[1].name or (self.mode == "prs" and "Course complete" or "Match complete")
     local hint = self.challenge and "{a} Try again    {b} Challenges" or "{a} Back to title"
+    if self.postcard then hint = self.challenge and "{a} Retry    {b} Postcards" or "{a} Postcards" end
     local rows = m.single and 1 or (1 + #m.results)
     local y = result_card(self, title, rows + 1, hint)
     if m.single then
@@ -2055,18 +2157,7 @@ function R:draw_match_overlay()
 end
 
 function R:draw_pause()
-  if self.pause.view == "summary" then return self:draw_summary() end
-  local items = self:pause_items()
-  panel(170, 140, 300, 190, 0.95)
-  G.setFont(Fonts.title)
-  G.setColor(1, 0.85, 0.4)
-  G.print("Paused", 186, 150)
-  G.setFont(Fonts.medium)
-  for i, s in ipairs(items) do
-    local sel = (i == self.pause.sel)
-    G.setColor(sel and 1 or 0.7, sel and 0.9 or 0.7, sel and 0.4 or 0.7)
-    G.print((sel and "> " or "  ") .. s, 190, 190 + (i - 1) * 24)
-  end
+  Handheld.pause(self)
 end
 
 -- Signed angle (mrad) as "U 0.4" / "D 0.2" (vertical) or "R" / "L".
@@ -2342,9 +2433,9 @@ function R:draw_debrief()
     end
   end
 
-  G.setColor(0.5, 0.55, 0.6)
-  G.setFont(Fonts.tiny)
-  G.print(I.prompt("Left/right: other shots    {select}: targets    {b}: close"), X0 + 12, Y0 + PH - 14)
+  G.setColor(.55, .88, .72)
+  G.setFont(Fonts.menu)
+  G.printf(I.prompt("Left / right   Browse      {select} Targets      {b} Close"), X0 + 8, Y0 + PH - 25, PW-16, "center")
 end
 
 function R:draw_calc()
@@ -2487,7 +2578,7 @@ function R:draw_summary()
     end
     yy = yy + 16
   else
-    G.print("No wind calls yet: enter your read in the calculator (Y).", x + 14, yy)
+    G.print(I.prompt("No wind calls yet. Calculator ({y})."), x + 14, yy)
     yy = yy + 20
   end
   G.setFont(Fonts.small)
@@ -2495,8 +2586,9 @@ function R:draw_summary()
   if worst and worst_v > 0.15 then
     G.print("Biggest effect on your shots: " .. CAUSE_NAMES[worst]:lower() .. ".", x + 14, yy)
   end
-  G.setColor(0.55, 0.6, 0.65)
-  G.print(I.prompt("{a} / {b}: back"), x + 14, y + h - 22)
+  G.setFont(Fonts.menu)
+  G.setColor(.55, .88, .72)
+  G.print(I.prompt("{a} / {b} Back"), x + 14, y + h - 30)
 end
 
 function R:draw_drill_overlay()
@@ -2521,16 +2613,18 @@ function R:draw_drill_overlay()
 end
 
 function R:draw()
+  -- The pause page is opaque. Keep input and network updates alive, but do
+  -- not rebuild terrain or advance any presentation effects underneath it.
+  if self.arcade and self.match.state == "done" then return require("src.arcade").wait(self) end
+  if self.pause then return self:draw_pause() end
   if self.daily_key and not self.campaign and self.match.state == "done" then
     Daily.pending(self)
-    if self.pause then self:draw_pause() end
     return
   end
   if (self.match and self.match.state == "summary") or (self.drill and self.drill.state == "done") then
     -- Completed scorecards do not need the live scenery behind them.
     if self.drill then self:draw_drill_overlay() else self:draw_match_overlay() end
     self:draw_message()
-    if self.pause then self:draw_pause() end
     return
   end
   local yaw, pitch = self:aim_view()
@@ -2558,7 +2652,7 @@ function R:draw()
     yaw = yaw, pitch = pitch, mag = mag, time = self.time, reticle = self.preset.reticle,
     flights = self.flights, dust = self.dust, settings = self.settings,
     focus = self.lase and self.lase.d or (called and called.dist), called = called,
-    mark_call = self.campaign and not self.overlay and not self.pause and not self.moving and cm.b == 0,
+    mark_call = (self.campaign or self.arcade) and not self.overlay and not self.pause and not self.moving and cm.b == 0,
     -- In a spotter team only the spotter's glass shows the mirage.
     no_mirage = self.vmode == "spotter" and self.vrole == "shooter",
     heat = self.match and self.match.stages[self.match.i].heat, flash = self.muzzle_flash,
@@ -2600,7 +2694,8 @@ function R:draw()
     G.printf(string.format("Moving to %s  %d", Prs.pos_name(st.legs[self.moving.leg].pos):lower(), math.ceil(self.moving.t)), 0, 60, 640, "center")
   end
   self:draw_match_overlay()
-  if self.pause then self:draw_pause() end
+  if self.arcade and not self.overlay and not self.pause then require("src.arcade").hud(self) end
+  if self.finish_choice then Handheld.finish() end
 end
 
 return R

@@ -5,6 +5,7 @@ local A = {}
 local RATE = 22050
 local sources = {}
 local queue = {}
+local theme, musicLevel = nil, 0
 A.volume = 0.8
 
 local function make(seconds, fn)
@@ -113,9 +114,45 @@ function A.load()
     end
     sources.wind = love.audio.newSource(sd, "static")
   end
+  -- A short three-note flourish for milestones, in the key of the theme.
+  sources.medal = make(0.9, function(t)
+    local value = 0
+    for i = 0, 2 do
+      local age = t - i * .105
+      if age > 0 then
+        local hz = i == 0 and 587.33 or (i == 1 and 739.99 or 880)
+        local phase = 2 * math.pi * hz * age
+        value = value + (.28 * math.sin(phase) + .07 * math.sin(phase*2)) *
+          (1-math.exp(-age*150)) * math.exp(-age*7)
+      end
+    end
+    return value
+  end)
+  -- Stream the loop so the handheld never expands the whole track to PCM.
+  local ok, stream = pcall(love.audio.newSource, "src/music/trail.ogg", "stream")
+  if ok and stream then
+    theme = stream
+    theme:setLooping(true)
+    theme:setVolume(0)
+  end
   sources.beep = make(0.12, function(t)
     return math.sin(2 * math.pi * 1800 * t) * 0.35 * (t < 0.1 and 1 or 0)
   end)
+end
+
+function A.music(enabled, dt)
+  if not theme then return end
+  local previous = musicLevel
+  if enabled and A.volume > 0 then
+    musicLevel = math.min(1, previous + dt * 1.5)
+  else
+    musicLevel = math.max(0, previous - dt * 4)
+  end
+  if musicLevel == 0 and previous == 0 then return end
+  theme:setVolume(A.volume * .32 * musicLevel)
+  if musicLevel == 0 then
+    if theme.pause then theme:pause() else theme:stop() end
+  elseif previous == 0 then theme:play() end
 end
 
 function A.play(name, volume, pitch)

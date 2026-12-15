@@ -8,7 +8,8 @@ sources.append(root / "src/art/venues.png")
 sources.append(root / "src/art/rivals.png")
 sources.append(root / "src/art/daily.png")
 sources.append(root / "src/art/campaign.png")
-for art in ("faces", "flora", "atmosphere", "prairie", "canyon", "alpine", "desert",
+sources.append(root / "src/music/trail.ogg")
+for art in ("road", "clubroom", "faces", "flora", "atmosphere", "prairie", "canyon", "alpine", "desert",
             "ground-prairie", "ground-canyon", "ground-alpine", "ground-desert"):
     sources.append(root / "src/art" / (art + ".png"))
 for directory in ("ob", "src"):
@@ -21,6 +22,8 @@ with ZipFile(desktop) as game:
         if game.read(name) != source.read_bytes():
             raise SystemExit(f"Stale packaged file: {name}")
 with ZipFile(root / 'dist/openrange.zip') as handheld:
+    if not (handheld.getinfo("Open Range.sh").external_attr >> 16) & 0o100:
+        raise SystemExit("PortMaster launcher is not executable")
     if handheld.read('openrange/openrange.love') != desktop.read_bytes():
         raise SystemExit("Embedded game differs from the desktop build")
     for name, source in (("Open Range.sh", "port/Open Range.sh"),

@@ -324,7 +324,7 @@ function Spot:draw()
   end
   G.setFont(Fonts.small)
   G.setColor(0.6, 0.66, 0.7)
-  G.printf("Pad: dial   L1/R1: step\nA: send correction\nX: send wind call\nB: leave", x, 334, 170)
+  G.printf(I.prompt("{move}   {zoomout}/{zoomin} Step\n{a} Send correction\n{x} Send wind call\n{b} Leave"), x, 334, 170)
 
   if self.msg and self.msg_t > 0 then
     G.setFont(Fonts.medium)
@@ -359,7 +359,7 @@ function Spot:draw()
       G.print("Badge: " .. self.badge, 170, 262)
     end
     G.setColor(1, 1, 1)
-    G.print("A  Back to title", 170, 296)
+    G.print(I.prompt("{a}  Back to title"), 170, 296)
   end
 end
 

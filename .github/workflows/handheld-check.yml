@@ -28,6 +28,13 @@ jobs:
           lua5.3 tests/campaign.lua
           lua5.3 tests/visibility.lua .
           lua5.3 tests/local_cup.lua
+          lua5.3 tests/controller.lua
+          lua5.3 tests/headless.lua . "$RUNNER_TEMP" score_flow
+          lua5.3 tests/headless.lua . "$RUNNER_TEMP" handheld_hud
+          lua5.3 tests/headless.lua . "$RUNNER_TEMP" checkpoints
+          lua5.3 tests/headless.lua . "$RUNNER_TEMP" arcade_flow
+          lua5.3 tests/headless.lua . "$RUNNER_TEMP" clubroom
+          lua5.3 tests/headless.lua . "$RUNNER_TEMP" road
           lua5.3 tests/headless.lua . "$RUNNER_TEMP" handheld
           lua5.3 tests/headless.lua . "$RUNNER_TEMP" results
           lua5.3 tests/headless.lua . "$RUNNER_TEMP" guide

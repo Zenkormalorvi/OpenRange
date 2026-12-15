@@ -50,8 +50,8 @@ M.SETTINGS = {
     help = "Calculator: live solution for any range, angle and wind. DOPE card: a fixed table printed at the start. None: you do the work (a rangefinder and the weather meter remain)." },
   { key = "career_locks", name = "Career locks", values = { true, false }, labels = { "On", "Off (all open)" },
     help = "On: points unlock rifles and venues and pay for parts. Off: all open and free." },
-  { key = "detail", name = "Scenery detail", values = { "high", "low" }, labels = { "High", "Low (faster)" },
-    help = "Low draws less scenery. Try it if the frame rate drops on the handheld." },
+  { key = "detail", name = "Scenery detail", values = { "auto", "high", "low" }, labels = { "Auto", "High", "Low (faster)" },
+    help = "Auto adjusts scenery to keep play smooth. Choose Low for the lightest workload." },
   { key = "sway", name = "Wobble", values = { "real", "low", "off" }, labels = { "Realistic", "Low", "Off" } },
   { key = "coriolis", name = "Coriolis", values = { true, false }, labels = { "On", "Off" },
     help = "Earth rotation, from the venue's latitude and your heading." },
@@ -353,6 +353,7 @@ end
 
 function M:update(dt)
   self.time = self.time + dt
+  if self.screen == "settings" and self.handheld then return SettingsMenu.update_handheld(self, dt) end
   if self.screen == "versus" then return self:update_versus(dt) end
   if self.quitting then return Title.update(self) end
   local n = self:count()
@@ -439,7 +440,11 @@ function M:update(dt)
       A.play("bolt", 0.6)
       self.rebarreled = self.sel
     elseif I.pressed("x") and custom[self.sel] then
-      if self.del_confirm == self.sel then
+      local saved = self.app.career.checkpoint
+      if saved and saved.preset == custom[self.sel].id then
+        self.saved_item, self.rebarreled, self.del_confirm = self.sel, nil, nil
+        A.play("beep", 0.3)
+      elseif self.del_confirm == self.sel then
         local gone = table.remove(custom, self.sel)
         if s.rifle == gone.id then s.rifle = "308" end
         self.del_confirm = nil
@@ -451,7 +456,7 @@ function M:update(dt)
         A.play("click", 0.4)
       end
     elseif I.pressed("up") or I.pressed("down") then
-      self.del_confirm = nil
+      self.del_confirm, self.saved_item = nil, nil
       self.rebarreled = nil
     elseif I.pressed("b") then self.app:back_menu() end
   elseif self.screen == "goals" then
@@ -965,7 +970,10 @@ function M:draw()
         G.setColor(0.6, 1, 0.65)
         G.printf("Re-barreled. Fresh barrel.", 350, 392, 256)
       end
-      if self.del_confirm == self.sel then
+      if self.saved_item == self.sel then
+        G.setColor(1, 0.8, 0.4)
+        G.printf("In use by your saved stage.", 350, 392, 256)
+      elseif self.del_confirm == self.sel then
         G.setColor(1, 0.55, 0.45)
         G.printf(I.prompt("Press {x} again to delete this rifle."), 350, 392, 256)
       end
