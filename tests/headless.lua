@@ -368,7 +368,7 @@ function scripts.tour()
   capture("16_moa_reticle")
   app.settings.units = "yd_mil"; app:apply_settings(); sc:settings_changed()
   -- Match at Alpine Ridge with the .308.
-  press("start"); press("dpdown"); press("dpdown"); press("dpdown"); press("dpdown"); press("a")
+  press("start"); press("dpup"); press("a")
   assert(app.scene.screen == "title", "not at title")
   press("dpdown"); press("dpdown"); press("a"); press("dpdown"); press("a") -- Competition > Quick Match
   press("dpdown"); press("dpdown"); press("a") -- .308
@@ -3797,7 +3797,7 @@ function scripts.season()
   local so_far = r.match.stage_points
   press("start")
   local items = r:pause_items()
-  check(items[5] == "Quit (your score stands)", "the pause menu says so")
+  check(items[#items] == "Quit (your score stands)", "the pause menu says so")
   capture("196_season_pause")
   press("dpup"); press("a")
   check(app.scene.screen == "season" and #se.results == 2 and se.results[2].you == so_far and so_far > 0,
@@ -4548,6 +4548,7 @@ end
 function scripts.score_flow() require("tests.score_flow")(app, capture, step, press) end
 function scripts.arcade_flow() require("tests.arcade_flow")(app, capture, step, press) end
 function scripts.clubroom() require("tests.clubroom")(app, capture, step, press) end
+function scripts.controls() require("tests.controls")(app, capture, step, press) end
 function scripts.handheld_hud() require("tests.handheld_hud")(app, capture, step, press) end
 function scripts.checkpoints() require("tests.checkpoints")(app, capture, step, press) end
 function scripts.road() require("tests.road")(app, capture, step, press) end

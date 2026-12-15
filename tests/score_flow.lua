@@ -48,7 +48,7 @@ return function(app, capture, step, press)
   end
   press("start")
   press("dpup")
-  assert(first.pause.sel == 5)
+  assert(first:pause_items()[first.pause.sel] == "Finish mission")
   press("a")
   receipt = app.scene.receipt
   assert(receipt.grade == 2 and not receipt.badge and not receipt.reward and app:points() == 2)

@@ -4,6 +4,7 @@ The version number lives in `src/version.lua`.
 
 ## 0.29.0
 
+- Open Controls from pause with Tab or Select to see keyboard shortcuts and your current gamepad bindings side by side.
 - Quick Play launches from the title with X. Race your best pace, collect weekly cups or pass one handheld between two players.
 - Campaign gained a 16-stop illustrated map, five rival hosts, medal celebrations and milestone headlines. Season results now include The Range Gazette. Unlocked postcard goals launch directly.
 - The Clubhouse gained five trophies, four sponsors, eight decorations and a ten-page album. An original menu theme and medal sound accompany the new screens.

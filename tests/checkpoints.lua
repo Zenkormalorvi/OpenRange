@@ -12,7 +12,7 @@ return function(app, capture, step, press)
   end
   local function save_menu()
     press("start"); press("dpup")
-    assert(app.scene.pause.sel==6)
+    assert(app.scene:pause_items()[app.scene.pause.sel]=="Save and exit")
     capture("checkpoint_pause")
   end
   app:go_daily()

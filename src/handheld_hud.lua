@@ -5,6 +5,7 @@ local I = require("src.input")
 local U = require("src.util")
 local C = require("src.campaign")
 local G = love.graphics
+local Controls = require("src.controls")
 local H = {}
 local left, right, width = 6, 542, 92
 
@@ -142,14 +143,17 @@ function H.pause(r)
   G.setColor(UI.bg)
   G.rectangle("fill",0,0,640,480)
   if r.pause.view == "summary" then return r:draw_summary() end
+  if r.pause.view == "controls" then return Controls.draw(r) end
   local items,locked = r:pause_items()
   local level = r.campaign and C.missions[r.campaign.index]
   UI.banner(r.venue.id,"Paused",level and level.name or r.venue.name)
-  local top = 286-#items*21
+  local spacing = #items == 7 and 38 or 42
+  local top = 286-#items*spacing/2
   for i, label in ipairs(items) do
-    local y,selected = top+(i-1)*42, i==r.pause.sel
+    local y,selected = top+(i-1)*spacing, i==r.pause.sel
     G.setColor(selected and UI.gold or UI.panel)
-    G.rectangle("fill",42,y,556,37,5)
+    G.rectangle("fill",42,y,556,spacing-5,5)
+    y = y + (spacing-42)/2
     if selected then
       G.setColor(UI.dark)
       G.polygon("fill",57,y+11,67,y+18,57,y+25)
@@ -159,7 +163,7 @@ function H.pause(r)
     G.print(label,78,y+6)
   end
   local primary = r.pause.sel == 2 and (locked and "Set by stage" or "{a} Change") or "{a} Select"
-  UI.footer(primary,"{b} Resume")
+  UI.footer(primary,"{b} Resume","{select} Controls")
 end
 
 function H.finish()

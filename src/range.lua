@@ -1580,15 +1580,17 @@ function R:pause_items()
   local items = {
     "Resume",
     (locked and "Position: " or "Position: ") .. self.pos.name .. (locked and " (set by stage)" or ""),
-    "Session summary", "Settings",
+    "Session summary", "Settings", "Controls",
       self.campaign and (self.mode == "range" and self.hits > 0 and "Finish mission" or "Return to Campaign")
       or (self.postcard and "Return to Postcards") or (self.cup and "Leave Local Cup") or (self.daily_key and not self.first_player and "Return to Daily")
       or (self:season_open() and "Quit (your score stands)" or "Quit to title"),
   }
+  local saveRow
   if Checkpoint.next(self) then
-    items[6] = self.pause and self.pause.replace and "Replace saved stage?" or "Save and exit"
+    saveRow = #items + 1
+    items[saveRow] = self.pause and self.pause.replace and "Replace saved stage?" or "Save and exit"
   end
-  return items, locked
+  return items, locked, saveRow
 end
 
 function R:update_pause(dt)
@@ -1597,10 +1599,22 @@ function R:update_pause(dt)
     if I.pressed("b") or I.pressed("a") or I.pressed("start") then p.view = nil end
     return
   end
-  local items, locked = self:pause_items()
+  if p.view == "controls" then
+    if I.pressed("b") or I.pressed("start") or I.pressed("select") then
+      p.view, p.shortcuts = nil, nil
+    elseif I.pressed("left") or I.pressed("right") then
+      p.shortcuts = not p.shortcuts
+    end
+    return
+  end
+  if I.pressed("select") then
+    p.view, p.replace = "controls", nil
+    return
+  end
+  local items, locked, saveRow = self:pause_items()
   if I.pressed("up") then p.sel = (p.sel - 2) % #items + 1 end
   if I.pressed("down") then p.sel = p.sel % #items + 1 end
-  if p.sel ~= 6 then p.replace = nil end
+  if p.sel ~= saveRow then p.replace = nil end
   if I.pressed("b") or I.pressed("start") then self.pause = nil; return end
   local function cycle_pos(dir)
     if locked then return end
@@ -1617,7 +1631,8 @@ function R:update_pause(dt)
     elseif p.sel == 4 then
       self.app:open_settings(self)
       self.pause = nil
-    elseif p.sel == 6 then return Checkpoint.save(self)
+    elseif p.sel == 5 then p.view = "controls"
+    elseif p.sel == saveRow then return Checkpoint.save(self)
     else self:leave() end
   end
 end

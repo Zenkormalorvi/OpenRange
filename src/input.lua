@@ -87,11 +87,15 @@ function I.rebind(action, button)
   return true
 end
 
-function I.prompt(template)
+function I.prompt_for(device, template)
   return (template:gsub("{(%l+)}", function(action)
-    if I.last_device == "keys" then return key_labels[action] end
+    if device == "keys" then return key_labels[action] end
     return I.labels[I.binding(action)]
   end))
+end
+
+function I.prompt(template)
+  return I.prompt_for(I.last_device, template)
 end
 
 local function press(a)

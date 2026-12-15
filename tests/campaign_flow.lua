@@ -13,7 +13,7 @@ return function(app, capture, step, press)
     assert(app.scene.screen=="campaign" and app.scene.index==i, "expected mission "..i)
   end
   local function pause_exit()
-    press("start"); press("dpup"); assert(app.scene.pause.sel==5); press("a")
+    press("start"); press("dpup"); assert(app.scene.pause.sel==#app.scene:pause_items()); press("a")
   end
   local function finish(score, rivals)
     local event=app.scene

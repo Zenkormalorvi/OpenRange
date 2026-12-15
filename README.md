@@ -55,7 +55,9 @@ The publish workflow builds from changes on `main` and publishes the ZIP and mat
    your device, you can copy that script and point it at
    `ports/openrange/openrange.love` instead.
 
-On a desktop: `love .` from this folder, or `love dist/openrange.love` (keyboard, or any gamepad).
+On a desktop, download **OpenRange-desktop-test** from the same workflow,
+extract the ZIP and open `openrange.love` with [LÖVE 11.5](https://love2d.org/).
+From a checkout, run `love .` or `love dist/openrange.love`.
 
 ## Saves and recovery
 
@@ -265,6 +267,15 @@ The display starts off and saves your choice. Try **Scenery detail → Low** if
 you see frequent slow frames during play.
 
 ## Controls
+
+Press **Esc** or **P** to pause, then **Tab** to open Controls. On a
+gamepad, press **Start**, then **Select**. You can also choose **Controls**
+from the pause menu. Use **left and right** to switch between gameplay
+and menu shortcuts. **Backspace** or **B** takes you back to pause.
+
+| Game controls | Menu shortcuts |
+| --- | --- |
+| ![Game controls](docs/handheld/controls.png) | ![Menu shortcuts](docs/handheld/shortcuts.png) |
 
 | Device | Keyboard | Action |
 | --- | --- | --- |
@@ -680,6 +691,7 @@ texlua tests/local_cup.lua
 texlua tests/controller.lua
 texlua tests/headless.lua . /tmp/shots score_flow
 texlua tests/headless.lua . /tmp/shots handheld_hud
+texlua tests/headless.lua . /tmp/shots controls
 texlua tests/headless.lua . /tmp/shots checkpoints
 texlua tests/headless.lua . /tmp/shots arcade_flow
 texlua tests/headless.lua . /tmp/shots clubroom
