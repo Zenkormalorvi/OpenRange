@@ -182,28 +182,17 @@ function W:base_ground(x, z)
   return h
 end
 
-function W:update_air()
-  local temp = self.base_temp + self.trend * self.time + 1.5 * math.sin(self.time / 400)
-  self.temp = temp
-  local exact = B.site_atmosphere {
-    altitude = self.venue.altitude, pressure = self.pressure,
-    temperature = temp, humidity = self.humidity,
-  }
-  -- The solver asks for the air thousands of times per shot; tabulate the
-  -- exact model every 4 m around the site and interpolate (the error is
-  -- about 3e-8 relative, invisible next to everything else).
+local AIR_STEP, AIR_LO, AIR_HI = 4, -180, 230
+local STD_ATMO
+
+local function finish_air(self, exact, rho_t, a_t)
   local alt0 = self.venue.altitude
-  local STEP, LO, HI = 4, -180, 230 -- table indices: heights -720 m to +920 m
-  local rho_t, a_t = {}, {}
-  for i = LO, HI do
-    rho_t[i], a_t[i] = exact.air_at(alt0 + i * STEP)
-  end
   local floor = math.floor
   self.atmosphere = {
     conditions = exact.conditions,
     air_at = function(alt)
-      local h = (alt - alt0) / STEP
-      if h >= LO and h < HI then
+      local h = (alt - alt0) / AIR_STEP
+      if h >= AIR_LO and h < AIR_HI then
         local i = floor(h)
         local f = h - i
         local r0, r1 = rho_t[i], rho_t[i + 1]
@@ -217,18 +206,56 @@ function W:update_air()
   self.exact_atmosphere = exact
   local rho, a = exact.air_at(alt0)
   self.density, self.sound_speed = rho, a
+  self._density_alt_for = nil
+end
+
+function W:start_air_job()
+  local temp = self.base_temp + self.trend * self.time + 1.5 * math.sin(self.time / 400)
+  self.temp = temp
+  local exact = B.site_atmosphere {
+    altitude = self.venue.altitude, pressure = self.pressure,
+    temperature = temp, humidity = self.humidity,
+  }
+  self._air_job = { exact = exact, rho_t = {}, a_t = {}, i = AIR_LO }
+end
+
+function W:step_air_job(budget)
+  local job = self._air_job
+  if not job then return end
+  local alt0, exact = self.venue.altitude, job.exact
+  local rho_t, a_t = job.rho_t, job.a_t
+  local stop = math.min(AIR_HI, job.i + (budget or 16) - 1)
+  for i = job.i, stop do
+    rho_t[i], a_t[i] = exact.air_at(alt0 + i * AIR_STEP)
+  end
+  job.i = stop + 1
+  if job.i > AIR_HI then
+    finish_air(self, exact, rho_t, a_t)
+    self._air_job = nil
+  end
+end
+
+function W:update_air()
+  self:start_air_job()
+  self:step_air_job(AIR_HI - AIR_LO + 1)
 end
 
 -- Density altitude (m): the standard-atmosphere altitude with this density.
+-- Cached per air density update so the Kestrel overlay does zero RK4 per frame.
 function W:density_altitude()
-  local std = B.site_atmosphere { altitude = 0, pressure = 101325, temperature = 288.15, humidity = 0 }
+  if self._density_alt_for == self.density and self._density_alt then
+    return self._density_alt
+  end
+  STD_ATMO = STD_ATMO or B.site_atmosphere { altitude = 0, pressure = 101325, temperature = 288.15, humidity = 0 }
   local lo, hi = -2000, 9000
   for _ = 1, 40 do
     local mid = (lo + hi) / 2
-    local rho = std.air_at(mid)
+    local rho = STD_ATMO.air_at(mid)
     if rho > self.density then lo = mid else hi = mid end
   end
-  return (lo + hi) / 2
+  self._density_alt = (lo + hi) / 2
+  self._density_alt_for = self.density
+  return self._density_alt
 end
 
 -- Terrain effects on the wind, fixed for the venue: a zone that sits on a
@@ -354,7 +381,8 @@ end
 
 function W:update(dt)
   self:update_wind(dt)
-  if math.floor(self.time / 20) ~= math.floor((self.time - dt) / 20) then self:update_air() end
+  if math.floor(self.time / 20) ~= math.floor((self.time - dt) / 20) then self:start_air_job() end
+  if self._air_job then self:step_air_job(16) end
   for _, tg in ipairs(self.targets) do
     -- Damped pendulum after a hit.
     tg.swing_v = tg.swing_v - (tg.swing * 18 + tg.swing_v * 1.6) * dt

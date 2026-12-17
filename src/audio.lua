@@ -155,12 +155,49 @@ function A.music(enabled, dt)
   elseif previous == 0 then theme:play() end
 end
 
+local voice_pool = {}
+local active_voices = {}
+local MAX_VOICES = 24
+
 function A.play(name, volume, pitch)
   local src = sources[name]
   if not src then return end
-  local s = src:clone()
+  local bucket = voice_pool[name]
+  if not bucket then bucket = {}; voice_pool[name] = bucket end
+  local s
+  for i = 1, #bucket do
+    local cand = bucket[i]
+    if cand.isPlaying and not cand:isPlaying() then
+      s = cand
+      break
+    end
+  end
+  if not s then
+    if #active_voices >= MAX_VOICES then
+      -- Steal the oldest finished voice, or the oldest active voice if all busy.
+      local steal_i = 1
+      for i = 1, #active_voices do
+        if active_voices[i].isPlaying and not active_voices[i]:isPlaying() then
+          steal_i = i
+          break
+        end
+      end
+      local old = table.remove(active_voices, steal_i)
+      if old.stop then old:stop() end
+      if old.release then pcall(old.release, old) end
+      for _, b in pairs(voice_pool) do
+        for j = #b, 1, -1 do
+          if b[j] == old then table.remove(b, j) end
+        end
+      end
+    end
+    s = src:clone()
+    bucket[#bucket + 1] = s
+    active_voices[#active_voices + 1] = s
+  end
   s:setVolume((volume or 1) * A.volume)
   if pitch then s:setPitch(pitch) end
+  if s.seek then pcall(s.seek, s, 0) end
   s:play()
 end
 

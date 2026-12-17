@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Open Range — RG35XX Pro Graphics Preview</title>
+  <meta name="description" content="Interactive 640x480 preview of the Open Range optical scope, terrain shading, rifle preview, and load bench upgrades for Anbernic RG35XX Pro." />
+  <style>
+    :root {
+      --bg: #0c1919;
+      --bg-deep: #071010;
+      --panel: #162827;
+      --panel-hi: #1f3634;
+      --line: #36524b;
+      --ink: #fff5d4;
+      --muted: #b0c7be;
+      --gold: #ffc961;
+      --mint: #8ce0b8;
+      --danger: #ff9c78;
+      --dark: #0f2624;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at 50% 0%, #152d2c 0%, var(--bg) 52%, var(--bg-deep) 100%);
+      color: var(--ink);
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 20px;
+      background: rgba(12, 25, 25, 0.92);
+      border-bottom: 1px solid var(--line);
+    }
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 18px;
+      letter-spacing: 0.04em;
+      color: var(--gold);
+      text-transform: uppercase;
+    }
+    .brand span {
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .downloads {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .btn {
+      appearance: none;
+      border: 1px solid var(--line);
+      background: var(--panel);
+      color: var(--ink);
+      padding: 7px 12px;
+      border-radius: 5px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.14s, border-color 0.14s, transform 0.08s;
+    }
+    .btn:hover { background: var(--panel-hi); border-color: var(--gold); }
+    .btn:active { transform: translateY(1px); }
+    .btn.primary {
+      background: var(--gold);
+      color: var(--dark);
+      border-color: var(--gold);
+    }
+    .btn.primary:hover { background: #ffd782; }
+    .btn.active {
+      background: var(--gold);
+      color: var(--dark);
+      border-color: var(--gold);
+    }
+
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: minmax(0, 680px) minmax(260px, 340px);
+      gap: 20px;
+      justify-content: center;
+      align-items: start;
+      padding: 18px 20px 28px;
+      max-width: 1080px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    @media (max-width: 960px) {
+      main { grid-template-columns: 1fr; max-width: 680px; }
+    }
+
+    .stage-col {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .screen-frame {
+      background: #0a1010;
+      border: 2px solid #2b413c;
+      border-radius: 10px;
+      padding: 10px;
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    }
+    .screen-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 8px;
+      padding: 0 2px;
+    }
+    .canvas-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: #050808;
+      border-radius: 4px;
+      overflow: hidden;
+      cursor: crosshair;
+      user-select: none;
+    }
+    canvas#viewport {
+      width: 100%;
+      height: 100%;
+      display: block;
+      image-rendering: auto;
+    }
+    .hint {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 8px;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .controls-panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .controls-panel h2 {
+      margin: 0;
+      font-size: 14px;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--gold);
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 8px;
+    }
+    .group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .group label {
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .group label strong {
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+    }
+    .seg-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+    .seg-grid.three { grid-template-columns: repeat(3, 1fr); }
+    select, input[type="range"] {
+      width: 100%;
+    }
+    select {
+      background: var(--bg);
+      color: var(--ink);
+      border: 1px solid var(--line);
+      border-radius: 5px;
+      padding: 7px 8px;
+      font-size: 13px;
+    }
+    input[type="range"] {
+      accent-color: var(--gold);
+      cursor: pointer;
+    }
+    .toggle-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .note-box {
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--muted);
+      background: rgba(12, 25, 25, 0.65);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 10px 12px;
+    }
+    .note-box strong { color: var(--mint); }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>Open Range</h1>
+      <span>RG35XX Pro 640×480 Graphics &amp; Optics Preview</span>
+    </div>
+    <div class="downloads">
+      <a class="btn primary" href="/download/openrange.zip">Download PortMaster (.zip)</a>
+      <a class="btn" href="/download/openrange.love">Download LÖVE2D (.love)</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage-col">
+      <div class="tabs">
+        <button class="btn active" data-tab="scope">1. Scope &amp; Terrain Optics</button>
+        <button class="btn" data-tab="rifle">2. Rifle Preview Studio</button>
+        <button class="btn" data-tab="bench">3. 100 yd Load Bench</button>
+      </div>
+
+      <div class="screen-frame">
+        <div class="screen-meta">
+          <span id="screen-label">640×480 IPS · NORMAL-MAPPED 3D TERRAIN + PAINTED VISTAS</span>
+          <span id="screen-mode">FULL OVERHAUL</span>
+        </div>
+        <div class="canvas-wrap" id="canvas-wrap">
+          <canvas id="viewport" width="640" height="480"></canvas>
+        </div>
+        <div class="hint" id="screen-hint">
+          <span>Drag to pan · Wheel to zoom · Space to fire</span>
+          <span id="readout-hint">7× · 300 yd (T1)</span>
+        </div>
+      </div>
+    </section>
+
+    <aside class="controls-panel">
+      <!-- Scope Controls -->
+      <div id="ctrl-scope" class="ctrl-section">
+        <h2>Scope &amp; Range Controls</h2>
+        <div class="group" style="margin-top:12px">
+          <label>Render Mode <strong id="lbl-mode">Upgraded</strong></label>
+          <div class="toggle-row">
+            <button class="btn active" id="btn-upgraded">Upgraded</button>
+            <button class="btn" id="btn-legacy">Before (Original)</button>
+          </div>
+        </div>
+
+        <div class="group" style="margin-top:12px">
+          <label>Venue</label>
+          <div class="seg-grid" id="venue-buttons">
+            <button class="btn active" data-venue="prairie">Prairie Flats</button>
+            <button class="btn" data-venue="canyon">Red Canyon</button>
+            <button class="btn" data-venue="desert">Mojave Range</button>
+            <button class="btn" data-venue="alpine">Alpine Ridge</button>
+          </div>
+        </div>
+
+        <div class="group" style="margin-top:12px">
+          <label>Weather &amp; Light</label>
+          <div class="seg-grid three" id="weather-buttons">
+            <button class="btn active" data-weather="clear">Clear</button>
+            <button class="btn" data-weather="overcast">Overcast</button>
+            <button class="btn" data-weather="dusk">Dusk</button>
+            <button class="btn" data-weather="rain">Rain</button>
+            <button class="btn" data-weather="snow">Snow</button>
+            <button class="btn" data-weather="gust">Gusty</button>
+          </div>
+        </div>
+
+        <div class="group" style="margin-top:12px">
+          <label>Magnification <strong id="lbl-mag">7×</strong></label>
+          <input type="range" id="rng-mag" min="5" max="40" step="1" value="7" />
+        </div>
+
+        <div class="group" style="margin-top:10px">
+          <label>Crosswind <strong id="lbl-wind">+8 mph</strong></label>
+          <input type="range" id="rng-wind" min="-18" max="18" step="1" value="8" />
+        </div>
+
+        <div class="group" style="margin-top:10px">
+          <label>Heat Mirage <strong id="lbl-mirage">65%</strong></label>
+          <input type="range" id="rng-mirage" min="0" max="100" step="5" value="65" />
+        </div>
+
+        <div class="group" style="margin-top:10px">
+          <label>Elevation Turret <strong id="lbl-elev">U 4.2 MIL</strong></label>
+          <div class="toggle-row">
+            <button class="btn" id="btn-elev-dn">Down −0.2</button>
+            <button class="btn" id="btn-elev-up">Up +0.2</button>
+          </div>
+        </div>
+
+        <div class="group" style="margin-top:8px">
+          <label>Windage Turret <strong id="lbl-wind-mil">L 1.1 MIL</strong></label>
+          <div class="toggle-row">
+            <button class="btn" id="btn-wind-l">Left +0.2</button>
+            <button class="btn" id="btn-wind-r">Right −0.2</button>
+          </div>
+        </div>
+
+        <div class="group" style="margin-top:14px">
+          <button class="btn primary" id="btn-fire" style="justify-content:center;padding:10px">Fire Shot (Space)</button>
+        </div>
+
+        <div class="note-box" style="margin-top:12px">
+          <strong>Full RG35XX Pro Overhaul:</strong> Per-pixel normal-mapped multi-material terrain shader, hand-painted seamless horizon vistas, soaring valley hawks, live rotating MIL turrets with mechanical clicks, AR500 steel splash sparks, refractive heat mirage, and oiled-walnut gunsmith workbench art.
+        </div>
+      </div>
+
+      <!-- Rifle Controls -->
+      <div id="ctrl-rifle" class="ctrl-section hidden">
+        <h2>Rifle Preview Studio</h2>
+        <div class="group" style="margin-top:12px">
+          <label>Preset Rifle</label>
+          <select id="sel-preset">
+            <option value="custom">Custom Workshop Build</option>
+            <option value="65cm" selected>6.5 Creedmoor (Stock)</option>
+            <option value="6dasher">6mm Dasher (Stock)</option>
+            <option value="308">.308 Winchester (Stock)</option>
+            <option value="300wm">.300 Win Mag (Stock)</option>
+            <option value="338lm">.338 Lapua Mag (Stock)</option>
+            <option value="50bmg">.50 BMG (Stock)</option>
+            <option value="22lr">.22 LR (Stock)</option>
+          </select>
+        </div>
+
+        <div class="group" style="margin-top:10px">
+          <label>Stock</label>
+          <select id="sel-stock">
+            <option value="hunt">Hunting stock (Walnut)</option>
+            <option value="sport">Sporter stock (Composite)</option>
+            <option value="chas" selected>Precision chassis</option>
+            <option value="bench">Heavy bench stock</option>
+            <option value="light">Carbon lightweight</option>
+          </select>
+        </div>
+
+        <div class="group" style="margin-top:10px">
+          <label>Barrel</label>
+          <select id="sel-barrel">
+            <option value="lt20">Light 20 in chrome-moly</option>
+            <option value="sp22">Sporter 22 in chrome-moly</option>
+            <option value="m24" selected>Match 24 in stainless</option>
+            <option value="hv26">Heavy 26 in stainless</option>
+            <option value="hv30">Heavy 30 in stainless</option>
+            <option value="cf24">Carbon-wrapped 24 in</option>
+          </select>
+        </div>
+
+        <div class="group" style="margin-top:10px">
+          <label>Muzzle Device</label>
+          <select id="sel-muzzle">
+            <option value="none">Bare muzzle</option>
+            <option value="flash">Flash hider</option>
+            <option value="brake" selected>Muzzle brake</option>
+            <option value="supp">Suppressor</option>
+          </select>
+        </div>
+
+        <div class="group" style="margin-top:10px">
+          <label>Optic</label>
+          <select id="sel-optic">
+            <option value="sh16">Short-range 1-6x</option>
+            <option value="bud39">Budget 3-9x</option>
+            <option value="hun318">Hunter 3-18x</option>
+            <option value="tac525" selected>Tactical 5-25x</option>
+            <option value="cmp432">Competition 4-32x</option>
+            <option value="hi840">High-end 8-40x</option>
+          </select>
+        </div>
+
+        <div class="group" style="margin-top:10px">
+          <label>Scope Height <strong id="lbl-sight">1.75 in</strong></label>
+          <input type="range" id="rng-sight" min="1.4" max="2.5" step="0.05" value="1.75" />
+        </div>
+
+        <div class="group" style="margin-top:10px">
+          <label>Barrel Wear <strong id="lbl-wear">10%</strong></label>
+          <input type="range" id="rng-wear" min="0" max="100" step="5" value="10" />
+        </div>
+
+        <div class="note-box" style="margin-top:12px">
+          <strong>Live in-game renderer:</strong> Mirrors <code>src/rifle_art.lua</code> — pure primitive rendering embedded directly into Rifle Select, Workshop, and Rifle Builder.
+        </div>
+      </div>
+
+      <!-- Bench Controls -->
+      <div id="ctrl-bench" class="ctrl-section hidden">
+        <h2>100 yd Load Bench</h2>
+        <div class="group" style="margin-top:12px">
+          <button class="btn primary" id="btn-bench-fire" style="justify-content:center;padding:10px">Fire 5-Shot Group</button>
+          <button class="btn" id="btn-bench-clear" style="justify-content:center">Fresh Paper</button>
+        </div>
+        <div class="group" style="margin-top:10px">
+          <label>Charge Dispersion <strong id="lbl-moa">0.45 MOA</strong></label>
+          <input type="range" id="rng-moa" min="0.20" max="1.20" step="0.05" value="0.45" />
+        </div>
+        <div class="note-box" style="margin-top:12px">
+          <strong>Upgraded Bench UI:</strong> Unified <code>guide.lua</code> field-manual palette, tactile card-stock paper grain with 1/4&quot; &amp; 1&quot; grids, 1/2-MOA rings, staples, ragged grease-wiped bullet holes, and green-backlit LCD chronograph.
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

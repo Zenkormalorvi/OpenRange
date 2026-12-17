@@ -20,6 +20,7 @@ local Shop = require("src.shop")
 local Daily = require("src.daily_menu")
 local Campaign = require("src.campaign_menu")
 local Checkpoint = require("src.checkpoint")
+local UI = require("src.guide")
 
 local G = love.graphics
 local atan2 = math.atan2 or math.atan
@@ -81,6 +82,7 @@ function R.new(opts)
   self.time = 0
   self.breath = { state = "breathe", t = 0, held = 0, recover = 0, meter = 1 }
   self.recoil = { y = 0, vy = 0, x = 0, vx = 0 }
+  self.smoke = 0
   self.bolt = 0
   self.flights = {}
   self.dust = {}
@@ -586,6 +588,7 @@ function R:fire()
   self.recoil.vx = self.recoil.vx + self.rng.gauss() * kick * 3
   self.yaw = self.yaw + self.rng.gauss() * self.preset.recoil * 0.03 / 1000
   self.pitch = self.pitch + self.rng.gauss() * self.preset.recoil * 0.03 / 1000
+  self.smoke = self.preset.suppressed and 0.45 or (self.preset.brake and 1.0 or 0.8)
   self.bolt = (self.preset.id == "50bmg") and 2.0 or 1.1
   A.later(0.55, "bolt", 0.6)
   if self.drill then
@@ -1149,8 +1152,8 @@ function R:versus_events()
       A.play("beep", 0.6)
     elseif ev.kind == "wind" then
       local mph = tonumber(a[1]) or 0
-      local txt = math.abs(mph) < 1 and "wind light" or string.format("wind about %.0f mph from the %s",
-        math.abs(U.speed_value(math.abs(mph) * B.MPS_PER_MPH)), mph > 0 and "left" or "right")
+      local txt = math.abs(mph) < 1 and "wind light" or string.format("wind about %.0f %s from the %s",
+        math.abs(U.speed_value(math.abs(mph) * B.MPS_PER_MPH)), U.speed_unit(), mph > 0 and "left" or "right")
       self.spot_wind = txt
       self.spot_wind_hud = math.abs(mph) < 1 and "wind light" or string.format("wind %.0f %s", math.abs(U.speed_value(math.abs(mph) * B.MPS_PER_MPH)), mph > 0 and "from L" or "from R")
       self:message("SPOTTER: " .. txt, 8)
@@ -1406,6 +1409,7 @@ function R:update(dt, elapsed)
   rc.y = rc.y + rc.vy * dt
   rc.vx = rc.vx + (-rc.x * 60 - rc.vx * 11) * dt
   rc.x = rc.x + rc.vx * dt
+  if (self.smoke or 0) > 0 then self.smoke = math.max(0, self.smoke - dt * 0.72) end
 
   self.bolt = math.max(0, self.bolt - dt)
   if I.pressed("fire") and live then
@@ -1660,9 +1664,9 @@ end
 ---------------------------------------------------------------------------
 
 local function panel(x, y, w, h, alpha)
-  G.setColor(0.04, 0.05, 0.06, alpha or 0.86)
+  G.setColor(UI.panel[1] * 0.72, UI.panel[2] * 0.72, UI.panel[3] * 0.72, alpha or 0.92)
   G.rectangle("fill", x, y, w, h, 6, 6)
-  G.setColor(0.5, 0.55, 0.6, 0.6)
+  G.setColor(UI.line[1], UI.line[2], UI.line[3], 0.85)
   G.rectangle("line", x + 0.5, y + 0.5, w - 1, h - 1, 6, 6)
 end
 
@@ -1670,13 +1674,13 @@ local Handheld = require("src.handheld_hud")
 
 local function label(text, x, y, color)
   G.setFont(Fonts.small)
-  G.setColor(color or { 0.6, 0.66, 0.7 })
+  G.setColor(color or UI.muted)
   G.print(text, x, y)
 end
 
 local function value(text, x, y, color, font)
   G.setFont(font or Fonts.big)
-  G.setColor(color or { 0.95, 0.95, 0.9 })
+  G.setColor(color or UI.ink)
   G.print(text, x, y)
 end
 
@@ -1684,15 +1688,15 @@ end
 function R:draw_level()
   local deg = math.deg(self.cant)
   local cx, cy = 320, 438
-  G.setColor(0, 0, 0, 0.45)
+  G.setColor(UI.dark[1], UI.dark[2], UI.dark[3], 0.72)
   G.rectangle("fill", cx - 48, cy - 7, 96, 14, 7, 7)
-  G.setColor(0.7, 0.75, 0.8, 0.8)
+  G.setColor(UI.line[1] + 0.25, UI.line[2] + 0.25, UI.line[3] + 0.25, 0.85)
   G.rectangle("line", cx - 48 + 0.5, cy - 7 + 0.5, 95, 13, 7, 7)
   G.line(cx - 6, cy - 5, cx - 6, cy + 5)
   G.line(cx + 6, cy - 5, cx + 6, cy + 5)
   local off = U.clamp(deg / 3, -1, 1) * 38
   local a = math.abs(deg)
-  if a < 0.35 then G.setColor(0.5, 1, 0.55) elseif a < 1 then G.setColor(1, 0.85, 0.35) else G.setColor(1, 0.45, 0.35) end
+  if a < 0.35 then G.setColor(UI.mint) elseif a < 1 then G.setColor(UI.gold) else G.setColor(UI.danger) end
   G.circle("fill", cx + off, cy, 4.5)
 end
 
@@ -1704,7 +1708,7 @@ function R:draw_hud()
   end
   local m = self.match
   local L, RX = 8, 546
-  local amber = { 1, 0.78, 0.25 }
+  local amber = UI.gold
   -- Left: turrets, magnification, breath.
   label("ELEVATION", L, 34)
   local e = self.dial_e / U.angle_unit_mil()
@@ -2662,6 +2666,8 @@ function R:draw()
   end
   local prop, prop_x, prop_y, prop_away
   if not no_reticle then prop, prop_x, prop_y, prop_away = self:prop_view() end
+  local eye_x = no_reticle and 0 or U.clamp(((self.sway_x or 0) * 0.025 + self.recoil.x * 0.008), -0.055, 0.055)
+  local eye_y = no_reticle and 0 or U.clamp(((self.sway_y or 0) * 0.025 - self.recoil.y * 0.010), -0.055, 0.055)
   Scope.draw(self.world, {
     prop = prop, prop_x = prop_x, prop_y = prop_y, prop_away = prop_away,
     yaw = yaw, pitch = pitch, mag = mag, time = self.time, reticle = self.preset.reticle,
@@ -2671,6 +2677,7 @@ function R:draw()
     -- In a spotter team only the spotter's glass shows the mirage.
     no_mirage = self.vmode == "spotter" and self.vrole == "shooter",
     heat = self.match and self.match.stages[self.match.i].heat, flash = self.muzzle_flash,
+    smoke = self.smoke, eye_x = eye_x, eye_y = eye_y,
     popups = self.popups, slowing = self.slowing, no_reticle = no_reticle,
   })
   self:draw_hud()

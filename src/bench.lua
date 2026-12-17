@@ -10,6 +10,7 @@ local I = require("src.input")
 local A = require("src.audio")
 local Fonts = require("src.fonts")
 local Load = require("src.handload")
+local UI = require("src.guide")
 
 local G = love.graphics
 
@@ -273,13 +274,13 @@ end
 ---------------------------------------------------------------------------
 
 local function panel(x, y, w, h)
-  G.setColor(0.07, 0.08, 0.10, 0.96)
+  G.setColor(UI.panel[1], UI.panel[2], UI.panel[3], 0.96)
   G.rectangle("fill", x, y, w, h, 6, 6)
-  G.setColor(0.5, 0.55, 0.6, 0.6)
+  G.setColor(UI.line[1], UI.line[2], UI.line[3], 0.85)
   G.rectangle("line", x + 0.5, y + 0.5, w - 1, h - 1, 6, 6)
 end
 
-local GREY, WHITE, AMBER = { 0.6, 0.66, 0.7 }, { 0.93, 0.93, 0.89 }, { 1, 0.85, 0.4 }
+local GREY, WHITE, AMBER = UI.muted, UI.ink, UI.gold
 
 local function text(s, x, y, color, font)
   G.setFont(font or Fonts.small)
@@ -295,29 +296,63 @@ end
 local function seat_text(s) if s < 0.0025 then return "lands" end return string.format("%.3f", s) end
 
 local function paper_sheet(x, y, w, h, ppi)
-  G.setColor(0.86, 0.83, 0.73)
+  -- Warm off-white target card stock with subtle edge shadow & staple corners.
+  G.setColor(0.03, 0.07, 0.07, 0.55)
+  G.rectangle("fill", x + 3, y + 3, w, h, 3, 3)
+  G.setColor(0.90, 0.86, 0.76)
   G.rectangle("fill", x, y, w, h, 3, 3)
+  -- Subtle horizontal fiber bands so the paper feels tactile.
+  G.setColor(0.83, 0.79, 0.69, 0.35)
+  for gy = y + 6, y + h - 4, 14 do
+    G.rectangle("fill", x + 2, gy, w - 4, 2)
+  end
   local cx, cy = x + w / 2, y + h / 2
-  G.setColor(0.62, 0.6, 0.52, 0.7)
+  -- Quarter-inch minor grid + one-inch major grid.
+  G.setColor(0.66, 0.63, 0.54, 0.32)
+  for i = -12, 12 do
+    if i % 2 ~= 0 then
+      local gx, gy = cx + i * ppi * 0.5, cy + i * ppi * 0.5
+      if gx > x + 2 and gx < x + w - 2 then G.rectangle("fill", gx, y + 2, 1, h - 4) end
+      if gy > y + 2 and gy < y + h - 2 then G.rectangle("fill", x + 2, gy, w - 4, 1) end
+    end
+  end
+  G.setColor(0.56, 0.53, 0.45, 0.68)
   for i = -6, 6 do
     local gx, gy = cx + i * ppi, cy + i * ppi
     if gx > x + 1 and gx < x + w - 1 then G.rectangle("fill", gx, y + 1, 1, h - 2) end
     if gy > y + 1 and gy < y + h - 1 then G.rectangle("fill", x + 1, gy, w - 2, 1) end
   end
-  -- The aiming mark.
-  G.setColor(0.85, 0.25, 0.15)
-  G.polygon("fill", cx, cy - 9, cx + 9, cy, cx, cy + 9, cx - 9, cy)
-  G.setColor(0.86, 0.83, 0.73)
-  G.circle("fill", cx, cy, 2.5)
+  -- Concentric 1-MOA and 2-MOA sight-in rings.
+  G.setColor(0.52, 0.48, 0.40, 0.55)
+  G.circle("line", cx, cy, ppi * 0.52)
+  G.circle("line", cx, cy, ppi * 1.04)
+  -- High-visibility crimson aiming diamond with hollow center.
+  G.setColor(0.82, 0.22, 0.14)
+  G.polygon("fill", cx, cy - 10, cx + 10, cy, cx, cy + 10, cx - 10, cy)
+  G.setColor(0.90, 0.86, 0.76)
+  G.circle("fill", cx, cy, 2.8)
+  -- Corner brass/steel staples.
+  G.setColor(0.45, 0.46, 0.48, 0.75)
+  G.rectangle("fill", x + 5, y + 6, 7, 1.5)
+  G.rectangle("fill", x + w - 12, y + 6, 7, 1.5)
+  G.rectangle("fill", x + 5, y + h - 8, 7, 1.5)
+  G.rectangle("fill", x + w - 12, y + h - 8, 7, 1.5)
+  G.setColor(0.62, 0.58, 0.49)
+  G.rectangle("line", x + 0.5, y + 0.5, w - 1, h - 1, 3, 3)
   return cx, cy
 end
 
 local function hole(px, py, radius, last)
-  G.setColor(0.1, 0.09, 0.09)
+  -- Outer grease/carbon wipe ring + torn paper lip + crisp dark bore punch.
+  G.setColor(0.32, 0.28, 0.22, 0.55)
+  G.circle("fill", px, py, radius + 1.8)
+  G.setColor(0.68, 0.64, 0.54, 0.75)
+  G.circle("line", px, py, radius + 1.0)
+  G.setColor(0.08, 0.08, 0.09)
   G.circle("fill", px, py, radius)
   if last then
-    G.setColor(0.2, 0.45, 0.9)
-    G.circle("line", px, py, radius + 2)
+    G.setColor(0.18, 0.48, 0.88)
+    G.circle("line", px, py, radius + 2.6)
   end
 end
 
@@ -350,7 +385,7 @@ function Bench:draw_load(x, y, w, h)
   end
   row(5, "Barrel", string.format("%.0f%% worn, %d rounds", math.min(999, D.wear(r) * 100), math.floor(r.rounds or 0)))
 
-  G.setColor(0.4, 0.45, 0.5)
+  G.setColor(UI.line)
   G.line(tx, y + 110, x + w - 12, y + 110)
   text("THIS SHEET", tx, y + 118, GREY)
   text(string.format("%d of %d rounds", #self.paper, Bench.GROUP_N), tx + 84, y + 118)
@@ -369,9 +404,14 @@ function Bench:draw_load(x, y, w, h)
     text(I.prompt("Press {a} for a group."), tx, y + 140, GREY)
   end
   if #self.paper > 0 then
-    text("Chronograph (fps)", tx, y + 246, GREY)
+    -- Backlit range chronograph LCD strip.
+    G.setColor(0.08, 0.16, 0.12)
+    G.rectangle("fill", tx - 2, y + 242, w - 20, 44, 4, 4)
+    G.setColor(0.28, 0.52, 0.38, 0.75)
+    G.rectangle("line", tx - 1.5, y + 242.5, w - 21, 43, 4, 4)
+    text("CHRONOGRAPH (FPS)", tx + 4, y + 246, UI.mint, Fonts.tiny)
     for i, s in ipairs(self.paper) do
-      text(string.format("%.0f", s.v), tx + (i - 1) * 50, y + 262)
+      text(string.format("%.0f", s.v), tx + 4 + (i - 1) * 51, y + 263, { 0.72, 0.98, 0.74 }, Fonts.medium)
     end
   end
 end
@@ -543,22 +583,22 @@ function Bench:draw_ladder()
 end
 
 function Bench:draw()
-  G.setColor(0.025, 0.03, 0.038)
+  G.setColor(UI.bg)
   G.rectangle("fill", 0, 0, 640, 480)
   text("Bench", 20, 6, AMBER, Fonts.big)
-  text(self.rifle.name or "(unsaved build)", 100, 13, WHITE, Fonts.medium)
+  text(self.rifle.name or "(unsaved build)", 104, 13, WHITE, Fonts.medium)
   local tabs = { { "group", "5-shot group" }, { "ladder", "Ladder test" } }
   for i, t in ipairs(tabs) do
-    local x = 20 + (i - 1) * 116
+    local x = 20 + (i - 1) * 118
     local on = self.test == t[1]
-    G.setColor(1, 0.8, 0.3, on and 0.25 or 0.06)
-    G.rectangle("fill", x, 34, 108, 19, 4, 4)
-    text(t[2], x + 14, 37, on and AMBER or GREY, Fonts.medium)
+    G.setColor(on and UI.gold or UI.panel)
+    G.rectangle("fill", x, 34, 110, 19, 4, 4)
+    text(t[2], x + 14, 37, on and UI.dark or GREY, Fonts.medium)
   end
   if self.msg and self.msg_t > 0 then
-    text(self.msg, 262, 38, { 0.6, 1, 0.65 })
+    text(self.msg, 266, 38, UI.mint)
   elseif self.string then
-    text(string.format("Firing: round %d of %d", self.string.i, #self.string.shots), 262, 38, { 1, 0.75, 0.35 })
+    text(string.format("Firing: round %d of %d", self.string.i, #self.string.shots), 266, 38, UI.gold)
   end
   if self.test == "group" then self:draw_group() else self:draw_ladder() end
   text(I.prompt("{a} / {fire} Run    {zoomout} / {zoomin} Page    {move} Adjust    {x} Fresh paper    {b} Back"), 20, 457, GREY)

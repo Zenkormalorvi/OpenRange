@@ -20,6 +20,7 @@ local Season = require("src.season")
 local Share = require("src.share")
 
 local UI = require("src.guide")
+local RifleArt = require("src.rifle_art")
 local Title = require("src.title_menu")
 local SeasonMenu = require("src.season_menu")
 local Daily = require("src.daily_menu")
@@ -550,9 +551,9 @@ function M:update(dt)
 end
 
 local function panel(x, y, w, h)
-  G.setColor(0.04, 0.05, 0.06, 0.88)
+  G.setColor(UI.panel[1], UI.panel[2], UI.panel[3], 0.96)
   G.rectangle("fill", x, y, w, h, 8, 8)
-  G.setColor(0.5, 0.55, 0.6, 0.6)
+  G.setColor(UI.line[1], UI.line[2], UI.line[3], 0.9)
   G.rectangle("line", x + 0.5, y + 0.5, w - 1, h - 1, 8, 8)
 end
 
@@ -561,17 +562,17 @@ local function item_list(items, sel, x, y, step, width, locked)
   for i, s in ipairs(items) do
     local on = (i == sel)
     if on then
-      G.setColor(1, 0.8, 0.3, 0.18)
+      G.setColor(UI.gold)
       G.rectangle("fill", x - 6, y + (i - 1) * step - 3, width or 200, step - 2, 4, 4)
     end
     if locked and locked[i] then
-      G.setColor(0.5, 0.5, 0.52)
+      G.setColor(on and UI.dark or { 0.48, 0.55, 0.52 })
       G.print(s, x, y + (i - 1) * step)
       G.setFont(Fonts.tiny)
       G.print("LOCKED", x + (width or 200) - 56, y + (i - 1) * step + 4)
       G.setFont(Fonts.medium)
     else
-      G.setColor(on and 1 or 0.78, on and 0.88 or 0.78, on and 0.45 or 0.76)
+      G.setColor(on and UI.dark or UI.ink)
       G.print(s, x, y + (i - 1) * step)
     end
   end
@@ -850,7 +851,7 @@ function M:draw()
   elseif self.screen == "rifle" then
     panel(20, 20, 220, 440)
     G.setFont(Fonts.big)
-    G.setColor(1, 0.85, 0.4)
+    G.setColor(UI.gold)
     G.print("Rifle", 36, 30)
     local names, locks = {}, {}
     local list = self.app:all_rifles()
@@ -859,11 +860,12 @@ function M:draw()
     local r = list[self.sel]
     panel(256, 20, 364, 440)
     G.setFont(Fonts.title)
-    G.setColor(1, 0.9, 0.6)
-    G.print(r.name, 272, 32)
+    G.setColor(UI.gold)
+    G.print(r.name, 272, 28)
     G.setFont(Fonts.medium)
-    G.setColor(0.9, 0.9, 0.86)
-    G.print(r.bullet, 272, 70)
+    G.setColor(UI.ink)
+    G.print(r.bullet, 272, 62)
+    RifleArt.draw(r, 272, 84, 332, 82)
     local rows = {
       { "Ballistic coef.", string.format("%.3f %s", r.bc, r.drag) },
       { "Muzzle velocity", string.format(r.hand and "about %.0f fps  (%.0f m/s)" or "%.0f fps  (%.0f m/s)",
@@ -875,25 +877,25 @@ function M:draw()
       { "Recoil", string.rep("|", math.floor(r.recoil + 0.5)) },
     }
     for i, row in ipairs(rows) do
-      G.setColor(0.6, 0.66, 0.7)
+      G.setColor(UI.muted)
       G.setFont(Fonts.small)
-      G.print(row[1], 272, 108 + i * 28)
+      G.print(row[1], 272, 178 + (i - 1) * 25)
       G.setFont(Fonts.medium)
-      G.setColor(0.95, 0.95, 0.9)
-      G.print(row[2], 400, 106 + i * 28)
+      G.setColor(UI.ink)
+      G.print(row[2], 400, 176 + (i - 1) * 25)
     end
-    G.setColor(1, 0.85, 0.5)
-    G.printf(r.blurb, 272, 370, 330)
+    G.setColor(UI.gold)
     G.setFont(Fonts.small)
+    G.printf(r.blurb, 272, 362, 332)
     if not self.app:unlocked(r) then
-      G.setColor(1, 0.55, 0.45)
-      G.printf(lock_note(self.app, r), 272, 398, 330)
+      G.setColor(UI.danger)
+      G.printf(lock_note(self.app, r), 272, 394, 332)
     elseif self.opts.mode == "season" and not Season.fits(r) then
-      G.setColor(1, 0.55, 0.45)
-      G.printf(string.format("Too slow for the season, which needs %d fps or more.", Season.MIN_FPS), 272, 398, 330)
+      G.setColor(UI.danger)
+      G.printf(string.format("Too slow for the season, which needs %d fps or more.", Season.MIN_FPS), 272, 394, 332)
     end
-    G.setColor(0.6, 0.66, 0.7)
-    G.print(self.opts.mode == "season" and I.prompt("{a} choose season rifle   {b} back") or I.prompt("{a} choose   {b} back"), 272, 432)
+    G.setColor(UI.muted)
+    G.print(self.opts.mode == "season" and I.prompt("{a} choose season rifle   {b} back") or I.prompt("{a} choose   {b} back"), 272, 434)
   elseif self.screen == "venue" then
     VenueMenu.draw(self)
   elseif self.screen == "workshop" then
@@ -916,8 +918,9 @@ function M:draw()
     local r = custom[self.sel]
     if r then
       G.setFont(Fonts.big)
-      G.setColor(1, 0.9, 0.6)
-      G.printf(r.name, 350, 32, 256)
+      G.setColor(UI.gold)
+      G.printf(r.name, 348, 28, 260)
+      RifleArt.draw(r, 348, 56, 258, 64)
       G.setFont(Fonts.small)
       local rows = {
         { "Bullet", r.bullet }, { "Ballistic coef.", string.format("%.3f %s", r.bc, r.drag) },
@@ -926,7 +929,7 @@ function M:draw()
           or { "Muzzle velocity", string.format("%.0f fps", r.mv) },
         { "Twist", string.format("1 in %g in (%s)", r.twist, (r.twist_dir or 1) > 0 and "right" or "left") },
       }
-      local rowh = 22
+      local rowh = 20
       if r.parts then
         local P = r.parts
         for _, kind in ipairs({ "barrel", "action", "stock", "trigger", "muzzle", "optic" }) do
@@ -937,7 +940,7 @@ function M:draw()
         rows[#rows + 1] = { "Scope height", string.format("%.2f in", r.sight) }
         rows[#rows + 1] = { "Accuracy", string.format("%.2f MOA", r.precision) }
         rows[#rows + 1] = { "Weight", string.format("%.1f lb   $%d", r.weight, r.cost) }
-        rowh = 16
+        rowh = 14
       else
         rows[#rows + 1] = { "Scope", string.format("%g-%gx, %s", r.mag_min, r.mag_max, D.reticle_by_id(r.reticle).name) }
         rows[#rows + 1] = { "Scope height", string.format("%.2f in", r.sight) }
@@ -945,40 +948,40 @@ function M:draw()
         rows[#rows + 1] = { "Accuracy", string.format("%.2f MOA", r.precision) }
       end
       for i, row in ipairs(rows) do
-        G.setColor(0.6, 0.66, 0.7)
-        G.print(row[1], 350, 80 + i * rowh)
-        G.setColor(0.95, 0.95, 0.9)
-        G.printf(row[2], 440, 80 + i * rowh, 176, "left")
+        G.setColor(UI.muted)
+        G.print(row[1], 348, 126 + (i - 1) * rowh)
+        G.setColor(UI.ink)
+        G.printf(row[2], 438, 126 + (i - 1) * rowh, 174, "left")
       end
       local life = D.barrel_life(r)
       local pct = math.min(1.5, D.wear(r))
       local used = D.wear(r) * life
-      G.setColor(0.6, 0.66, 0.7)
-      G.print("Barrel wear", 350, 326)
-      G.setColor(0.2, 0.22, 0.25)
-      G.rectangle("fill", 450, 329, 150, 7)
-      G.setColor(pct < 0.6 and 0.55 or (pct < 1 and 1 or 1), pct < 0.6 and 0.9 or (pct < 1 and 0.75 or 0.4), pct < 0.6 and 0.55 or 0.3)
-      G.rectangle("fill", 450, 329, 150 * math.min(1, pct), 7)
-      G.setColor(0.8, 0.82, 0.85)
-      G.printf(string.format("%.0f of about %.0f rounds%s", used, life, pct >= 1 and "  (worn out)" or ""), 350, 342, 256, "left")
-      G.setColor(1, 0.85, 0.5)
-      if not r.parts then G.printf(r.blurb, 350, 358, 256) end
+      G.setColor(UI.muted)
+      G.print("Barrel wear", 348, 326)
+      G.setColor(UI.dark)
+      G.rectangle("fill", 448, 329, 152, 7, 2, 2)
+      G.setColor(pct < 0.6 and UI.mint or (pct < 1 and UI.gold or UI.danger))
+      G.rectangle("fill", 448, 329, 152 * math.min(1, pct), 7, 2, 2)
+      G.setColor(UI.ink)
+      G.printf(string.format("%.0f of about %.0f rounds%s", used, life, pct >= 1 and "  (worn out)" or ""), 348, 342, 258, "left")
+      G.setColor(UI.gold)
+      if not r.parts then G.printf(r.blurb, 348, 358, 258) end
       local best = r.hand and Load.best_test(r.hand)
       if best then
-        G.setColor(0.6, 1, 0.65)
+        G.setColor(UI.mint)
         G.printf(string.format("Best group %.2f MOA, SD %.0f (%s)", best.moa, best.sd,
-          Load.grains_text(Load.case(best.case), r.mass, best.charge)), 350, 358, 256)
+          Load.grains_text(Load.case(best.case), r.mass, best.charge)), 348, 358, 258)
       end
       if self.rebarreled == self.sel then
-        G.setColor(0.6, 1, 0.65)
-        G.printf("Re-barreled. Fresh barrel.", 350, 392, 256)
+        G.setColor(UI.mint)
+        G.printf("Re-barreled. Fresh barrel.", 348, 392, 258)
       end
       if self.saved_item == self.sel then
-        G.setColor(1, 0.8, 0.4)
-        G.printf("In use by your saved stage.", 350, 392, 256)
+        G.setColor(UI.gold)
+        G.printf("In use by your saved stage.", 348, 392, 258)
       elseif self.del_confirm == self.sel then
-        G.setColor(1, 0.55, 0.45)
-        G.printf(I.prompt("Press {x} again to delete this rifle."), 350, 392, 256)
+        G.setColor(UI.danger)
+        G.printf(I.prompt("Press {x} again to delete this rifle."), 348, 392, 258)
       end
     elseif self.sel == #custom + (#custom < M.MAX_CUSTOM and 1 or 0) + 1 then
       G.setFont(Fonts.medium)
@@ -1270,86 +1273,87 @@ function M:draw()
         end
       end
     end
-    -- Live readout.
+    -- Live readout + visual rifle preview.
     panel(344, 14, 282, 452)
     G.setFont(Fonts.medium)
-    G.setColor(1, 0.85, 0.4)
-    G.print("Standard air, 15 C", 358, 20)
+    G.setColor(UI.gold)
+    G.print("Standard air, 15 C", 358, 18)
+    RifleArt.draw(r, 356, 38, 258, 64)
     if pv then
       local sg = pv.sg
       local verdict, vc
-      if sg >= 1.5 then verdict, vc = "Stable", { 0.6, 1, 0.65 }
-      elseif sg >= 1.3 then verdict, vc = "Marginal", { 1, 0.85, 0.4 }
+      if sg >= 1.5 then verdict, vc = "Stable", UI.mint
+      elseif sg >= 1.3 then verdict, vc = "Marginal", UI.gold
       elseif sg >= 1.0 then verdict, vc = "Under-stabilised: wider groups", { 1, 0.65, 0.35 }
-      else verdict, vc = "Tumbling: poor groups, drag loss", { 1, 0.45, 0.4 } end
+      else verdict, vc = "Tumbling: poor groups, drag loss", UI.danger end
       G.setFont(Fonts.small)
-      G.setColor(0.6, 0.66, 0.7)
-      G.print("Stability (Miller)", 358, 46)
+      G.setColor(UI.muted)
+      G.print("Stability (Miller)", 358, 106)
       G.setColor(vc[1], vc[2], vc[3])
-      G.print(string.format("%.2f  %s", sg, verdict), 358, 60)
+      G.print(string.format("%.2f  %s", sg, verdict), 358, 120)
       -- Stability bar: 0 to 2.
-      G.setColor(0.2, 0.22, 0.25)
-      G.rectangle("fill", 358, 78, 250, 6)
+      G.setColor(UI.dark)
+      G.rectangle("fill", 358, 136, 250, 5, 2, 2)
       G.setColor(vc[1], vc[2], vc[3])
-      G.rectangle("fill", 358, 78, 250 * math.min(1, sg / 2), 6)
+      G.rectangle("fill", 358, 136, 250 * math.min(1, sg / 2), 5, 2, 2)
       G.setColor(1, 1, 1, 0.5)
-      G.rectangle("fill", 358 + 250 * 0.65 - 1, 76, 2, 10)
-      G.setColor(0.6, 0.66, 0.7)
-      G.print(string.format("Muzzle energy  %.0f ft-lb  (%.0f J)", pv.energy, pv.energy / 0.737562), 358, 96)
-      G.print(string.format("Recoil  %.1f", pv.recoil), 358, 110)
-      G.setColor(1, 0.7, 0.35)
-      G.rectangle("fill", 438, 112, 170 * math.min(1, pv.recoil / 14), 8)
-      G.setColor(0.6, 0.66, 0.7)
+      G.rectangle("fill", 358 + 250 * 0.65 - 1, 134, 2, 9)
+      G.setColor(UI.muted)
+      G.print(string.format("Muzzle energy  %.0f ft-lb  (%.0f J)", pv.energy, pv.energy / 0.737562), 358, 146)
+      G.print(string.format("Recoil  %.1f", pv.recoil), 358, 160)
+      G.setColor(UI.gold)
+      G.rectangle("fill", 438, 162, 170 * math.min(1, pv.recoil / 14), 7, 2, 2)
+      G.setColor(UI.muted)
       G.print(string.format("Supersonic to  %s", pv.supersonic_to and (pv.full and "beyond " .. U.dist(pv.rows[#pv.rows].range)
-        or U.dist(pv.supersonic_to)) or "-"), 358, 126)
-      G.print(string.format("Barrel life  about %.0f rounds", pv.life), 358, 140)
-      G.print(string.format(r.hand and "Muzzle velocity  about %.0f fps" or "Muzzle velocity  %.0f fps", pv.mv or r.mv), 358, 154)
-      G.print(string.format("Accuracy  %.2f MOA    Weight  %.1f lb", pv.precision or r.precision, pv.weight or 0), 358, 168)
+        or U.dist(pv.supersonic_to)) or "-"), 358, 174)
+      G.print(string.format("Barrel life  about %.0f rounds", pv.life), 358, 188)
+      G.print(string.format(r.hand and "Muzzle velocity  about %.0f fps" or "Muzzle velocity  %.0f fps", pv.mv or r.mv), 358, 202)
+      G.print(string.format("Accuracy  %.2f MOA    Weight  %.1f lb", pv.precision or r.precision, pv.weight or 0), 358, 216)
       local cost = string.format("%d", pv.cost or 0):reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
-      G.print(string.format("Cost  $%s    Turrets track %+.1f%%", cost, (r.track or 0) * 100), 358, 182)
-      G.print(string.format("%-9s %8s %8s %6s", "range", "up " .. U.angle_name(), "drift", "tof"), 358, 202)
+      G.print(string.format("Cost  $%s    Turrets track %+.1f%%", cost, (r.track or 0) * 100), 358, 230)
+      G.print(string.format("%-9s %8s %8s %6s", "range", "up " .. U.angle_name(), "drift", "tof"), 358, 246)
       local want = { 500, 1000, 1500 }
       local unit = U.metric() and 1 or B.M_PER_YD
-      local y = 218
-      G.setColor(0.92, 0.92, 0.88)
+      local y = 260
+      G.setColor(UI.ink)
       for _, w in ipairs(want) do
         for _, row in ipairs(pv.rows) do
           if math.abs(row.range - w * unit) < 1 then
             G.print(string.format("%-9s %8s %8s %5.2fs", U.dist(row.range), U.ang(row.elev, 1), U.ang(math.abs(row.drift), 2) .. (row.drift <= 0 and "R" or "L"), row.tof), 358, y)
-            y = y + 16
+            y = y + 14
           end
         end
       end
-      G.setColor(0.6, 0.66, 0.7)
-      G.print("drift = which way spin drift pushes the bullet", 358, y + 2)
+      G.setColor(UI.muted)
+      G.print("drift = which way spin drift pushes the bullet", 358, y + 1)
     else
       G.setFont(Fonts.small)
-      G.setColor(1, 0.55, 0.45)
-      G.printf("The solver cannot run these numbers. Try a lower speed or a higher BC.", 358, 50, 250)
+      G.setColor(UI.danger)
+      G.printf("The solver cannot run these numbers. Try a lower speed or a higher BC.", 358, 110, 250)
     end
     local f = Builder.fields[self.sel]
     G.setFont(Fonts.small)
-    local help_y = 290
+    local help_y = 324
     if self.goal then
       local conds, all = Builder.eval_goal(self.goal, pv)
-      G.setColor(1, 0.85, 0.4)
-      G.print("Goal: " .. self.goal.name, 358, 286)
+      G.setColor(UI.gold)
+      G.print("Goal: " .. self.goal.name, 358, 320)
       for i, cnd in ipairs(conds) do
-        G.setColor(cnd.ok and 0.6 or 1, cnd.ok and 1 or 0.6, cnd.ok and 0.65 or 0.5)
-        G.print(string.format("%s %s %s  now %s", cnd.ok and "[x]" or "[ ]", cnd.label, cnd.want, cnd.have), 358, 286 + i * 15)
+        G.setColor(cnd.ok and UI.mint or UI.danger)
+        G.print(string.format("%s %s %s  now %s", cnd.ok and "[x]" or "[ ]", cnd.label, cnd.want, cnd.have), 358, 320 + i * 14)
       end
-      G.setColor(all and 0.6 or 0.6, all and 1 or 0.66, all and 0.65 or 0.7)
-      G.print(all and "Goal met: save the rifle to claim it." or "Not there yet.", 358, 286 + (#conds + 1) * 15)
-      help_y = 368
+      G.setColor(all and UI.mint or UI.muted)
+      G.print(all and "Goal met: save the rifle to claim it." or "Not there yet.", 358, 320 + (#conds + 1) * 14)
+      help_y = 394
     end
-    G.setColor(0.8, 0.82, 0.85)
-    if self.st.msg then G.setColor(1, 0.6, 0.5) end
+    G.setColor(UI.ink)
+    if self.st.msg then G.setColor(UI.danger) end
     local help = self.st.msg or f and ((type(f.help) == "function" and f.help(r, self.st)) or f.help or (D.reticle_by_id(r.reticle).info))
       or (self.sel == Builder.N + 2 and I.prompt("Shoot five-shot groups and ladder tests with this load. {b} on the bench comes back here."))
       or I.prompt("{a} on Save keeps the rifle. {b} backs out without saving.")
-    G.printf(help, 358, help_y, 250)
-    G.setColor(0.6, 0.66, 0.7)
-    G.printf(I.prompt("Left/right change   {zoomout}/{zoomin} big steps   {a} cycle   {b} cancel"), 358, 440, 250)
+    G.printf(help, 358, help_y, 252)
+    G.setColor(UI.muted)
+    G.printf(I.prompt("Left/right change   {zoomout}/{zoomin} big steps   {a} cycle   {b} cancel"), 358, 442, 252)
   elseif self.screen == "logbook" then
     local app = self.app
     local lb = app.logbook
