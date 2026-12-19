@@ -2,6 +2,19 @@
 
 The version number lives in `src/version.lua`.
 
+## 0.30.0
+
+- New range art made with Gemini: photo-style ground, horizons, plants and targets at twice the resolution, with rock and scree on steep ground, drifting cloud shadows and finer hillside shading.
+- Fuller skies with two cloud layers, a soft sun glow and light shafts at dawn and sunset. Valley mist pools in the hollows, rain and dust slant with the wind, and a few sunlit motes drift on breezy clear days. Hawks circle overhead except in rain, snow or fog.
+- Targets stand on weathered stakes and A-frames in front of dirt backstops, with contact shadows. Wind flags became tapered windsocks.
+- On High detail the scope adds a light tint, edge softening and refractive heat shimmer. The picture is never warped against the reticle. Low detail skips the lens pass, the backstops and the airborne particles.
+- Rifle selection and the Workshop show the rifle on a gunsmith's bench. The bench screens share the new panel style.
+- Busy scenes reuse sound voices, up to 24 at once.
+- The illuminated centre dot in low light stays 2 px so it never hides a small plate.
+- Fixed menu clicks staying high-pitched after the Trophy Room.
+- The handheld package is 6.5 MB. Reference images stay out of it.
+- Every regression check now runs before a build is published. `sh tools/run_checks.sh` runs them locally.
+
 ## 0.29.1
 
 - In Settings, press Y or G to see About & Credits, the version and the simulation disclaimer.

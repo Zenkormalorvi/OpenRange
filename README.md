@@ -626,19 +626,24 @@ shadows and relief shading follow its height and direction. Venues with
 canyon walls (Red Canyon, Alpine Ridge) echo the shot. The sound of the wind
 rises and falls with the gusts. The terrain uses prebuilt grass, sandstone,
 sand and alpine textures. Each venue has its own horizon and vegetation.
-Look for windmills at Prairie Flats, red sandstone at Red Canyon, Joshua
-trees in the Mojave and pine stands on Alpine Ridge.
+Look for open grassland under distant mountains at Prairie Flats, red
+sandstone at Red Canyon, yucca in the Mojave and pine stands on Alpine
+Ridge. Steel and paper targets stand in front of dirt backstops.
 
 The light changes between sessions. You may see dawn, sunset, bright
 daylight, cloud cover or fog. Rain falls on the prairie, dust drifts
-through the canyon and desert, and snow falls in the mountains. These
-effects are cosmetic. On High, the clouds drift and plants sway.
+through the canyon and desert, and snow falls in the mountains. On a
+breezy clear day a few sunlit motes drift across the glass. These effects
+are cosmetic. On High, the clouds drift and plants sway, and the scope adds
+a slight tint and edge softening. Heat shimmer wavers the picture a little,
+as real mirage does, but the glass itself never warps it.
 
 Targets use bold edges at a distance and more detailed artwork up close.
 The number tags move aside if they would cover another target. If the
 handheld struggles, **Settings → Scenery detail → Low** thins the vegetation
 and reduces terrain detail while keeping the same target artwork.
-Low also skips airborne particles, cloud drift and foliage movement.
+Low also skips airborne particles, cloud drift, foliage movement, dirt
+backstops and the scope lens pass.
 
 Each session also draws its own temperature, station pressure, humidity
 and a wind that wanders, gusts, and differs between four zones downrange.
@@ -689,7 +694,11 @@ Added on top, and not from the library:
 
 ## Development
 
-Run the handheld checks from the root of this repository.
+Run every check from the root of this repository with
+`sh tools/run_checks.sh` (about 90 seconds; `QUICK=1` skips the long
+gameplay scenarios). It exits non-zero on any failure, and both the pull
+request check and the publish workflow run it. The individual commands
+follow.
 
 ```sh
 mkdir -p /tmp/shots
@@ -724,6 +733,10 @@ texlua tests/headless.lua . /tmp/shots tour_flow
 sh tools/build.sh
 python3 tools/check_release.py
 ```
+
+`check_release.py` also rejects a package over 10 MB or one holding
+anything but Lua, PNG, OGG and text files. Keep source and reference art
+outside `src/` (see `art-source/`).
 
 Other regression checks and captures follow.
 

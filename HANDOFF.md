@@ -2,7 +2,28 @@
 
 ## Current build
 
-v0.29.1. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
+v0.30.0. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
+
+## 0.30.0 art and lens
+
+The range art was redone with Gemini in Google AI Studio. Its reference
+images are in `art-source/gemini/`, outside `src/`, so they stay out of the
+package. `tools/range_art.py` and `tools/landscape.py` still make the 0.29
+art and would overwrite the 0.30 sheets in `src/art/`.
+
+- `src/scope_fx.lua` holds the terrain shader, the cached terrain heights and
+  shadows, and the lens pass (a 432 px canvas drawn through one shader). The
+  lens runs on High only. Do not add distortion to it: the reticle is drawn
+  on top afterwards and must line up with the scene.
+- `src/scope.lua` draws the dirt backstops (`berm_outline`). The visibility
+  test checks with `Scope.target_shapes` that no backstop covers a target
+  behind it.
+- `src/rifle_art.lua` draws the rifle on the bench in rifle selection and the
+  Workshop. `src/audio.lua` pools up to 24 voices; always set pitch on reuse.
+- `preview/` is Gemini's browser mock-up of the new look (`npm run dev`,
+  localhost only). It is not the game and is not packaged.
+- Run `sh tools/run_checks.sh` before merging. The publish workflow runs it
+  too, so a failing check now stops a release.
 
 ## Where to make changes
 
@@ -68,7 +89,12 @@ PortMaster publication. Check the candidate ZIP on the RG35XX Pro before merging
 
 ## Known issues and next priorities
 
-Physical RG35XX Pro and two-device verification for v0.29.1 are pending.
+Physical RG35XX Pro and two-device verification for v0.29.1 and v0.30.0
+are pending. For 0.30.0, nobody has measured the new art on the device yet,
+and the shaders have not been compiled outside LÖVE. Check that the game starts and the scope
+draws, then record FPS and the longest frame with the performance overlay
+at all four venues on High and Low, in rain, dust and snow. Texture memory
+for the art roughly doubled (about 15 MiB uncompressed, from 7.4).
 In Ten Rounds, check that the gold T2 arrows on the right change to
 brackets when T2 enters the view. Repeat with regular labels off.
 Headless drawing operation counts measure scripted rendering work. Use the
