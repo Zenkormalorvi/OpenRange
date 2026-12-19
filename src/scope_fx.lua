@@ -174,10 +174,10 @@ end
 ---------------------------------------------------------------------------
 -- 3. Single-Pass Riflescope Optics, Refractive Mirage & Filmic Tone-Map
 ---------------------------------------------------------------------------
--- Renders the scope interior to a compact square canvas (432x432 on High,
--- 320x320 on Low) and composites it in ONE fragment shader pass:
+-- Renders the scope interior to a square canvas (432x432, High detail only)
+-- and composites it in ONE fragment shader pass:
 --   * True refractive heat mirage driven by zone crosswind & lean angle
---   * Subtle peripheral barrel distortion & chromatic aberration (0 at center)
+--   * Subtle peripheral chromatic aberration (0 at center), no distortion
 --   * Natural DSLR ACES-filmic tone curve (prevents highlight clip, deepens shadow)
 --   * Dynamic eye-box shadow & anti-aliased machined scope bezel
 
@@ -207,9 +207,9 @@ vec4 effect(vec4 color, Image tex, vec2 uv, vec2 pixel) {
   }
   float r = sqrt(r2);
 
-  // Subtle barrel distortion only near the lens edge (center stays 1:1 true).
-  float dist_k = 1.0 + 0.048 * r2 * r2;
-  vec2 cuv = 0.5 + (p * dist_k) * 0.5;
+  // No barrel distortion: the reticle is drawn on top afterwards, so the
+  // scene must stay 1:1 with it all the way to the edge for holds to work.
+  vec2 cuv = uv;
 
   // Refractive heat mirage: multi-octave scrolling thermal waves along wind lean.
   if (u_mirage_str > 0.001) {
@@ -298,9 +298,12 @@ local saved_canvas
 local active_lens = false
 
 function FX.begin_lens(cx, cy, r, low)
+  -- Low detail is what Auto falls back to on slow frames: skip the extra
+  -- canvas pass entirely rather than drawing it smaller and stretching it.
+  if low then return false end
   local sh = optics_shader()
   if not sh then return false end
-  local target = low and 320 or (r * 2)
+  local target = r * 2
   local canvas = ensure_canvas(target)
   if not canvas then return false end
   saved_canvas = G.getCanvas and G.getCanvas() or nil

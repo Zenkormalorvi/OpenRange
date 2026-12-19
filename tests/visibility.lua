@@ -36,5 +36,47 @@ for _, v in ipairs(D.venues) do
     end
   end
 end
+-- A near target's dirt mound is drawn after the targets behind it. Its outer
+-- edge must not reach any farther target's face at 10x or 25x.
+local function inside(px, py, poly)
+  local c, n = false, #poly / 2
+  local j = n
+  for i = 1, n do
+    local xi, yi, xj, yj = poly[2*i-1], poly[2*i], poly[2*j-1], poly[2*j]
+    if (yi > py) ~= (yj > py) and px < (xj - xi) * (py - yi) / (yj - yi) + xi then c = not c end
+    j = i
+  end
+  return c
+end
+local mounds = 0
+for _, v in ipairs(D.venues) do
+  for seed = 1, 6 do
+    local w = W.new(v, seed)
+    for _, mag in ipairs({10, 25}) do
+      local faces, outlines = {}, {}
+      for _, tg in ipairs(w.targets) do faces[tg], outlines[tg] = Scope.target_shapes(w, tg, mag) end
+      for _, near in ipairs(w.targets) do
+        local poly = outlines[near]
+        if poly then
+          mounds = mounds + 1
+          for _, far in ipairs(w.targets) do
+            local f = faces[far]
+            if far ~= near and f.d > faces[near].d then
+              for i = 0, 4 do for j = 0, 4 do
+                if inside(f.x + f.w * i / 4, f.y + f.h * j / 4, poly) then
+                  bad = bad + 1
+                  print(string.format("%s seed %d %dx: T%d's mound covers T%d", v.id, seed, mag, near.n, far.n))
+                  goto next_far
+                end
+              end end
+            end
+            ::next_far::
+          end
+        end
+      end
+    end
+  end
+end
+assert(mounds > 0, "no mounds were checked")
 print(bad == 0 and "all targets visible" or (bad .. " blocked"))
 os.exit(bad == 0 and 0 or 1)

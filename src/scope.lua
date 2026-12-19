@@ -315,8 +315,30 @@ local BERM_COLS = {
   alpine  = { 0.38, 0.39, 0.37 },
 }
 
+-- Earthen mound outline behind a target, in screen pixels. xm and ym widen
+-- or raise it, yoff moves it down. Shared with the overlap test.
+local function berm_outline(gx, gy, w, h, seed, xm, ym, yoff)
+  local bw = math.max(w * 2.6, h * 2.2)
+  local bh = math.max(h * 1.12, w * 0.92)
+  local base_y = gy + math.max(1.5, bh * 0.16)
+  local s = (seed or 1) * 1.73
+  return {
+    gx - bw * 1.02 * xm, base_y + yoff,
+    gx - bw * 0.78 * xm, base_y - bh * (0.42 + 0.06 * sin(s + 1.1)) * ym + yoff,
+    gx - bw * 0.48 * xm, base_y - bh * (0.90 + 0.07 * sin(s + 2.3)) * ym + yoff,
+    gx - bw * 0.16 * xm, base_y - bh * (0.99 + 0.05 * cos(s + 0.7)) * ym + yoff,
+    gx + bw * 0.18 * xm, base_y - bh * (0.96 + 0.06 * sin(s + 3.4)) * ym + yoff,
+    gx + bw * 0.50 * xm, base_y - bh * (0.86 + 0.07 * cos(s + 1.9)) * ym + yoff,
+    gx + bw * 0.80 * xm, base_y - bh * (0.38 + 0.06 * sin(s + 4.2)) * ym + yoff,
+    gx + bw * 1.02 * xm, base_y + yoff,
+  }, bw, bh, base_y, s
+end
+
+-- Mounds are drawn for static targets at least this many pixels wide.
+local BERM_MIN_W = 3.5
+
 local function draw_berm(world, gx, gy, w, h, d, seed)
-  if cam.low or w < 3.5 then return end
+  if cam.low or w < BERM_MIN_W then return end
   local vid = world.venue and world.venue.id or "prairie"
   local bc = BERM_COLS[vid] or BERM_COLS.prairie
   local L, H = cam.light, cam.air.haze
@@ -324,23 +346,11 @@ local function draw_berm(world, gx, gy, w, h, d, seed)
   local r = bc[1] * L[1] + (H[1] - bc[1] * L[1]) * hf
   local g = bc[2] * L[2] + (H[2] - bc[2] * L[2]) * hf
   local b = bc[3] * L[3] + (H[3] - bc[3] * L[3]) * hf
-  local bw = math.max(w * 2.6, h * 2.2)
-  local bh = math.max(h * 1.12, w * 0.92)
-  local base_y = gy + math.max(1.5, bh * 0.16)
-  local s = (seed or 1) * 1.73
   -- Organic 9-point natural earthen mound profile (varies gently per target position)
   local function mound_poly(xm, ym, yoff)
-    return {
-      gx - bw * 1.02 * xm, base_y + yoff,
-      gx - bw * 0.78 * xm, base_y - bh * (0.42 + 0.06 * sin(s + 1.1)) * ym + yoff,
-      gx - bw * 0.48 * xm, base_y - bh * (0.90 + 0.07 * sin(s + 2.3)) * ym + yoff,
-      gx - bw * 0.16 * xm, base_y - bh * (0.99 + 0.05 * cos(s + 0.7)) * ym + yoff,
-      gx + bw * 0.18 * xm, base_y - bh * (0.96 + 0.06 * sin(s + 3.4)) * ym + yoff,
-      gx + bw * 0.50 * xm, base_y - bh * (0.86 + 0.07 * cos(s + 1.9)) * ym + yoff,
-      gx + bw * 0.80 * xm, base_y - bh * (0.38 + 0.06 * sin(s + 4.2)) * ym + yoff,
-      gx + bw * 1.02 * xm, base_y + yoff,
-    }
+    return (berm_outline(gx, gy, w, h, seed, xm, ym, yoff))
   end
+  local _, bw, bh, base_y, s = berm_outline(gx, gy, w, h, seed, 1, 1, 0)
   -- Soft outer soil halo blending mound smoothly into surrounding terrain
   G.setColor(r * 0.78, g * 0.76, b * 0.73, 0.34)
   G.polygon("fill", mound_poly(1.08, 1.06, 0.8))
@@ -366,18 +376,34 @@ local function draw_berm(world, gx, gy, w, h, d, seed)
   G.ellipse("fill", gx, base_y, bw * 0.96, math.max(1.5, bh * 0.16))
 end
 
-local function draw_target(world, tg, time, called)
+-- Screen position, size and ground point of a target at the current camera.
+local function target_geometry(world, tg)
   local cx, cy, d = proj(tg.x, tg.y, tg.z)
-  if not in_view(cx, cy, 60) then return end
   local k = cam.ppr / d
   local gx, gy = proj(tg.x, world:ground(tg.x, tg.z), tg.z)
-  local kind = tg.kind
   local w, h = math.max(1, tg.w * k), math.max(1, tg.h * k)
-  local post = math.max(1, 0.08 * k)
-  local px, py = cx, cy
   -- Prevent extreme vertical leg stilts on targets perched behind steep ridges.
   local max_leg = math.max(h * 1.85, 1.85 * k)
-  gy = math.min(gy, py + h * 0.5 + max_leg)
+  gy = math.min(gy, cy + h * 0.5 + max_leg)
+  return cx, cy, d, k, gx, gy, w, h
+end
+
+-- For tests: a target's face and the outer edge of its mound (nil if it has
+-- none) at the given magnification, looking straight downrange.
+function Scope.target_shapes(world, tg, mag)
+  cam.yaw, cam.pitch, cam.ppr = 0, 0, Scope.ppr(mag)
+  local cx, cy, d, _, gx, gy, w, h = target_geometry(world, tg)
+  local face = { x = cx - w / 2, y = cy - h / 2, w = w, h = h, d = d }
+  if tg.motion or w < BERM_MIN_W then return face, nil end
+  return face, (berm_outline(gx, gy, w, h, tg.n, 1.08, 1.06, 0.8))
+end
+
+local function draw_target(world, tg, time, called)
+  local cx, cy, d, k, gx, gy, w, h = target_geometry(world, tg)
+  if not in_view(cx, cy, 60) then return end
+  local kind = tg.kind
+  local post = math.max(1, 0.08 * k)
+  local px, py = cx, cy
   local paper = (kind == "ipsc" or kind == "walker")
   -- Graded dirt backstop berm behind static range positions (improves depth & dust spotting).
   if not tg.motion then
@@ -789,10 +815,9 @@ local function draw_reticle(mag, style)
     end
   end
   -- Centre dot: illuminated warm tactical red in low-light/overcast weather.
+  -- Kept to the usual 2 px so it never hides a small far plate.
   local wth = cam.weather
   if wth == "dawn" or wth == "sunset" or wth == "overcast" or wth == "rain" or wth == "fog" or wth == "snow" then
-    G.setColor(0.98, 0.24, 0.16, 0.42)
-    G.circle("fill", cx, cy, 3.2)
     G.setColor(1.0, 0.34, 0.22, 0.95)
     G.rectangle("fill", cx - 1, cy - 1, 2, 2)
   else
