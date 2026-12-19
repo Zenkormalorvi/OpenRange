@@ -71,6 +71,8 @@ const server = http.createServer((req, res) => {
   res.end("Not found");
 });
 
-server.listen(PORT, "0.0.0.0", () => {
-  console.log(`Open Range graphics preview server listening on http://0.0.0.0:${PORT}`);
+// Local only. Set HOST=0.0.0.0 to show the preview to other devices on your network.
+const HOST = process.env.HOST || "127.0.0.1";
+server.listen(PORT, HOST, () => {
+  console.log(`Open Range graphics preview server listening on http://${HOST}:${PORT}`);
 });

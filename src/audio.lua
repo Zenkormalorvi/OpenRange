@@ -196,7 +196,8 @@ function A.play(name, volume, pitch)
     active_voices[#active_voices + 1] = s
   end
   s:setVolume((volume or 1) * A.volume)
-  if pitch then s:setPitch(pitch) end
+  -- A pooled voice keeps the last pitch it played at, so always set one.
+  s:setPitch(pitch or 1)
   if s.seek then pcall(s.seek, s, 0) end
   s:play()
 end

@@ -105,6 +105,21 @@ Image.__index = Image
 function Image:setWrap() end
 function Image:setFilter(min, mag) self.min, self.mag = min, mag or min end
 function Image:setMipmapFilter() end
+-- Width and height come from the PNG header, read once when the file loads.
+function Image:getDimensions()
+  if self.w then return self.w, self.h end
+  local d = self.data
+  return d and d.w or 1, d and d.h or 1
+end
+function Image:getWidth() return (self:getDimensions()) end
+function Image:getHeight() local _, h = self:getDimensions() return h end
+local function png_size(png)
+  local function u32(i)
+    local a, b, c, d = png:byte(i, i + 3)
+    return ((a * 256 + b) * 256 + c) * 256 + d
+  end
+  return u32(17), u32(21)
+end
 local Mesh = {}
 Mesh.__index = Mesh
 function Mesh:setVertexMap(m) self.map = m end
@@ -122,10 +137,12 @@ love.graphics.newImage = function(data)
     assert(png:sub(1, 8) == "\137PNG\r\n\26\n", "Expected a PNG atlas: " .. data)
     if data:match("/ground%-") then
       tex_count = tex_count + 1
-      return setmetatable({id=tex_count, png=png}, Image)
+      local w, h = png_size(png)
+      return setmetatable({id=tex_count, png=png, w=w, h=h}, Image)
     end
     atlas_count = atlas_count + 1
-    return setmetatable({ atlas = atlas_count, png = png }, Image)
+    local w, h = png_size(png)
+    return setmetatable({ atlas = atlas_count, png = png, w = w, h = h }, Image)
   end
   tex_count = tex_count + 1
   return setmetatable({ id = tex_count, data = data }, Image)
@@ -140,6 +157,11 @@ love.graphics.newMesh = function(verts, mode, usage)
 end
 local written_tex = {}
 love.graphics.draw = function(obj, q, x, y, rotation, sx, sy)
+  -- A whole image (no quad) is drawn as one quad covering all of it.
+  if getmetatable(obj) == Image and obj.atlas and type(q) ~= "table" then
+    q, x, y, rotation, sx, sy = { x = 0, y = 0, w = obj.w, h = obj.h, sw = obj.w, sh = obj.h },
+      q, x, y, rotation, sx
+  end
   if getmetatable(obj) == Image and obj.atlas then
     assert(q and q.w and (rotation or 0) == 0, "Expected an unrotated atlas quad")
     ncalls = ncalls + 1

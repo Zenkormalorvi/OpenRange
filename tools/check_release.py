@@ -13,13 +13,19 @@ sources.append(root / "src/art/rivals.png")
 sources.append(root / "src/art/daily.png")
 sources.append(root / "src/art/campaign.png")
 sources.append(root / "src/music/trail.ogg")
-for art in ("road", "clubroom", "faces", "flora", "atmosphere", "prairie", "canyon", "alpine", "desert",
+for art in ("road", "clubroom", "workbench", "faces", "flora", "atmosphere", "prairie", "canyon", "alpine", "desert",
             "ground-prairie", "ground-canyon", "ground-alpine", "ground-desert"):
     sources.append(root / "src/art" / (art + ".png"))
 for directory in ("ob", "src"):
     sources.extend((root / directory).rglob("*.lua"))
 
 desktop = root / 'dist/openrange.love'
+# The handheld downloads this over Wi-Fi. Keep reference art outside src/.
+MAX_PACKAGE_MB = 10
+for package in (desktop, root / 'dist/openrange.zip'):
+    size_mb = package.stat().st_size / 2**20
+    if size_mb > MAX_PACKAGE_MB:
+        raise SystemExit(f"{package.name} is {size_mb:.1f} MB, over the {MAX_PACKAGE_MB} MB limit")
 with ZipFile(desktop) as game:
     source_info = game.read("SOURCE.txt")
     repo = "https://github.com/Zenkormalorvi/OpenRange"
@@ -30,6 +36,10 @@ with ZipFile(desktop) as game:
     elif first_line != f"Local build. Upstream project: {repo}" and not re.fullmatch(
             re.escape(repo) + r"/tree/[0-9a-f]{40}", first_line):
         raise SystemExit("Missing or incorrect source URL")
+    allowed = {".lua", ".png", ".ogg", ".md", ".txt", ""}
+    for info in game.infolist():
+        if Path(info.filename).suffix.lower() not in allowed:
+            raise SystemExit(f"Unexpected file in the game package: {info.filename}")
     for source in sources:
         name = source.relative_to(root).as_posix()
         if game.read(name) != source.read_bytes():
