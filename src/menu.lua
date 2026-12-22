@@ -816,25 +816,32 @@ end
 local function log_totals(app)
   local lb = app.logbook
   local hits = 0
-  local bands = { { "under 600 yd", 0, 600 }, { "600-1,000 yd", 600, 1000 }, { "1,000-1,500 yd", 1000, 1500 }, { "over 1,500 yd", 1500, 1e9 } }
+  local u = U.dist_unit()
+  local bands = { { "under 600 " .. u, 0, 600 }, { "600-1,000 " .. u, 600, 1000 }, { "1,000-1,500 " .. u, 1000, 1500 },
+    { "over 1,500 " .. u, 1500, 1e9 } }
   for _, b in ipairs(bands) do b.n, b.h = 0, 0 end
+  local rifles, known = {}, {}
+  for _, r in ipairs(app:all_rifles()) do rifles[#rifles + 1] = r; known[r.id] = true end
   local per = {}
   local ce, cs, cn = 0, 0, 0
   for _, e in ipairs(lb) do
     if e.hit then hits = hits + 1 end
     for _, b in ipairs(bands) do
-      if e.rng and e.rng >= b[2] and e.rng < b[3] then b.n = b.n + 1; if e.hit then b.h = b.h + 1 end end
+      local far = e.rng and U.dist_value(e.rng * B.M_PER_YD)
+      if far and far >= b[2] and far < b[3] then b.n = b.n + 1; if e.hit then b.h = b.h + 1 end end
     end
-    local p = per[e.rifle] or { n = 0, h = 0 }
+    local id = known[e.rifle] and e.rifle or "deleted"
+    local p = per[id] or { n = 0, h = 0 }
     p.n = p.n + 1; if e.hit then p.h = p.h + 1 end
-    per[e.rifle] = p
+    per[id] = p
     if e.call and e.eff and math.abs(e.eff) > 0.5 then
       ce = ce + math.abs(e.call - e.eff)
       cs = cs + (e.call - e.eff) * (e.eff >= 0 and 1 or -1)
       cn = cn + 1
     end
   end
-  return { bands = bands, per = per, hits = hits, calls = cn, err = ce, bias = cs, rifles = app:all_rifles() }
+  if per.deleted then rifles[#rifles + 1] = { id = "deleted", name = "Deleted rifles" } end
+  return { bands = bands, per = per, hits = hits, calls = cn, err = ce, bias = cs, rifles = rifles }
 end
 
 function M:draw()
@@ -872,7 +879,7 @@ function M:draw()
         D.book_mv(r), D.book_mv(r) * B.M_PER_FT) },
       { "Bullet", string.format("%d gr, %.3f in, %.2f in long", r.mass, r.dia, r.length) },
       { "Twist", string.format("1 in %g in (%s)", r.twist, (r.twist_dir or 1) > 0 and "right" or "left") },
-      { "Zero", string.format("%d yd", r.zero) },
+      { "Zero", U.dist(r.zero * B.M_PER_YD) },
       { "Sight height", string.format("%.2f in", r.sight) },
       { "Recoil", string.rep("|", math.floor(r.recoil + 0.5)) },
     }
@@ -892,7 +899,7 @@ function M:draw()
       G.printf(lock_note(self.app, r), 272, 394, 332)
     elseif self.opts.mode == "season" and not Season.fits(r) then
       G.setColor(UI.danger)
-      G.printf(string.format("Too slow for the season, which needs %d fps or more.", Season.MIN_FPS), 272, 394, 332)
+      G.printf("Too slow for the season, which needs " .. U.velocity(Season.MIN_FPS * B.M_PER_FT) .. " or more.", 272, 394, 332)
     end
     G.setColor(UI.muted)
     G.print(self.opts.mode == "season" and I.prompt("{a} choose season rifle   {b} back") or I.prompt("{a} choose   {b} back"), 272, 434)
@@ -925,8 +932,8 @@ function M:draw()
       local rows = {
         { "Bullet", r.bullet }, { "Ballistic coef.", string.format("%.3f %s", r.bc, r.drag) },
         r.hand and { "Load", (Load.case(r.hand.case).rimfire and "factory"
-          or Load.grains_text(Load.case(r.hand.case), r.mass, r.hand.charge)) .. string.format(", about %.0f fps", D.book_mv(r)) }
-          or { "Muzzle velocity", string.format("%.0f fps", r.mv) },
+          or Load.grains_text(Load.case(r.hand.case), r.mass, r.hand.charge)) .. ", about " .. U.velocity(D.book_mv(r) * B.M_PER_FT) }
+          or { "Muzzle velocity", U.velocity(r.mv * B.M_PER_FT) },
         { "Twist", string.format("1 in %g in (%s)", r.twist, (r.twist_dir or 1) > 0 and "right" or "left") },
       }
       local rowh = 20
@@ -1183,13 +1190,13 @@ function M:draw()
       G.print(b, 168, y)
       y = y + 16
     end
-    line("Longest hit", rec.longest_any and (rec.longest_any .. " yd") or "--")
+    line("Longest hit", rec.longest_any and U.dist(rec.longest_any * B.M_PER_YD) or "--")
     line("Best streak", tostring(rec.streak_best or 0))
     line("Total hits", tostring(c.counts.hits or 0))
     line("A-zone hits", tostring(c.counts.a_zone or 0))
     line("Gongs / poppers", string.format("%d / %d", c.counts.gongs or 0, c.counts.poppers or 0))
     line("Movers hit", tostring(c.counts.walkers or 0))
-    line("Best wind call", rec.call_err and string.format("off by %.1f mph", rec.call_err) or "--")
+    line("Best wind call", rec.call_err and "off by " .. U.speed(rec.call_err * B.MPS_PER_MPH) or "--")
     local lvl = Spotter.level(c.spotter_n)
     local nxt = Spotter.to_next(c.spotter_n)
     line("Spotter", Spotter.LEVEL_NAMES[lvl] .. (nxt and string.format(" (%d to go)", nxt) or ""))
@@ -1203,7 +1210,7 @@ function M:draw()
     G.setColor(0.95, 0.95, 0.9)
     for _, r in ipairs(app:all_rifles()) do
       local v = rec.longest and rec.longest[r.id]
-      if v then G.print(string.format("%-18s %d yd", r.name, v), 36, y); y = y + 15 end
+      if v then G.print(string.format("%-18s %s", r.name, U.dist(v * B.M_PER_YD)), 36, y); y = y + 15 end
     end
     panel(334, 20, 286, 440)
     G.setFont(Fonts.big)
@@ -1266,7 +1273,7 @@ function M:draw()
         G.printf((on and "< " or "") .. f.label(r, self.st) .. (on and " >" or ""), 130, y + 2, 186, "right")
       else
         G.setFont(Fonts.small)
-        G.print(i == Builder.N + 1 and "Save rifle" or (i == Builder.N + 2 and "Bench test (100 yd)" or "Cancel"), 30, y + 2)
+        G.print(i == Builder.N + 1 and "Save rifle" or (i == Builder.N + 2 and "Bench test (" .. U.dist(100 * B.M_PER_YD) .. ")" or "Cancel"), 30, y + 2)
         if i == Builder.N + 1 and owed > 0 then
           if owed > Shop.cash(self.app) then G.setColor(1, 0.55, 0.45) else G.setColor(0.62, 0.9, 0.62) end
           G.printf("buys " .. Shop.money(owed) .. " of parts", 130, y + 2, 186, "right")
@@ -1307,7 +1314,7 @@ function M:draw()
       G.print(string.format("Supersonic to  %s", pv.supersonic_to and (pv.full and "beyond " .. U.dist(pv.rows[#pv.rows].range)
         or U.dist(pv.supersonic_to)) or "-"), 358, 174)
       G.print(string.format("Barrel life  about %.0f rounds", pv.life), 358, 188)
-      G.print(string.format(r.hand and "Muzzle velocity  about %.0f fps" or "Muzzle velocity  %.0f fps", pv.mv or r.mv), 358, 202)
+      G.print((r.hand and "Muzzle velocity  about " or "Muzzle velocity  ") .. U.velocity((pv.mv or r.mv) * B.M_PER_FT), 358, 202)
       G.print(string.format("Accuracy  %.2f MOA    Weight  %.1f lb", pv.precision or r.precision, pv.weight or 0), 358, 216)
       local cost = string.format("%d", pv.cost or 0):reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
       G.print(string.format("Cost  $%s    Turrets track %+.1f%%", cost, (r.track or 0) * 100), 358, 230)
@@ -1392,11 +1399,12 @@ function M:draw()
     G.setColor(0.6, 0.66, 0.7)
     G.print("BY RIFLE", 36, y); y = y + 16
     G.setColor(0.9, 0.9, 0.86)
+    local gap = #t.rifles > 13 and 13 or 14   -- a full list still fits the panel
     for _, r in ipairs(t.rifles) do
       local p = t.per[r.id]
       if p then
         G.print(string.format("%-18s %3d / %-3d  %.0f%%", r.name, p.h, p.n, p.h / p.n * 100), 36, y)
-        y = y + 14
+        y = y + gap
       end
     end
     y = y + 4
@@ -1404,10 +1412,10 @@ function M:draw()
     G.print("WIND CALLS", 36, y); y = y + 16
     G.setColor(1, 0.78, 0.25)
     if cn > 0 then
-      G.print(string.format("%d calls, off by %.1f mph", cn, t.err / cn), 36, y); y = y + 15
+      G.print(string.format("%d calls, off by %s", cn, U.speed(t.err / cn * B.MPS_PER_MPH)), 36, y); y = y + 15
       local bias = t.bias / cn
       G.setColor(0.9, 0.9, 0.86)
-      G.print(math.abs(bias) < 0.7 and "No clear bias." or string.format("Tend to call it %s (%.1f mph).", bias < 0 and "too light" or "too strong", math.abs(bias)), 36, y)
+      G.print(math.abs(bias) < 0.7 and "No clear bias." or string.format("Tend to call it %s (%s).", bias < 0 and "too light" or "too strong", U.speed(math.abs(bias) * B.MPS_PER_MPH)), 36, y)
     else
       G.setColor(0.7, 0.72, 0.75)
       G.print("None yet. Use the calculator.", 36, y)
@@ -1419,8 +1427,8 @@ function M:draw()
     G.print("Recent shots", 310, 30)
     G.setFont(Fonts.small)
     G.setColor(0.6, 0.66, 0.7)
-    G.print("rifle", 310, 58); G.print("yd", 414, 58); G.print("result", 446, 58)
-    G.print("miss " .. U.angle_name(), 494, 58); G.print("mph", 574, 58)
+    G.print("rifle", 310, 58); G.print(U.dist_unit(), 414, 58); G.print("result", 446, 58)
+    G.print("miss " .. U.angle_name(), 494, 58); G.print(U.speed_unit(), 574, 58)
     G.setFont(Fonts.small)
     local sc = self.scroll or 0
     for row = 1, LOG_ROWS do
@@ -1428,16 +1436,16 @@ function M:draw()
       if not e then break end
       local yy = 72 + (row - 1) * 16
       G.setColor(e.hit and 0.6 or 0.92, e.hit and 1 or 0.7, e.hit and 0.6 or 0.65)
-      local rn = self.app:rifle_by_id(e.rifle).name:gsub("%.", ""):sub(1, 13)
+      local rn = self.app:rifle_name(e.rifle):gsub("%.", ""):sub(1, 13)
       G.print(rn, 310, yy)
-      G.print(e.rng and tostring(e.rng) or "--", 414, yy)
+      G.print(e.rng and string.format("%.0f", U.dist_value(e.rng * B.M_PER_YD)) or "--", 414, yy)
       G.print(e.hit and "HIT" or "miss", 450, yy)
       G.setColor(0.85, 0.85, 0.8)
       if e.up then
         G.print(string.format("%s %s  %s %s", e.up >= 0 and "U" or "D", U.ang(math.abs(e.up)),
           e.right >= 0 and "R" or "L", U.ang(math.abs(e.right))), 494, yy)
       end
-      if e.eff then G.print(string.format("%+.0f", e.eff), 578, yy) end
+      if e.eff then G.print(string.format(U.metric() and "%+.1f" or "%+.0f", U.speed_value(e.eff * B.MPS_PER_MPH)), 578, yy) end
     end
     G.setColor(0.6, 0.66, 0.7)
     G.setFont(Fonts.small)

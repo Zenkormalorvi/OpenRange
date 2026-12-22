@@ -1,6 +1,6 @@
 {
   "name": "open-range-preview",
-  "version": "0.31.0",
+  "version": "0.31.1",
   "private": true,
   "description": "Open Range handheld graphics upgrade preview and PortMaster build server",
   "scripts": {

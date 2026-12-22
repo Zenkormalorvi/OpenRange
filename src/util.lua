@@ -94,9 +94,13 @@ function U.length_small(m)
   if U.metric() then return string.format("%.0f cm", m * 100) end
   return string.format("%.1f in", m / B.M_PER_IN)
 end
-function U.velocity(mps)
-  if U.metric() then return string.format("%.0f m/s", mps) end
-  return string.format("%.0f fps", mps / B.M_PER_FT)
+function U.velocity(mps, digits)
+  if U.metric() then return string.format("%." .. (digits or 0) .. "f m/s", mps) end
+  return string.format("%." .. (digits or 0) .. "f fps", mps / B.M_PER_FT)
+end
+function U.energy(ftlb)
+  if U.metric() then return string.format("%.0f J", ftlb / 0.737562) end
+  return string.format("%.0f ft-lb", ftlb)
 end
 
 -- Clock position (1..12, halves) of a wind blowing FROM angle `from`

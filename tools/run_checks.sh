@@ -33,7 +33,7 @@ run perf "$LUA" tests/perf.lua .
 run visibility "$LUA" tests/visibility.lua .
 run solver sh -c "\"$LUA\" tests/compare.lua . > \"$out/solver.txt\" && python3 tests/check.py \"$out/solver.txt\""
 
-scenarios="score_flow handheld_hud controls checkpoints arcade_flow clubroom road
+scenarios="score_flow regressions handheld_hud controls checkpoints arcade_flow clubroom road
 handheld results guide season_menu season_flow daily_flow campaign_flow
 campaign_targets campaign_marker range_art atmosphere tour_flow"
 if [ -z "${QUICK:-}" ]; then

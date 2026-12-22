@@ -199,10 +199,21 @@ local function signed_text(v, pos, neg)
   return (v > 0 and pos or neg) .. " " .. U.ang(math.abs(v))
 end
 
+-- LÖVE clips in screen pixels, whatever the drawing is scaled by.
+local function clip(x, y, w, h)
+  if not G.setScissor then return end
+  local x1, y1 = x + w, y + h
+  if G.transformPoint then
+    x, y = G.transformPoint(x, y)
+    x1, y1 = G.transformPoint(x1, y1)
+  end
+  G.setScissor(x, y, x1 - x, y1 - y)
+end
+
 function Spot:draw_grid(x, y, w, h)
   panel(x, y, w, h)
   local cx, cy = x + w / 2, y + h / 2
-  if G.setScissor then G.setScissor(x + 2, y + 2, w - 4, h - 4) end
+  clip(x + 2, y + 2, w - 4, h - 4)
   G.setFont(Fonts.tiny)
   local range = math.floor(w / 2 / PX_PER_MIL)
   for m = -range, range do

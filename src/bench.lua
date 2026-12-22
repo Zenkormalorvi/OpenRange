@@ -288,7 +288,7 @@ local function text(s, x, y, color, font)
   G.print(s, x, y)
 end
 
-local function vel(fps) return U.velocity(fps * FPS) end
+local function vel(fps, digits) return U.velocity(fps * FPS, digits) end
 local function len(inches)
   if U.metric() then return string.format("%.1f cm", inches * 2.54) end
   return string.format("%.2f in", inches)
@@ -381,7 +381,7 @@ function Bench:draw_load(x, y, w, h)
   else
     row(1, "Load", "as saved")
     row(2, "Rated speed", vel(r.mv))
-    row(3, "Rated spread", string.format("%g fps SD", r.mv_sd))
+    row(3, "Rated spread", vel(r.mv_sd, 1) .. " SD")
   end
   row(5, "Barrel", string.format("%.0f%% worn, %d rounds", math.min(999, D.wear(r) * 100), math.floor(r.rounds or 0)))
 
@@ -397,9 +397,9 @@ function Bench:draw_load(x, y, w, h)
     text("Avg velocity", tx, y + 182, GREY)
     text(vel(res.v), tx + 84, y + 180, WHITE, Fonts.medium)
     text("Velocity SD", tx, y + 202, GREY)
-    text(string.format("%.1f fps", res.sd), tx + 84, y + 200, WHITE, Fonts.medium)
+    text(vel(res.sd, 1), tx + 84, y + 200, WHITE, Fonts.medium)
     text("Max spread", tx, y + 222, GREY)
-    text(string.format("%.0f fps", res.es), tx + 84, y + 222)
+    text(vel(res.es), tx + 84, y + 222)
   else
     text(I.prompt("Press {a} for a group."), tx, y + 140, GREY)
   end
@@ -448,8 +448,8 @@ function Bench:draw_group()
       local t = tests[#tests - k + 1]
       local col, row = (k - 1) % 2, math.floor((k - 1) / 2)
       local case = Load.case(t.case)
-      local s = string.format("%s  %s  %.2f MOA  %.0f fps  SD %.1f",
-        case and Load.grains_text(case, r.mass, t.charge) or "?", seat_text(t.seat), t.moa, t.v, t.sd)
+      local s = string.format("%s  %s  %.2f MOA  %s  SD %.1f",
+        case and Load.grains_text(case, r.mass, t.charge) or "?", seat_text(t.seat), t.moa, vel(t.v), U.metric() and t.sd * FPS or t.sd)
       text(s, 32 + col * 296, 385 + row * 15, t == best and { 0.6, 1, 0.65 } or WHITE)
     end
   end
@@ -555,8 +555,9 @@ function Bench:draw_ladder()
   end
   text(U.metric() and "squares 2.5 cm" or "1 in squares", x + 6, y + h - 15, { 0.3, 0.28, 0.24 }, Fonts.tiny)
 
-  chart(self, l, means, "v", 58, 162, "VELOCITY (fps) BY CHARGE STEP",
-    function(v) return string.format("%.0f", v) end, function(d) return string.format("%+.0f", d) end)
+  chart(self, l, means, "v", 58, 162, "VELOCITY (" .. (U.metric() and "m/s" or "fps") .. ") BY CHARGE STEP",
+    function(v) return string.format("%.0f", U.metric() and v * FPS or v) end,
+    function(d) return U.metric() and string.format("%+.1f", d * FPS) or string.format("%+.0f", d) end)
   chart(self, l, means, "y", 224, 134, "HEIGHT ON PAPER (" .. (U.metric() and "cm" or "in") .. ")",
     function(v) return string.format("%+.1f", U.metric() and v * 2.54 or v) end,
     function(d) return (string.format("%+.1f", U.metric() and d * 2.54 or d):gsub("^([+-])0%.", "%1.")) end)

@@ -296,12 +296,15 @@ function S.fire(rifle, world, settings, aim, dial, rng, called, cond)
   for _, c in ipairs(cands) do ranges[#ranges + 1] = c.rho; tag[c.rho] = c end
   table.sort(ranges)
 
-  local ok, pts = pcall(B.trajectory, shot, ranges)
-  if not ok then
-    -- The solver stopped (e.g. the bullet no longer closes on the line of
-    -- sight); keep what can be shown.
-    pts = {}
-  end
+  local solver
+  local ok, pts = pcall(function()
+    solver = B.new_solver(shot)
+    return solver:run(ranges)
+  end)
+  -- A slow bullet falls out of the solver's reach before the far end of the
+  -- range. It has met the ground or a plate long before that, so keep the
+  -- part that was flown.
+  if not ok then pts = solver and solver.out or {} end
 
   -- Shot-frame (muzzle origin) to world (eye origin).
   local sa, ca = math.sin(pitch), math.cos(pitch)
@@ -338,8 +341,10 @@ function S.fire(rifle, world, settings, aim, dial, rng, called, cond)
       local bx, bz = math.cos(tg.bearing), math.sin(tg.bearing)
       -- A moving target is where it will be when the bullet arrives.
       local tx, tz = world:target_pos(tg, (world.time or 0) + p.time)
+      -- Walking along a slope also takes it up or down.
+      local rise = tg.motion and world:ground(tx, tz) - world:ground(c.tx, c.tz) or 0
       local lat = (wx - tx) * (-bz) + (wz - tz) * bx
-      local vert = y - tg.y
+      local vert = y - (tg.y + rise)
       local hit = Targets.test(tg, lat, vert, settings.forgiving and 1.3 or 1)
       if not impact and hit then
         impact = { kind = "target", target = tg, t = p.time, x = wx, y = y, z = wz, lat = lat, vert = vert,
@@ -348,7 +353,7 @@ function S.fire(rifle, world, settings, aim, dial, rng, called, cond)
       if (called and tg == called) or (not called and (not call or c.off < call.off)) then
         local moved = (tx - c.tx) * (-bz) + (tz - c.tz) * bx
         call = { target = tg, rho = c.rho, off = c.off, up = vert / c.rho * 1000, right = lat / c.rho * 1000,
-          tx = c.tx, ty = tg.y, tz = c.tz, moved = moved }
+          tx = c.tx, ty = tg.y, tz = c.tz, moved = moved, rise = rise }
       end
     end
   end
@@ -412,7 +417,8 @@ function S.analyze(rifle, world, settings, res)
   -- Whatever is left is what the dialled solution did not cancel.
   -- A moving target walks out from under the bullet: that is a cause too.
   local move_h = (c.moved and c.moved ~= 0) and -c.moved / rho * 1000 or nil
-  local dial_v = c.up - (hold_v + wind_v + cor_v + cant_v + rifle_v + track_v)
+  local move_v = move_h and -(c.rise or 0) / rho * 1000 or 0
+  local dial_v = c.up - (hold_v + wind_v + cor_v + cant_v + rifle_v + move_v + track_v)
   local dial_h = c.right - (hold_h + wind_h + cor_h + cant_h + rifle_h + spin_h + (move_h or 0) + track_h)
 
   local rows = {
@@ -422,7 +428,7 @@ function S.analyze(rifle, world, settings, res)
   if settings.spin then rows[#rows + 1] = { key = "spin", name = "Spin drift", v = 0, h = spin_h } end
   if inp.shot.earth then rows[#rows + 1] = { key = "cor", name = "Coriolis", v = cor_v, h = cor_h } end
   if inp.shot.cant and inp.shot.cant ~= 0 then rows[#rows + 1] = { key = "cant", name = "Rifle cant", v = cant_v, h = cant_h } end
-  if move_h then rows[#rows + 1] = { key = "move", name = "Target moved", v = 0, h = move_h } end
+  if move_h then rows[#rows + 1] = { key = "move", name = "Target moved", v = move_v, h = move_h } end
   if track_v ~= 0 or track_h ~= 0 then rows[#rows + 1] = { key = "track", name = "Scope tracking", v = track_v, h = track_h } end
   rows[#rows + 1] = { key = "rifle", name = "Rifle and load", v = rifle_v, h = rifle_h }
   rows[#rows + 1] = { key = "dial", name = "Dialed solution", v = dial_v, h = dial_h }

@@ -222,11 +222,13 @@ function N:handle(msg, ip, port)
   if self.role == "host" and kind == "find" and f[3] == self.code and read_version(f[5]) ~= self.version then
     return self:turn_away(ip, port, read_version(f[5]))
   end
-  self.since_rx = 0
+  -- Only the other player keeps the link alive, not a third device nearby.
+  if ip == self.peer_ip then self.since_rx = 0 end
   if self.role == "host" then
     if kind == "find" and f[3] == self.code then
       if not self.peer_ip or self.peer_ip == ip then
         self.peer_ip, self.peer_port, self.peer_name = ip, port, f[4]
+        self.since_rx = 0
         self.refused = nil
         if self.state == "waiting" then self.state = "linked" end
         self:send(pack("here", self.code, self.name, self.version))
@@ -253,6 +255,7 @@ function N:handle(msg, ip, port)
         return
       end
       self.peer_ip, self.peer_port, self.peer_name = ip, port, f[4]
+      self.since_rx = 0
       self.state = "linked"
       self:send(pack("find", self.code, self.name, self.version))
     elseif ip == self.peer_ip then

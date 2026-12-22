@@ -581,7 +581,8 @@ local function wind_landing_tolerance(start, finish, boundary)
 end
 
 -- Trajectory points at the given distances along the line of sight
--- (ascending, metres).
+-- (ascending, metres). If the flight cannot be finished this raises an error;
+-- the points reached before that stay in self.out.
 function Solver:run(ranges)
   local v0 = self.shot.mv
   local b = self.bore
@@ -594,6 +595,7 @@ function Solver:run(ranges)
   local wind_to = next_start(k)
   local h = 1e-4
   local out = {}
+  self.out = out
   local ti = 1
   if ranges[1] and ranges[1] <= 0 then
     out[1] = self:point(s, t, 0, k)

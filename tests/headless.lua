@@ -50,6 +50,7 @@ love.graphics = {
   pop = function() tf = table.remove(stack) end,
   translate = function(x, y) tf.tx = tf.tx + x * tf.s; tf.ty = tf.ty + y * tf.s end,
   scale = function(s) tf.s = tf.s * s end,
+  transformPoint = function(x, y) return X(x), Y(y) end,
   origin = function() tf = { tx = 0, ty = 0, s = 1 } end,
   rectangle = function(mode, x, y, w, h, rx)
     ncalls = ncalls + 1
@@ -381,7 +382,8 @@ function scripts.tour()
   press("start"); capture("13_pause")
   press("dpdown"); press("dpdown"); press("dpdown"); press("a"); capture("14_settings")
   press("b"); step(2)
-  assert(app.scene == sc, "did not return to the range")
+  assert(app.scene == sc and sc.pause, "did not return to the pause menu")
+  press("b")
   -- Units: metric + MIL, DOPE again.
   app.settings.units = "m_mil"; app:apply_settings(); sc:settings_changed()
   press("y"); capture("15_dope_metric"); press("y")
@@ -4565,6 +4567,10 @@ local function guide_checks(module)
   end
   require(module)(app, screen, step, press)
   assert(atlas_count == 1 and quad_count == 5 and tex_count == 0, "art should be reused without terrain")
+end
+
+function scripts.regressions()
+  require("tests.regressions")(app, capture, step, press, { files = files, aim_at = aim_at })
 end
 
 function scripts.score_flow() require("tests.score_flow")(app, capture, step, press) end

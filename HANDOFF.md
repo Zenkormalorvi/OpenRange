@@ -2,7 +2,26 @@
 
 ## Current build
 
-v0.31.0. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
+v0.31.1. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
+
+## 0.31.1 bug fixes
+
+`tests/regressions.lua` has a check for each fix; all of them fail on 0.31.0.
+
+- `Solver:run` leaves the points it reached in `self.out` when it raises an
+  error. `S.fire` keeps them. The error itself is unchanged.
+- `R:bank` closes whatever is finished but not signed off. `R:leave` and
+  `love.quit` both call it. Do not record results anywhere else on the way out.
+- `career.season.open` holds the event being shot: `{ k, you, r }`. It is
+  written when the clock starts, on each scoring hit and at the end of a stage,
+  and `app:settle_season` turns it into a result at the next start. A crash or a
+  flat battery therefore also ends the event with the score so far.
+- `love.update` calls `R:run_behind` while Settings covers a Wi-Fi match.
+- Still in yards on purpose: the scoring rule, build goals, badges and the
+  written notes on rifles and challenges.
+- Check on the device: a season hit now writes the save file. Look for a stall
+  on impact with the performance overlay. Also close the game with the system
+  shortcut in the middle of a season event and start it again.
 
 ## 0.31.0 OpenBallistics 0.13.0
 
@@ -109,8 +128,8 @@ PortMaster publication. Check the candidate ZIP on the RG35XX Pro before merging
 
 ## Known issues and next priorities
 
-Physical RG35XX Pro and two-device verification for v0.29.1, v0.30.0
-and v0.31.0 are pending. For 0.30.0, nobody has measured the new art on the device yet,
+Physical RG35XX Pro and two-device verification for v0.29.1, v0.30.0,
+v0.31.0 and v0.31.1 are pending. For 0.30.0, nobody has measured the new art on the device yet,
 and the shaders have not been compiled outside LÖVE. Check that the game starts and the scope
 draws, then record FPS and the longest frame with the performance overlay
 at all four venues on High and Low, in rain, dust and snow. Texture memory

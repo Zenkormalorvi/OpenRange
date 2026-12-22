@@ -273,6 +273,7 @@ function R:go_live()
   if self.season then
     self.season_live = true
     self.previous_result, self.story = nil, nil
+    self:season_mark()
   end
   -- On a PRS stage you start by getting onto the first prop.
   if m.stages[m.i].legs then self.settle = 0 end
@@ -364,6 +365,14 @@ function R:finish_match()
   end
 end
 
+-- Once its clock has started a season event counts. The score so far goes in
+-- the save file, because a handheld can close the game without telling it.
+function R:season_mark()
+  if not self:season_open() then return end
+  local m = self.match
+  self.app:mark_season(self.season, self.event, m.score + (m.state == "live" and m.stage_points or 0), self.rivals)
+end
+
 function R:season_record(score)
   if self.season_info then return end
   self.season_info = self.app:record_season(self.season, self.event, score, self.rivals)
@@ -372,10 +381,32 @@ end
 -- True once leaving would end a season event with the score as it stands.
 function R:season_open() return self.season ~= nil and self.season_live == true and self.season_info == nil end
 
+-- Keeps a result that is finished but not signed off, and closes a season
+-- event that has started. Called on the way out, by the menu or by closing
+-- the game.
+function R:bank()
+  local m = self.match
+  local final = m ~= nil and m.state == "done" and m.i >= #m.stages
+  if self.campaign then
+    if final then self:finish_match()
+    elseif self.drill and self.drill.state == "done" then Campaign.finish(self) end
+  elseif self:season_open() then
+    local score = m.score + (m.state == "live" and m.stage_points or 0)
+    if final and self.mode == "prs" then self.app:record_prs(self.venue.id, self.preset.id, score)
+    else self.app:add_points(self.mode == "prs" and score * 2 or score, "Season event") end
+    self:season_record(score)
+  elseif final and not self.season then
+    m.state = "summary"
+    self:finish_match()
+  end
+end
+
 -- Back to the title (or the season); ends a Wi-Fi session politely.
 function R:leave()
+  self:bank()
   if self.postcard then return self.app:go_postcards(self.postcard) end
   if self.campaign then
+    if self.campaign.finished then return end   -- its result is on screen
     if self.mode == "range" and self.hits > 0 then return Campaign.finish(self) end
     return self.app:go_campaign(self.campaign.index)
   end
@@ -386,13 +417,6 @@ function R:leave()
     if self.previous_result and not self.season_live then
       A.clear()
       return self.app:set_scene(self.previous_result)
-    end
-    -- Once the clock has started the event counts, finished or not.
-    if self:season_open() then
-      local m = self.match
-      local score = m.score + (m.state == "live" and m.stage_points or 0)
-      self.app:add_points(self.mode == "prs" and score * 2 or score, "Season event")
-      self:season_record(score)
     end
     return self.app:go_season()
   end
@@ -440,6 +464,7 @@ function R:end_stage(reason)
   self.moving, self.settle = nil, nil
   m.results[m.i] = { hits = m.stage_hits, points = m.stage_points, of = #m.stages[m.i].seq }
   m.score = m.score + m.stage_points
+  self:season_mark()
 end
 
 -- Stage time is real playing time, independent of camera effects and the
@@ -913,6 +938,8 @@ function R:resolve(fl)
     end
     if m.state == "live" and not self.duel and m.seq_i > #m.stages[m.i].seq and m.pending == 0 then
       self:end_stage("complete")
+    elseif scored then
+      self:season_mark()
     end
   end
 end
@@ -1162,6 +1189,24 @@ function R:versus_events()
   end
 end
 
+-- A duel's clock belongs to both players. It runs on behind the pause menu
+-- and Settings; other modes stand still there.
+function R:duel_clock(elapsed)
+  local m, d = self.match, self.duel
+  if m.state == "live" then
+    m.time_left = math.max(0, m.time_left - elapsed)
+  elseif m.state == "break" then
+    d.break_t = d.break_t - elapsed
+    if d.break_t <= 0 then self:duel_next_round() end
+  end
+end
+
+-- One frame of a Wi-Fi match while this player is in a menu.
+function R:run_behind(dt, elapsed)
+  self:pump_versus(dt)
+  if self.duel then self:duel_clock(elapsed or dt) end
+end
+
 -- Keeps the Wi-Fi session going (also while the pause menu is open).
 function R:pump_versus(dt)
   local v, m = self.versus, self.match
@@ -1219,7 +1264,10 @@ end
 function R:update(dt, elapsed)
   elapsed = elapsed or dt
   self:pump_versus(dt)
-  if self.pause then return self:update_pause(dt) end
+  if self.pause then
+    if self.duel then self:duel_clock(elapsed) end
+    return self:update_pause(dt)
+  end
   if self.arcade and require("src.arcade").tick(self) then return end
   if self.finish_choice then
     if I.pressed("a") then return self:leave() end
@@ -1276,8 +1324,7 @@ function R:update(dt, elapsed)
     elseif m.state == "live" then
       tick_stage(self, elapsed)
     elseif m.state == "break" then
-      self.duel.break_t = self.duel.break_t - elapsed
-      if self.duel.break_t <= 0 then self:duel_next_round() end
+      self:duel_clock(elapsed)
     elseif m.state == "done" then
       if I.pressed("a") and #self.flights == 0 then
         I.consume("a")
@@ -1633,8 +1680,7 @@ function R:update_pause(dt)
     if p.sel == 1 then self.pause = nil
     elseif p.sel == 3 then p.view = "summary"
     elseif p.sel == 4 then
-      self.app:open_settings(self)
-      self.pause = nil
+      self.app:open_settings(self)   -- and back to this menu
     elseif p.sel == 5 then p.view = "controls"
     elseif p.sel == saveRow then return Checkpoint.save(self)
     else self:leave() end
@@ -1648,6 +1694,7 @@ function R:settings_changed()
   local click = U.click_mil()
   self.dial_e = U.round(self.dial_e / click) * click
   self.dial_w = U.round(self.dial_w / click) * click
+  if self.overlay == "calc" then self:calc_solve() end
   -- A season's rivals get the help you do. Before the clock starts that is
   -- what is set now; after, the most that has been set during the event.
   if self.season and not self.season_info then
@@ -1655,6 +1702,7 @@ function R:settings_changed()
     if help.wobble ~= self.help.wobble or help.forgiving ~= self.help.forgiving then
       self.help = help
       self.rivals = Season.field(self, self.event, help)
+      self:season_mark()
     end
   end
 end
@@ -1774,8 +1822,8 @@ function R:draw_hud()
     if #d.errs > 0 then
       local sum = 0
       for _, e in ipairs(d.errs) do sum = sum + e end
-      value(string.format("%.1f", sum / #d.errs), RX, 280)
-      label(U.speed_unit() == "mph" and "mph avg" or "avg (mph)", RX + 2, 308)
+      value(string.format("%.1f", U.speed_value(sum / #d.errs * B.MPS_PER_MPH)), RX, 280)
+      label(U.speed_unit() .. " avg", RX + 2, 308)
     else
       value("--", RX, 280, { 0.4, 0.4, 0.4 })
     end
@@ -1914,7 +1962,10 @@ function R:draw_dope()
   G.setColor(0.6, 0.66, 0.7)
   G.print(U.dist_unit(), x + 8, y + 24)
   G.print("Elev", x + 52, y + 24)
-  G.print("Wind10", x + 96, y + 24)
+  -- The card is solved for 10 mph. Metric shooters hold for 5 m/s.
+  local metric = U.metric()
+  local wk = metric and 5 / (10 * B.MPS_PER_MPH) or 1
+  G.print(metric and "Wind5" or "Wind10", x + 96, y + 24)
   G.print("TOF", x + 152, y + 24)
   for i, r in ipairs(rows) do
     local yy = y + 28 + i * RH
@@ -1922,11 +1973,11 @@ function R:draw_dope()
     G.setColor(sub and 1 or 0.92, sub and 0.65 or 0.92, sub and 0.5 or 0.88)
     G.print(string.format("%4.0f", U.dist_value(r.range)), x + 8, yy)
     G.print(U.ang(r.elev), x + 52, yy)
-    G.print(U.ang(r.wind10), x + 100, yy)
+    G.print(U.ang(r.wind10 * wk), x + 100, yy)
     G.print(string.format("%.2f", r.tof), x + 152, yy)
   end
   G.setColor(0.55, 0.6, 0.65)
-  G.print("Wind10: hold per 10 mph full value", x + 8, y + h - 14)
+  G.print(metric and "Wind5: hold per 5 m/s full value" or "Wind10: hold per 10 mph full value", x + 8, y + h - 14)
 end
 
 function R:draw_list()
@@ -2499,7 +2550,7 @@ function R:draw_calc()
       { "Flight time", string.format("%.2f s", sol.tof) },
       { "Velocity", U.velocity(sol.vel) },
       { "Mach", string.format("%.2f%s", sol.mach or 0, (sol.mach or 9) < 1.2 and "  transonic" or "") },
-      { "Energy", string.format("%.0f ft-lb", sol.energy) },
+      { "Energy", U.energy(sol.energy) },
     }
     for i, r in ipairs(out) do
       local yy = y + 128 + (i - 1) * 21
@@ -2585,15 +2636,15 @@ function R:draw_summary()
     local ab, bias = 0, 0
     for _, c in ipairs(calls) do ab = ab + math.abs(c.err); bias = bias + c.strength end
     ab, bias = ab / #calls / B.MPS_PER_MPH, bias / #calls / B.MPS_PER_MPH
-    G.print(string.format("Wind calls: %d, off by %.1f mph on average", #calls, ab), x + 14, yy)
+    G.print(string.format("Wind calls: %d, off by %s on average", #calls, U.speed(ab * B.MPS_PER_MPH)), x + 14, yy)
     yy = yy + 20
     G.setFont(Fonts.small)
     G.setColor(0.85, 0.85, 0.8)
     if math.abs(bias) < 0.7 then
       G.print("No clear bias. Your reads are balanced.", x + 14, yy)
     else
-      G.print(string.format("You tend to call the wind %s by about %.1f mph.", bias < 0 and "too light" or "too strong",
-        math.abs(bias)), x + 14, yy)
+      G.print(string.format("You tend to call the wind %s by about %s.", bias < 0 and "too light" or "too strong",
+        U.speed(math.abs(bias) * B.MPS_PER_MPH)), x + 14, yy)
     end
     yy = yy + 16
   else
@@ -2615,12 +2666,12 @@ function R:draw_drill_overlay()
   if not d or d.state ~= "done" then return end
   local y = result_card(self, "Wind Drill complete", 4, self.campaign and "{a} Mission results" or "{a} Back to title")
   if d.mean_err then
-    G.print(string.format("Wind calls off by %.1f mph on average", d.mean_err), 58, y)
+    G.print(string.format("Wind calls off by %s on average", U.speed(d.mean_err * B.MPS_PER_MPH)), 58, y)
     local b = 0
     for _, v in ipairs(d.strength) do b = b + v end
     b = b / #d.strength
     if math.abs(b) < 0.7 then G.print("No clear bias.", 58, y + ROW)
-    else G.print(string.format("You called the wind %s by about %.1f mph.", b < 0 and "too light" or "too strong", math.abs(b)), 58, y + ROW) end
+    else G.print(string.format("You called the wind %s by about %s.", b < 0 and "too light" or "too strong", U.speed(math.abs(b) * B.MPS_PER_MPH)), 58, y + ROW) end
   else
     G.print(I.prompt("No wind calls recorded (use the calculator, {y})."), 58, y)
   end
@@ -2628,7 +2679,7 @@ function R:draw_drill_overlay()
   G.print(award .. string.format("Drill award    %d points", d.points or 0), 58, y + ROW * 2)
   G.setFont(Fonts.medium)
   G.setColor(0.74, 0.8, 0.84)
-  G.print("Under 1.5 mph average error earns a bonus.", 58, y + ROW * 3)
+  G.print("Under " .. U.speed(1.5 * B.MPS_PER_MPH) .. " average error earns a bonus.", 58, y + ROW * 3)
 end
 
 function R:draw()

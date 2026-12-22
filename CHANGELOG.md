@@ -2,6 +2,23 @@
 
 The version number lives in `src/version.lua`.
 
+## 0.31.1
+
+- The .22 LR works at Prairie Flats, the canyon and the Mojave again. Its shots used to disappear there without a hit, a splash or a call. The same went for very slow or draggy Workshop loads.
+- Opening Settings during a Wi-Fi match no longer drops the other player.
+- Quitting from the last scorecard of a match, PRS course, challenge or mission now keeps the result.
+- A Season event counts as soon as its clock starts, even if the game is closed or the battery runs out. The score so far is saved, and the title screen shows what was recorded.
+- Progress is saved when the device goes to sleep.
+- Closing Settings in the middle of a stage returns to the pause menu instead of starting the clock.
+- An open calculator follows a changed setting straight away.
+- Pausing a Wi-Fi duel no longer stops its round clock.
+- A lost Wi-Fi player is noticed even when a third device is searching nearby.
+- Walking targets on a slope are scored at the height they have when the bullet arrives, up to 27 cm from where they were at the shot.
+- Shots with a deleted Workshop rifle say so in the Logbook instead of showing as a 6.5 Creedmoor.
+- Metric units now cover the Logbook, records, venue cards, wind calls, Workshop and load bench. In metric the DOPE card shows wind holds per 5 m/s.
+- The spotter's picture is clipped correctly on screens other than 640x480.
+- Both players need this version for Wi-Fi play.
+
 ## 0.31.0
 
 - Caught up with OpenBallistics 0.13.0. Its flight solver gives the same results as the version the game was built on, so drops and wind holds stay as they were.

@@ -97,9 +97,9 @@ Builder.fields = {
       if Load.case(r.hand.case).rimfire then r.hand.charge = 0 end
     end },
   { name = "Powder charge", help = function(r)
-      if not r.hand then return "Saved load: " .. string.format("%.0f fps, %g fps SD.", r.load_mv or r.mv, r.mv_sd) .. " Change this to handload it instead." end
+      if not r.hand then return "Saved load: " .. U.velocity((r.load_mv or r.mv) * B.M_PER_FT) .. ", " .. U.velocity(r.mv_sd * B.M_PER_FT, 1) .. " SD." .. " Change this to handload it instead." end
       if Load.case(r.hand.case).rimfire then return "Rimfire ammunition comes loaded: there is nothing to adjust." end
-      return string.format("Book velocity %.0f fps. Hot loads wear the barrel faster. The speed spread and the nodes only show at the bench.", D.book_mv(r))
+      return "Book velocity " .. U.velocity(D.book_mv(r) * B.M_PER_FT) .. ". Hot loads wear the barrel faster. The speed spread and the nodes only show at the bench."
     end,
     label = function(r)
       if not r.hand then return "(as saved)" end
