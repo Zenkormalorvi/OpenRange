@@ -26,7 +26,7 @@ run() {
 }
 
 for t in storage tour_model season_story season_book daily_history local_cup \
-         controller campaign audio_pool; do
+         controller campaign audio_pool spin_drift; do
     run "$t" "$LUA" "tests/$t.lua"
 done
 run perf "$LUA" tests/perf.lua .

@@ -2,6 +2,14 @@
 
 The version number lives in `src/version.lua`.
 
+## 0.31.0
+
+- Caught up with OpenBallistics 0.13.0. Its flight solver gives the same results as the version the game was built on, so drops and wind holds stay as they were.
+- Spin drift now comes from measured bullet data for the .308 Winchester, the .50 BMG and Workshop bullets close to them in diameter and length. The .308 drifts less than before: about 10 in instead of 13 in at 1,000 yd in standard air. The .50 BMG drifts about 5 in instead of 6 in.
+- The other rifles keep the earlier formula, because no measured bullet is close enough to theirs.
+- The DOPE card, calculator, debrief and ghost line all follow the new numbers. For a .308 or .50 BMG, read the drift again instead of holding from memory.
+- Both players need this version for Wi-Fi play.
+
 ## 0.30.0
 
 - New range art made with Gemini: photo-style ground, horizons, plants and targets at twice the resolution, with rock and scree on steep ground, drifting cloud shadows and finer hillside shading.

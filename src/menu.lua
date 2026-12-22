@@ -57,7 +57,7 @@ M.SETTINGS = {
   { key = "coriolis", name = "Coriolis", values = { true, false }, labels = { "On", "Off" },
     help = "Earth rotation, from the venue's latitude and your heading." },
   { key = "spin", name = "Spin drift", values = { true, false }, labels = { "On", "Off" },
-    help = "Litz's spin drift with Miller stability (right-hand twist)." },
+    help = "The spinning bullet drifts sideways. Uses measured bullet data where it fits, Litz's formula otherwise." },
   { key = "trace", name = "Bullet trace", values = { true, false }, labels = { "On", "Off" } },
   { key = "labels", name = "Plate numbers", values = { true, false }, labels = { "On", "Off" } },
   { key = "swap_ab", name = "Swap A/B", values = { false, true }, labels = { "Off", "On" },
