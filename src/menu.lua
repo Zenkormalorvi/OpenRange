@@ -26,6 +26,8 @@ local SeasonMenu = require("src.season_menu")
 local Daily = require("src.daily_menu")
 local History = require("src.daily_history")
 local Challenges = require("src.challenge_menu")
+local Campaign = require("src.campaign")
+local Modes = require("src.modes")
 local G = love.graphics
 
 local M = {}
@@ -50,7 +52,8 @@ M.SETTINGS = {
     labels = { "Calculator", "DOPE card", "None" },
     help = "Calculator: live solution for any range, angle and wind. DOPE card: a fixed table printed at the start. None: you do the work (a rangefinder and the weather meter remain)." },
   { key = "career_locks", name = "Career locks", values = { true, false }, labels = { "On", "Off (all open)" },
-    help = "On: points unlock rifles and venues and pay for parts. Off: all open and free." },
+    help = Modes.all and "On: points unlock rifles and venues and pay for parts. Off: all open and free."
+      or "On: career points unlock the Range Day venues. Off: every venue is open." },
   { key = "detail", name = "Scenery detail", values = { "auto", "high", "low" }, labels = { "Auto", "High", "Low (faster)" },
     help = "Auto adjusts scenery to keep play smooth. Choose Low for the lightest workload." },
   { key = "sway", name = "Wobble", values = { "real", "low", "off" }, labels = { "Realistic", "Low", "Off" } },
@@ -85,6 +88,9 @@ end
 
 local LOG_ROWS = 22
 
+-- Every rifle is open in Range Day. Elsewhere career points unlock them.
+function M:rifle_open(r) return self.opts.mode == "range" or self.app:unlocked(r) end
+
 M.VS_MODES = {
   { id = "score", name = "Score duel", info = "Both of you shoot the same six targets in the same weather. The higher score wins." },
   { id = "spotter", name = "Spotter and shooter", info = "One shoots with only a DOPE card. The other sees where each round lands, reads the wind and calls corrections." },
@@ -117,6 +123,23 @@ end
 -- Every badge, as a list (names, whether earned).
 function M:badge_list()
   local out = {}
+  if not Modes.all then
+    -- Those that Campaign and Range Day can earn, and any already earned.
+    local gone = { spotter_team = true, duelist = true, daily7 = true, gunsmith = true, champion = true }
+    local used = {}
+    for _, m in ipairs(Campaign.missions) do if m.challenge then used[m.challenge] = true end end
+    local got = self.app.career.badges
+    for _, b in ipairs(D.badges) do if not gone[b.id] or got[b.id] then out[#out + 1] = b end end
+    for _, c in ipairs(D.challenges) do
+      if used[c.id] or got["ch_" .. c.id] then
+        out[#out + 1] = { id = "ch_" .. c.id, name = c.name, info = c.info, points = c.reward }
+      end
+    end
+    for _, g in ipairs(D.build_goals) do
+      if got["wb_" .. g.id] then out[#out + 1] = { id = "wb_" .. g.id, name = g.name, info = g.info, points = g.reward } end
+    end
+    return out
+  end
   for _, b in ipairs(D.badges) do out[#out + 1] = { id = b.id, name = b.name, info = b.info, points = b.points } end
   for _, c in ipairs(D.challenges) do out[#out + 1] = { id = "ch_" .. c.id, name = c.name, info = "Challenge: " .. c.info, points = c.reward } end
   for _, g in ipairs(D.build_goals) do out[#out + 1] = { id = "wb_" .. g.id, name = g.name, info = "Build goal: " .. g.info, points = g.reward } end
@@ -395,7 +418,7 @@ function M:update(dt)
   elseif self.screen == "rifle" then
     if I.pressed("a") then
       local list = self.app:all_rifles()
-      if self.app:unlocked(list[self.sel]) then
+      if self:rifle_open(list[self.sel]) then
         s.rifle = list[self.sel].id
         self.app:save()
         self.app:set_scene(M.new(self.app, "venue", self.opts))
@@ -862,7 +885,7 @@ function M:draw()
     G.print("Rifle", 36, 30)
     local names, locks = {}, {}
     local list = self.app:all_rifles()
-    for i, r in ipairs(list) do names[i] = r.name; locks[i] = not self.app:unlocked(r) end
+    for i, r in ipairs(list) do names[i] = r.name; locks[i] = not self:rifle_open(r) end
     item_list(names, self.sel, 40, 76, 30, 190, locks)
     local r = list[self.sel]
     panel(256, 20, 364, 440)
@@ -894,7 +917,7 @@ function M:draw()
     G.setColor(UI.gold)
     G.setFont(Fonts.small)
     G.printf(r.blurb, 272, 362, 332)
-    if not self.app:unlocked(r) then
+    if not self:rifle_open(r) then
       G.setColor(UI.danger)
       G.printf(lock_note(self.app, r), 272, 394, 332)
     elseif self.opts.mode == "season" and not Season.fits(r) then
@@ -1202,8 +1225,8 @@ function M:draw()
     line("Spotter", Spotter.LEVEL_NAMES[lvl] .. (nxt and string.format(" (%d to go)", nxt) or ""))
     local key = app:daily_key()
     local streak = History.streak(c.daily, key)
-    line("Daily streak", streak .. (streak == 1 and " day" or " days"))
-    line("Today's daily", c.daily.best and c.daily.best[key] and (c.daily.best[key] .. " pts") or "not played")
+    if Modes.all then line("Daily streak", streak .. (streak == 1 and " day" or " days")) end
+    if Modes.all then line("Today's daily", c.daily.best and c.daily.best[key] and (c.daily.best[key] .. " pts") or "not played") end
     y = y + 8
     G.setColor(0.6, 0.66, 0.7)
     G.print("LONGEST BY RIFLE", 36, y); y = y + 16
@@ -1373,7 +1396,7 @@ function M:draw()
     local pts = app:points()
     G.print(D.rank_for(pts) .. ", " .. pts .. " pts", 36, 58)
     local nxt
-    for _, it in ipairs(D.rifles) do if (it.unlock or 0) > pts and (not nxt or it.unlock < nxt.unlock) then nxt = it end end
+    for _, it in ipairs(Modes.all and D.rifles or {}) do if (it.unlock or 0) > pts and (not nxt or it.unlock < nxt.unlock) then nxt = it end end
     for _, it in ipairs(D.venues) do if (it.unlock or 0) > pts and (not nxt or it.unlock < nxt.unlock) then nxt = it end end
     G.setFont(Fonts.small)
     G.setColor(0.65, 0.7, 0.75)

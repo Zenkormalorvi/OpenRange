@@ -2,7 +2,23 @@
 
 ## Current build
 
-v0.31.1. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
+v0.32.0. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
+
+## 0.32.0 simpler menus
+
+- `src/modes.lua` holds one switch, `all`. With it off, the title, records,
+  badges, rewards, story and controls leave the older modes out. Nothing was
+  deleted, so turning it on brings them back.
+- The campaign text has one version, written for the simple menus. Its guide
+  visits only go to Settings, Logbook, Records and Range Day.
+- Mission 3 uses the new `stage` mode in `src/range.lua`. Its marks match the
+  old Daily mission, because saved scores are checked against them.
+- `tests/simple_menus.lua` walks every shipped screen and fails if one mentions
+  a removed mode. The list of scripts in `tests/headless.lua` that run with the
+  older menus is next to where the game is loaded.
+- Next step if the simple game stays: delete the unused code.
+- Known: at Mojave the .308 cannot dial the 2,500 yd plate, which is 5 of the 17
+  steps in the campaign final. Passing does not need it.
 
 ## 0.31.1 bug fixes
 
@@ -129,7 +145,7 @@ PortMaster publication. Check the candidate ZIP on the RG35XX Pro before merging
 ## Known issues and next priorities
 
 Physical RG35XX Pro and two-device verification for v0.29.1, v0.30.0,
-v0.31.0 and v0.31.1 are pending. For 0.30.0, nobody has measured the new art on the device yet,
+v0.31.0 to v0.32.0 are pending. For 0.30.0, nobody has measured the new art on the device yet,
 and the shaders have not been compiled outside LÖVE. Check that the game starts and the scope
 draws, then record FPS and the longest frame with the performance overlay
 at all four venues on High and Low, in rain, dust and snow. Texture memory

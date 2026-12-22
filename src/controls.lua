@@ -35,6 +35,10 @@ local menus = {
   {"Pause  /  Controls", "{select}"},
 }
 
+if not require("src.modes").all then
+  for i = #menus, 1, -1 do if menus[i][1]:find("Quick Play") then table.remove(menus, i) end end
+end
+
 function Controls.draw(r)
   local shortcuts = r.pause.shortcuts
   local rows = shortcuts and menus or gameplay

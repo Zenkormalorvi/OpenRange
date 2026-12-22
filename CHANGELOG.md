@@ -2,6 +2,16 @@
 
 The version number lives in `src/version.lua`.
 
+## 0.32.0
+
+- A simpler game. The title screen now has four choices: Campaign, Range Day, Records and Settings.
+- Every rifle is open in Range Day from the start. Career points still raise your rank and unlock the venues.
+- Off the menus: Season, Quick Match, PRS on its own, Daily, Local Cup, Quick Play, Skill Challenges, Field Stage and Wind Drill on their own, Wi-Fi play, the Workshop, Postcards and the Trophy Room. Saves keep everything from them.
+- The campaign still has all 16 missions, and your medals carry over. The Daily mission is now On the Clock, a timed stage at Prairie Flats, and First Stamp is now Gong Run.
+- Mission tips are new, with advice on wind, distance, steep shots and props in place of tours of the old modes.
+- Rifles you built in the Workshop are still in Range Day and no longer wear out.
+- Records lists the badges you can still earn, plus any you already have.
+
 ## 0.31.1
 
 - The .22 LR works at Prairie Flats, the canyon and the Mojave again. Its shots used to disappear there without a hit, a splash or a call. The same went for very slow or draggy Workshop loads.

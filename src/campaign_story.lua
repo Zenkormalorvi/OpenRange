@@ -2,14 +2,15 @@
 -- stop counts once for its host, including medals in pre-map profiles.
 local C = require("src.campaign")
 local Season = require("src.season")
+local Modes = require("src.modes")
 local Story = {}
 
 local stops = {
   {"calloway", "Pull up a chair, rookie. First round of coffee's on me."},
   {"sandoval", "My first year too. Want to compare scores?"},
-  {"reyes", "One day only! They've given us top billing."},
+  {"reyes", "One stage, one clock. They've given us top billing."},
   {"voss", "Prairie Open. Five stages. Put your name next to mine."},
-  {"calloway", "Bring a postcard for the folks back home."},
+  {"calloway", "Ring that gong loud enough for the folks back home."},
   {"hartigan", "Turn off at the red cliffs. I'll save you a spot."},
   {"sandoval", "I made the cut! Meet me in the canyon?"},
   {"voss", "I've got a table for two on the train north. Qualify to join me."},
@@ -74,7 +75,7 @@ function Story.card(app, index, receipt)
       if C.grade(C.missions[i],best[i]) >= 2 then card.silver = card.silver + 1 end
     end
   end
-  local season = app.career.season
+  local season = Modes.all and app.career.season
   for id, rival in ipairs(Season.RIVALS) do
     if rival.id == host then
       card.rival = rival

@@ -22,17 +22,15 @@ for what changed.
 
 ## On the RG35XX Pro
 
-Press **X** on the title screen for a one-minute to 90-second round.
-For a longer trip, choose **Campaign** and press **Select** for the road map.
-In **Settings**, press **Select** to check the controller and center the sticks.
+Choose **Campaign** for 16 short missions, or **Range Day** to shoot with no
+clock. Every rifle is open in Range Day from the start. In **Settings**, press
+**Select** to check the controller and center the sticks.
 
-| Campaign road map | Weekly cup |
+| Campaign road map | First Day |
 | --- | --- |
-| ![Campaign map](docs/handheld/road.png) | ![Quick Play results](docs/handheld/cup.png) |
-| **First Day** | **Trophy Room** |
-| ![Medal ceremony](docs/handheld/medal.png) | ![Trophy Room](docs/handheld/trophies.png) |
-| **The Range Gazette** | **Handheld settings** |
-| ![Season newspaper](docs/handheld/gazette.png) | ![Controller settings](docs/handheld/settings.png) |
+| ![Campaign map](docs/handheld/road.png) | ![Medal ceremony](docs/handheld/medal.png) |
+| **Handheld settings** | **Game controls** |
+| ![Controller settings](docs/handheld/settings.png) | ![Game controls](docs/handheld/controls.png) |
 
 Screens captured in desktop LÖVE at 640×480 using test careers, dates and results.
 
@@ -85,20 +83,17 @@ resolving the issue. A file with two unreadable copies stays untouched.
 
 ### Save a match between stages
 
-After a stage in solo Quick Match or PRS, press **Start → Save and exit**
-on the scorecard or next briefing. These formats also support saving during
-Campaign. You get one slot. Confirm before replacing an earlier match.
+After a stage of a campaign match or PRS course, press **Start → Save and
+exit** on the scorecard or next briefing. You get one slot. Confirm before
+replacing an earlier match.
 
 Press **Y** (**G** on keyboard) on the title screen to preview the next
 stage. **B** keeps the save and backs out. **A** consumes it and starts the
 clock. The checkpoint keeps your setup ID, course seed and completed scores.
-Live stages, Season, shared play, Wi-Fi, guide visits and postcard trips
-are excluded. Sleep or focus loss pauses offline range play when the system
+Live stages and single-stage missions cannot be saved part way. Sleep or focus loss pauses offline range play when the system
 reports it. A gap of five seconds or more also pauses it. Save before quitting.
 
 ## Main menu
-
-![Open Range title screen](docs/title/fresh.png)
 
 Use **up and down** to choose, **A** to select and **B** to go back.
 On a keyboard use the arrows, **Enter** and **Backspace**. On the title
@@ -107,14 +102,9 @@ screen **B** opens a quit prompt. Confirm with **A** or cancel with **B**.
 | Choice | Inside |
 | --- | --- |
 | Campaign | Start, continue or replay the 16 missions |
-| Range Day | Quick Start, Customize, Wind Drill |
-| Competition | Season, Quick Match, PRS, Multiplayer |
-| Challenges | Today's Challenge, Skill Challenges, Field Stage, Local Cup |
-| Clubhouse | Workshop, Logbook, Records and Badges, Postcard Collection, Trophy Room |
+| Range Day | Quick Start, or choose any rifle and an open venue |
+| Records | Logbook, Records and Badges |
 | Settings | Feedback, Play rules, System |
-
-**Competition → Multiplayer** offers Quick Play for two and Local Cup on
-one handheld, plus Wi-Fi Play on two. Local Cup is also under Challenges.
 
 In Settings, press **Y** or **G** for **About & Credits**.
 Use **L1 / R1** or **Q / E** to jump between Feedback, Play
@@ -124,21 +114,7 @@ settings. Check the printed face buttons against the muOS layout, remap
 eight buttons, or set a separate dead zone for each stick. For **Center
 sticks**, rest the handheld on a table and release both sticks. Vibration
 starts off and requires controller support. The same page switches between
-Compact and Detailed HUDs and toggles menu music. Wi-Fi uses the detailed HUD.
-
-## Quick Play
-
-From the title, press **X** (**F** on keyboard) to play today's course
-offline. The handheld's date selects the rival, venue and time limit.
-Beat that rival for two career points. Win on three different dates in the
-same Monday-to-Sunday week for a cup and eight more points. Each prize
-pays once. The course is separate from Today's Challenge.
-
-On the result screen, use **left and right** for earlier days this week.
-Press **A** to replay and compare your score with your best pace at the same
-elapsed time. Press **X** to share that course. Each player takes a turn,
-then both scores appear together. Rematches alternate the starter. Shared
-turns leave career records and prizes alone.
+Compact and Detailed HUDs and toggles menu music.
 
 ## Campaign
 
@@ -165,12 +141,12 @@ different plate or a non-scoring edge leaves that step open. Look for
 **Ten Rounds** picks up after T1 with T2, T3 and T4. Clear all ten steps
 to finish. Each first-try hit earns one point, plus the usual drill bonus
 when eligible. Retries count toward completion. Some steps repeat the same
-target before moving farther out. Campaign Field Stages and rival
-exhibitions also progress by distance. Daily Debut uses the shared Daily course.
+target before moving farther out. **On the Clock**, Field Stages and the two
+head-to-head events also progress by distance.
 
 | Chapter | What to expect |
 | --- | --- |
-| First Steps | Start in Range Day. Finish Wind Drill and a solo Daily, then earn 10 points in a five-stage match. |
+| First Steps | Start in Range Day. Finish a Wind Drill and your first timed stage, then earn 10 points in a five-stage match. |
 | Canyon | Try two badge challenges and a Field Stage with fewer assists. Qualify in the Canyon Classic with 20 points. |
 | High Country | Learn the three-stage PRS format, double the Field Stage goal and earn 30 points in the Summit Cup. |
 | Finals | Place in the top four against five rivals, score six in a PRS course, reach the podium and earn 60 points in the Desert Open. |
@@ -178,91 +154,17 @@ exhibitions also progress by distance. Daily Debut uses the shared Daily course.
 - Use **up and down** to browse missions, **left and right** to change
   chapters, and **Y** to jump to your current mission. **A** starts an
   open mission. On a locked preview it returns to your current mission.
-- Press **X** on a mission to see the three medal goals and a guide to
-  another part of the game. **A** takes you there. Back out to return to
-  that mission. These visits use the regular modes and their normal saves.
-  Workshop spending, multiplayer and network access are all optional.
+- Press **X** on a mission to see the three medal goals and a short tip.
+  **A** takes you to the Logbook, Records, Settings or Range Day. Back out to
+  return to that mission.
 - Bronze opens the next mission. A completed mission shows **B**, **S**
   or **G** for your best medal. After a first clear, **A** shows the next
   mission and **X** replays the event. After a miss, **A** retries it.
-- The game saves your best result between missions. Older careers start
-  at First Day and keep their existing progress in the other modes.
-  Campaign provides each event, so regular venue locks cannot stop your run.
-- Daily and postcard credit follow the regular rules. The two rival events are
-  exhibitions. Earn at least one point and reach the required place. Ties
-  share a place and your active Season standings stay intact.
-
-## Postcard Collection
-
-Open **Clubhouse → Postcard Collection**. The collection keeps all 12
-stamps from the former Tour. Each venue has three goals. Challenge badges
-and personal bests automatically count, including those in older saves.
-
-- Press **A** on a venue to see its goals. Switch venues with left and
-  right and move between goals with up and down. Each goal shows where
-  to play it in Challenges or Competition. Press **A** on an unlocked goal
-  to start there. Finish to return to that same postcard and check your stamp.
-- Collect all three stamps at a venue to earn its landscape. In the
-  collection list, press **X** on an earned postcard to pin it to the
-  title screen. Press **X** again to follow the campaign scenery.
-
-## Trophy Room
-
-In **Clubhouse → Trophy Room** use **left and right** for tabs, **up and
-down** for items and **A** to act. The shelf holds four chapter trophies
-and the season championship. Spend game cash on furnishings in **Decor**.
-In **Sponsors**, sign a deal, meet the goal, then return to claim the gift
-and cash. Pine Ridge Rescue can bring Ginger the cat to your cabin.
-The ten-page **Album** marks new milestones with a date and labels older
-achievements *Earlier career*.
-
-## Season rivals and records
-
-Open **Competition → Season** and use **left and right** to turn pages. Before
-entering, meet the five rivals on the Rivals page. After the first event,
-use **up and down** there to compare yourself with each rival. The six boxes
-show your wins, losses and ties against that person in event order.
-
-The result screen compares you with the person just ahead in the standings,
-or the runner-up when you lead. Equal event scores share a place. Equal
-season points go to the player with more wins, then the higher total score.
-If both are still equal, you place ahead of a rival.
-
-- Press **Y** (**G** on keyboard) to go straight to the next brief. Back out
-  before the clock starts to return to the result. Once it starts, your score
-  counts even if you leave.
-- Press **A** for standings or **B** for the schedule. Use **left or right**
-  on the result to see the scorecard, payout and season bonus. The third
-  tab opens **The Range Gazette** with standings and a rival reaction.
-- After the final, **Y** opens **Records**. Use **up and down** to browse
-  your five most recent finishes. The book includes a completed season still
-  present in an older save. Earlier seasons that have already been replaced
-  have no scorecards to import. Your existing title count stays intact.
-
-## Daily challenges and Local Cup
-
-Open **Challenges → Today's Challenge** and use **left and right** to switch pages.
-The challenge changes with the handheld's local date.
-
-- **Today** shows your best score, latest attempt and streak. Press **A**
-  to play. When you finish, choose **A** for solo results or **X** to give
-  a guest the same challenge. The handoff keeps both scores hidden until
-  the reveal. Only player one earns career credit. The first finish of the
-  day pays points. On solo results, press **Y** to retry that date even if
-  midnight has passed.
-- **History** keeps the 14 most recent dates you played. Use **up and down**
-  to compare dates. Each date shows up to eight recent scores, oldest first.
-  The day's best stays visible even after it leaves the list. Older saves
-  keep their best and any recorded last attempt.
-- **Local Cup** is a friendly tournament for two players on one handheld.
-  Press **X** on Today or a Daily result, then **A** to begin. Play today's
-  challenge, yesterday's and the day before, alternating who goes first.
-  The higher score wins each round. Tied rounds give neither player a win.
-  Two wins clinch the cup early. Otherwise the player with more wins after
-  three rounds takes the cup, with equal wins sharing it. On results, **A**
-  continues or starts a rematch on the same dates. **B** leaves the cup.
-  Leaving ends the tournament. Cup games leave both players' career progress,
-  Daily scores and Logbook untouched.
+- The game saves your best result between missions. Progress from older
+  versions carries over. Campaign provides each rifle and venue, so locked
+  venues cannot stop your run.
+- In the two events against rivals, earn at least one point and reach the
+  required place. Ties share a place.
 
 ## Performance on the handheld
 
@@ -284,10 +186,6 @@ Press **Esc** or **P** to pause, then **Tab** to open Controls. On a
 gamepad, press **Start**, then **Select**. You can also choose **Controls**
 from the pause menu. Use **left and right** to switch between gameplay
 and menu shortcuts. **Backspace** or **B** takes you back to pause.
-
-| Game controls | Menu shortcuts |
-| --- | --- |
-| ![Game controls](docs/handheld/controls.png) | ![Menu shortcuts](docs/handheld/shortcuts.png) |
 
 | Device | Keyboard | Action |
 | --- | --- | --- |
@@ -338,95 +236,37 @@ do not match, open **Settings → Select → Face buttons** to check the layout.
 Steep shots are real: the rangefinder gives the slant distance. Use the
 cosine of the angle, or just watch your first round.
 
-## Modes
+## Range Day
 
-- **[Campaign](#campaign)** guides you through 16 missions with optional
-  visits to the other modes. Each chapter ends with a qualifying match.
-- **Range Day** offers unlimited practice. Choose **Quick Start** for
-  Prairie Flats or **Customize** to pick a setup and venue.
-- **Quick Match** offers five timed stages per venue, one round per called target.
-  Hits score 1 point per 100 yd of distance (scaled by zone, below). Best
-  scores are saved per rifle and venue.
-- **Competition → PRS** offers three
-  timed stages of six rounds shot off awkward props: a barricade at three
+**Quick Start** opens Prairie Flats with the .308. **Choose your setup** lets
+you take any of the seven rifles to any venue you have unlocked. There is no
+clock and no score. A .22 only reaches the nearest plates: past those, the
+drop is more than the scope can dial.
+
+Rifles built in an older version stay in the list. They no longer wear out,
+as there is no Workshop to fit a new barrel.
+
+## Campaign events
+
+- **Wind Drill** has ten steps, with a wind call before each shot.
+- **Timed stage** is one stage of six targets against the clock.
+- **Match** is five timed stages. Hits score 1 point per 100 yd of distance
+  (scaled by zone, below).
+- **PRS course** is three timed stages shot off props: a barricade at three
   heights, a pitched roof, a tank trap, a tire stack, a slung rope and finally
   prone. You can see what you are resting on at the edges of the scope
-  picture. After the last round at a prop you move to the next, which takes five
-  seconds of the clock; you can dial on the way but not shoot. The rifle is
-  unsettled for a few seconds when you arrive. The rope swings sideways, the
-  tires bounce, and the roof and tank trap tip the rifle over: watch the
-  bubble level and hold your breath (L2) to bring it back. No target is
-  farther than 1,350 yd. Mojave has few near plates, so its course picks its
-  own and takes in the 10 in plate at 800 yd. One point a hit,
-  two career points each; twelve hits earn the Off the Props badge.
-- **Season**: six events against five named rivals with one rifle you pick at
-  the start (1,800 fps or faster): four single stages of eight rounds and two
-  PRS courses, across all four venues, locked or not. The rivals shoot your
-  rifle at your targets in your weather; they differ in how steady they hold,
-  how they read wind and how they cope off a prop. They also get your wobble
-  setting and forgiving plates; switching part way through an event gives them
-  whichever helps more. Places score 10, 7, 5, 3, 2
-  and 1. Once an event's clock starts it counts: quitting from the pause menu
-  keeps the points you had. The standings track the rival one place ahead, or
-  the runner-up when you lead. After each subsequent event you can see how
-  the gap changed. The season is saved between sessions. The top three earn 30, 15 and 8 career points, and the winner the Champion badge.
-- **Range Day → Wind Drill** has ten rounds at far plates, with a wind call before each.
-- **Challenges → Field Stage** has five targets at unknown ranges. The DOPE card is yours, the
-  calculator is not, and the rangefinder has three lases. Mil-range off the
+  picture. Moving to the next prop takes five seconds of the clock; you can
+  dial on the way but not shoot. The rifle is unsettled for a few seconds when
+  you arrive. The rope swings sideways, the tires bounce, and the roof and tank
+  trap tip the rifle over: watch the bubble level and hold your breath (L2) to
+  bring it back. One point a hit.
+- **Field Stage** has five targets at unknown ranges. The DOPE card is yours,
+  the calculator is not, and the rangefinder has three lases. Mil-range off the
   target sizes. Four hits earn the Hunter badge.
-- **Skill Challenges** has eleven named stages with a goal (first-round hit, A-zone
-  hits, gong rings, a moving target, a small plate at 500 yd, and so on).
-  Meeting the goal earns a badge and career points. **No Meter** takes the
-  weather meter away and sends a gust front through: read the flags and the
-  mirage. From the result, **Try again** restarts the same stage and **Challenges**
-  returns to that entry in the list.
-- **[Daily](#daily-challenges-and-local-cup)** gives everyone the same
-  challenge for the date. Try for a personal best, share one round with a
-  guest or play a Local Cup.
-
-## Wi-Fi play
-
-Open **Competition → Multiplayer → Wi-Fi Play**. Two handhelds on the same Wi-Fi network (a phone
-hotspot works). One hosts and shows a four-digit code; the other types the
-code to join. The host picks the rifle, venue and mode (career locks do not
-apply). Game data goes over UDP port 47810, so a firewall must allow it.
-
-Both handhelds need the **same version** of the game (shown at the bottom right
-of the title screen). A different one is refused when it tries to join, and
-both screens say so. A build older than 0.13.0 cannot name the reason itself:
-it shows "Lost contact".
-
-- **Score duel**: both shoot the same six targets in the same weather, and
-  you see each other's score live. The higher score wins (Duelist badge).
-- **Spotter and shooter**: the shooter has only the DOPE card, no calculator
-  and no weather meter. The spotter's screen shows a mil grid with where
-  each round landed, the called target and range, and a wind reading. The
-  spotter dials a correction (D-pad, L1/R1 change the step) and sends it
-  with A; X sends a wind call. Only the spotter's glass shows the mirage, so
-  the wind reading is his job. The spotter hears the rifle beside him and the
-  steel only when its sound gets back. The shooter sees the calls on screen. Team
-  score is the shooter's. Spotting counts towards the spotter's experience,
-  which sharpens the wind reading. Four hits earn the Good Team badge.
-- **Sniper duel**: each of you is the other's target, one silhouette at a
-  range both rifles reach. A hit scores 4, C 2, D 1. First to 8 points takes
-  the round, or 12 when the silhouette is closer than 600 yd; otherwise the
-  most points in two minutes (three beyond 1,100 yd). Best of three rounds, and if
-  rounds are level the total points decide (Duelist badge). Seven seconds
-  separate rounds. A silhouette closer than 600 yd is a small one. X puts you
-  behind cover for two seconds, ready again 2.5 s after. A round already fired
-  misses if you get down at least 0.7 s before it lands: a **dive**. You stay
-  down until it has passed, and cover then takes 30 s to be ready again. Only
-  long shots give much time for it: with a .308, about 1,000 yd and beyond. A duel has no
-  slow motion. While you are down, D-pad left or right **crawls** you to the next
-  spot (left, centre, right), one move each time, and the other shooter has to
-  find you again. You cannot shoot from behind cover. A hit forces you into
-  cover for three seconds. When the other shooter fires you see the flash at
-  once (unless the rifle is suppressed) and hear the report only after it has
-  crossed the ground. A near miss cracks past first, and a hit lands before you
-  hear the shot.
-
-If the LÖVE build has no `socket` library the screen says so instead of
-crashing.
+- **Challenge** missions are one short stage with a badge of their own.
+- **Head to head** is one stage against five named rivals. They shoot your
+  rifle at your targets in your weather, and get your wobble setting and
+  forgiving plates too.
 
 ## Targets
 
@@ -456,8 +296,8 @@ Settings → Forgiving plates makes targets 30% larger.
   better with the number of shots: after 30 he reads the wind within about
   1 mph, after 100 within 0.4 mph and notes gusts. He keeps quiet about the
   wind in matches and drills.
-- **Records and badges** (Clubhouse → Records and Badges): longest hit per
-  rifle, best streak, wind-call accuracy, and fifteen badges.
+- **Records and badges** (Records → Records and Badges): longest hit per
+  rifle, best streak, wind-call accuracy and your badges.
 
 ## Realism you have to manage
 
@@ -469,8 +309,8 @@ Settings → Forgiving plates makes targets 30% larger.
 - **Gust fronts.** The wind can turn mid-stage: a surge, then a new strength
   and direction that stay. A front sweeps the range zone by zone, from the far
   end or from the firing line, so the flags and mirage may change before the
-  wind where you lie does. One match stage per venue has one, as do No Meter,
-  about half of field, daily and Wi-Fi rounds, and Range Day every few minutes
+  wind where you lie does. One match stage per venue has one, as do
+  about half of field stages, and Range Day every few minutes
   (there the spotter says so, if spotter calls are on).
 - **Cant.** The rifle tilts a little and wanders; the bubble level under the
   scope shows it. Tilt moves the shot sideways, more at long range. Holding
@@ -485,135 +325,15 @@ Settings → Forgiving plates makes targets 30% larger.
 - **Positions.** Prone, barricade, kneeling, standing: they change wobble,
   tilt and recoil. Pick one in the pause menu; match stages set their own.
 
-## Career, drill and logbook
+## Career and logbook
 
-- **Career points** come from matches (your score), Wind Drills, challenges
-  and badges. Each also pays $20 for parts (see Rifle Workshop). Points
-  unlock rifles and venues and raise your rank. Settings → Career locks turns
-  the locks off.
-- **Wind Drill:** ten rounds at far plates. Call the wind in the calculator
-  before each shot. You are scored on hits and on how close your calls were;
-  the debrief and session summary show whether you tend to call the wind too
-  light or too strong.
-- **Logbook** (Clubhouse): every shot is saved (the last 300) with range,
-  miss, effective wind and your call, plus hit rates by range and rifle.
+- **Career points** come from campaign events and badges. They raise your rank
+  and unlock the Range Day venues. Settings → Career locks opens every venue.
+- **Wind Drill:** call the wind in the calculator before each shot. The debrief
+  and session summary show whether you tend to call it too light or too strong.
+- **Logbook** (Records): every shot is saved (the last 300) with range, miss,
+  effective wind and your call, plus hit rates by range and rifle.
 - **Session summary** (pause menu): what moved your bullets on average.
-
-## Rifle Workshop
-
-Clubhouse → Workshop builds your own rifle (up to six, saved with
-your settings). Start from any preset, then set:
-
-- caliber, bullet weight and length, drag model (G1/G7) and ballistic
-  coefficient;
-- the **handload**: cartridge, powder charge and seating depth (see below);
-- twist rate and twist direction. Left-hand twist pushes spin drift left;
-- scope height and zero distance, and the reticle;
-- **parts**, each with a price and the career points that put it on sale
-  (see "Money and parts"):
-  - **Barrel** (20-30 in; length sets velocity, stiffness sets accuracy and
-    heat, stainless lasts longer; carbon is light and expensive);
-  - **Action** (budget to benchrest: the basic accuracy, 0.85 to 0.15 MOA);
-  - **Stock or chassis** (weight, recoil, how steady the rifle holds, bedding);
-  - **Trigger** (how much the shot is disturbed);
-  - **Muzzle device** (brake: -40% recoil, loud and dusty; suppressor: quiet,
-    -25% recoil, a little slower);
-  - **Optic** (zoom range and how true the turrets are. A budget scope tracks
-    3% short, so a long shot lands low; the debrief shows "Scope tracking" as
-    a cause).
-
-Accuracy follows from action, barrel, stock and trigger together. Weight is
-summed from the parts, and a heavier rifle kicks less. Rifles saved before
-parts existed keep their numbers and get a matching set of parts when you
-edit them (the accuracy snaps to the nearest action).
-
-The right-hand panel updates as you change things: Miller stability with a
-verdict, muzzle energy, recoil, how far the bullet stays supersonic, and a
-drop and spin-drift table in standard air. A twist too slow for the bullet
-leaves it under-stabilised: groups open up, and below 1.0 it tumbles and
-loses drag as well, so the range warns you. Custom rifles show up in the
-rifle list for every mode. L1/R1 take big steps; X deletes in the workshop and
-Start takes the selected rifle to the bench.
-
-### Money and parts
-
-Every career point you earn also pays $20. Points still decide what is on
-sale; money buys it. In the builder a part you do not have shows its price,
-and the **Save rifle** row shows what saving will cost. Nothing is spent
-while you browse or bench test.
-
-- Starter parts (on sale from the start) are free.
-- A part is bought once and then fits any rifle you build, even after the
-  rifle it came on is deleted.
-- Parts already on a saved rifle stay on it at no charge.
-- A career from before this keeps every part its points had unlocked and
-  every part on its saved rifles. It starts with $0 and earns from there.
-- Settings → Career locks off removes the budget: everything is free, and
-  rifles built that way give you nothing to keep for later.
-- Re-barrelling a worn rifle is free.
-
-### Handloading
-
-A new build is loaded by hand instead of having a velocity typed in:
-
-- **Cartridge** sets how much powder fits behind the bullet (.223 to .50 BMG;
-  .22 LR is factory ammunition with nothing to adjust).
-- **Powder charge** runs from 8% under the middle load to 6% over it. More
-  powder is faster, with more recoil, a shorter barrel life and a pressure
-  note (Mild, Normal, Warm, Hot, Over max).
-- **Seating depth** is the bullet's jump to the rifling. Seated into the lands
-  it also raises pressure.
-
-Velocity does not climb in a straight line. Each combination of cartridge,
-bullet and barrel has two **nodes**: charge steps where the velocity flattens,
-its spread (SD) is small and the groups tighten. It also has one seating depth
-that shoots best. The workshop shows only the smooth "book" velocity, so you
-find the rest by shooting. Rifles saved before handloading keep the velocity
-and SD they had ("as saved") until you change the cartridge, charge or seating.
-
-### The bench
-
-**Bench test** (last rows of the builder, or Start on a saved rifle) is a rest
-and a sheet of paper at 100 yd in still, standard air. L1/R1 switch between:
-
-- **5-shot group**: group size (in and MOA), average velocity, SD, extreme
-  spread and the chronograph string. The last eight groups are written down
-  with the rifle, and the best one is shown in the workshop.
-- **Ladder test**: one round at each of the 15 charge steps, plotted as
-  velocity and height on paper with the change from step to step under each.
-  A node is where both flatten. One pass is noisy; more passes add up on the
-  same sheet. X takes fresh paper.
-
-D-pad left/right changes the charge and up/down the seating depth. A or R2
-shoots, B stops a string or leaves. Every round wears the barrel.
-
-Building is a small game of its own:
-
-- **Barrel life** follows the load. Hot, small-bore loads wear out in a few
-  hundred rounds, mild ones last thousands. Each round wears the barrel by
-  what its own load costs, so backing off later does not undo it. A worn barrel
-  loses up to 3% velocity and gets less accurate; Y in the workshop re-barrels.
-- **Build goals** (workshop list): nine briefs such as "Long Reach" or "Soft
-  Touch", "Featherweight" or "Bargain Hunter" with requirements on recoil, weight,
-  cost, accuracy, wind drift, drop and so on. Goal builds ignore the unlock levels.
-  The builder shows a live checklist; saving a rifle that meets it earns a
-  badge and career points. If
-  you cannot pay for the parts, the badge is still yours but the rifle is not
-  kept.
-
-### Rifle codes
-
-SELECT on a saved rifle in the workshop shows it as a code: about 8
-characters for a fresh build, around 13 for a tuned competition rifle, never
-more than 28. Someone else types it in with **Enter a code** in their
-workshop (D-pad over a grid; A types, X deletes, Y clears, START builds).
-The rifle appears as soon as the code checks out, and any single wrong
-character or swapped pair is caught. The code carries the bullet, handload,
-parts, twist, scope height, zero and reticle, so both players have the same
-nodes to find; bench results and barrel wear stay behind. A career still
-applies: the parts must be unlocked and paid for before the rifle can be
-saved. Only handloaded rifles have codes (an old rifle with a saved load
-needs its Cartridge changed first).
 
 ## Rifles and venues
 
@@ -705,6 +425,11 @@ Added on top, and not from the library:
 
 ## Development
 
+The menus leave out the older modes: Season, Quick Match, PRS on its own,
+Daily, Local Cup, Quick Play, Skill Challenges, Wi-Fi, the Workshop, Postcards
+and the Trophy Room. Their code and tests are still here, and old saves keep
+their data. Set `all = true` in `src/modes.lua` to bring the old menus back.
+
 Run every check from the root of this repository with
 `sh tools/run_checks.sh` (about 90 seconds; `QUICK=1` skips the long
 gameplay scenarios). It exits non-zero on any failure, and both the pull
@@ -723,6 +448,8 @@ texlua tests/spin_drift.lua
 texlua tests/local_cup.lua
 texlua tests/controller.lua
 texlua tests/headless.lua . /tmp/shots score_flow
+texlua tests/headless.lua . /tmp/shots simple_menus
+texlua tests/headless.lua . /tmp/shots regressions
 texlua tests/headless.lua . /tmp/shots handheld_hud
 texlua tests/headless.lua . /tmp/shots controls
 texlua tests/headless.lua . /tmp/shots checkpoints

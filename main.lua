@@ -19,6 +19,7 @@ local Range = require("src.range")
 local Load = require("src.handload")
 local Shop = require("src.shop")
 local Season = require("src.season")
+local Modes = require("src.modes")
 local Book = require("src.season_book")
 local Prs = require("src.prs")
 local Storage = require("src.storage")
@@ -384,7 +385,8 @@ function app:add_points(n, why)
   self.career.points = before + n
   local money = Shop.earn(self, n)
   local new = {}
-  for _, r in ipairs(D.rifles) do
+  -- Range Day opens every rifle, so only the older menus announce them.
+  for _, r in ipairs(Modes.all and D.rifles or {}) do
     if (r.unlock or 0) > before and (r.unlock or 0) <= self.career.points then new[#new + 1] = r.name end
   end
   for _, v in ipairs(D.venues) do

@@ -1,7 +1,6 @@
 -- One local score per mission. A chapter is a group of four events.
 -- The first mark is the required result. Silver and gold are optional.
 local U = require("src.util")
-local D = require("src.data")
 local C = {}
 C.chapters = { "First Steps", "Canyon", "High Country", "Finals" }
 C.missions = {
@@ -15,72 +14,72 @@ C.missions = {
     tip="Start at T2. Retry until each hit counts. First-try hits earn points. Some plates repeat.",
     visit="logbook", topic="Reading your Logbook",
     note="The Logbook saves recent results, newest first. Scroll with up and down to compare entries from different sessions. Your campaign medals stay on the mission list." },
-  { name="Daily Debut", mode="daily", marks={0,10,20},
-    goal="Finish today's Daily",
-    tip="Guided retries. Any score clears. Shares today's best and first payout with Daily.",
-    visit="history", topic="Daily history",
-    note="Each date has its own best score and up to eight recent results. Only the first score that day earns career points. Finish on seven consecutive dates to earn a badge." },
+  { name="On the Clock", mode="stage", venue="prairie", marks={0,10,20},
+    goal="Finish the stage",
+    tip="Your first timer. Six targets, near to far. Miss and try again until time runs out. Any score clears.",
+    visit="practice", topic="Practice without a clock",
+    note="Range Day has no timer and no score to beat. Every rifle is open from the start. Pick one, choose a venue and stay as long as you like." },
   { name="Prairie Open", mode="match", venue="prairie", marks={10,20,35},
     tip="Your first qualifying score. All five stages count toward one total.",
     visit="records", topic="Career and badges",
-    note="Career points raise your rank and unlock free play venues. Campaign events open in order. Visit Records to see your badges and career totals." },
+    note="Career points raise your rank and unlock Range Day venues. Campaign events open in order. Visit Records to see your badges and career totals." },
 
-  { name="First Stamp", mode="challenge", challenge="gongs", venue="prairie", marks={8,16,24},
-    tip="The campaign has a score goal. The full challenge goal also earns a postcard stamp.",
-    visit="postcards", topic="Collecting postcards",
-    note="Collect three stamps at a venue to earn its postcard. In Clubhouse, open Postcard Collection and press {x} on a collected card to set your title landscape." },
+  { name="Gong Run", mode="challenge", challenge="gongs", venue="prairie", marks={8,16,24},
+    tip="Three hits on the 800 yard gong. Ring it all three times for gold and a badge.",
+    visit="logbook", topic="Learning from a miss",
+    note="After a shot, press {select} for the debrief. It splits the miss into your hold, the wind, spin drift and more, so you know what to change." },
   { name="Off the Map", mode="field", venue="canyon", marks={5,10,15},
     tip="Field Stage gives you fewer assists. Reach the goal in one short event.",
-    visit="workshop", topic="The Workshop",
-    note="The Clubhouse keeps your saved creations, budget and Workshop goals. You can browse without buying anything. Campaign entries are provided and use none of your budget." },
+    visit="practice", topic="Judging distance",
+    note="You get three rangefinder readings and a DOPE card, but no calculator. Save the readings for the far plates. Bigger drops need a better range." },
   { name="Zone Control", mode="challenge", challenge="zones", venue="canyon", marks={9,13,17},
     tip="The clock runs for just one stage. Your score and the challenge badge are separate.",
-    visit="challenges", topic="Challenge badges",
-    note="Each named challenge has its own objective. Clearing it earns a badge and a one-time reward. Your campaign score can improve on every replay." },
+    visit="records", topic="Challenge badges",
+    note="Some missions also carry a badge. Three hits in the A zone earn this one. Your campaign score can improve on every replay." },
   { name="Canyon Classic", mode="match", venue="canyon", marks={20,35,50},
-    tip="Double the Prairie Open goal. This score also qualifies for the Canyon Classic stamp.",
-    visit="cup", topic="Share a Local Cup",
-    note="Two players can share one handheld. Alternate who starts and reveal both scores together. Two wins clinch the cup. Cup results stay separate from both careers." },
+    tip="Double the Prairie Open goal. Five stages, a walking target and plates up on the far wall.",
+    visit="practice", topic="Reading the wind",
+    note="Flags show the wind where they stand. At high zoom, shimmer rising straight up means calm air. Lying almost flat means a strong wind. Compare near and far." },
 
   { name="Three Stages", mode="prs", venue="prairie", marks={3,6,9},
-    tip="A PRS course has three timed stages. Each scoring play is worth one point.",
+    tip="Three timed stages, shot off props. Each hit is worth one point.",
     visit="settings", topic="Find your settings",
     note="Use {zoomout} and {zoomin} in Settings to change pages. You can pause a mission and open Settings without losing your place. Try low scenery detail for a lighter draw on the handheld." },
   { name="High Valley", mode="field", venue="alpine", marks={10,15,20},
     tip="Another short Field Stage. This time the qualifying score doubles.",
-    visit="workshop", topic="Sharing and goals",
-    note="The Workshop also has goal cards and share codes. You can exchange a saved design with another player offline. Neither purchases nor codes are required here." },
+    visit="practice", topic="Shooting up and down",
+    note="A bullet drops less than you expect on a steep shot, uphill or down. The steeper the angle, the less you dial. If in doubt, watch where your first round lands." },
   { name="Ridge Circuit", mode="prs", venue="alpine", marks={4,7,10},
-    tip="Keep a total across three stages. Four points earn the Alpine PRS stamp.",
-    visit="wifi", topic="Wi-Fi Play",
-    note="Two handhelds on the same network can play together. Use the same game version on both devices. One hosts and the other joins with the four-digit code. This visit is optional." },
+    tip="Keep a total across three stages. Every hit counts for one point.",
+    visit="practice", topic="Steady off the props",
+    note="Wait a few seconds after you reach a prop for the rifle to settle, then hold your breath with {breath}. If the bubble leans, so does your shot. Range Day lets you try kneeling and standing from the pause menu." },
   { name="Summit Cup", mode="match", venue="alpine", marks={30,45,60},
-    tip="Your third five-stage match. Reach 30 points for the Summit Cup stamp.",
-    visit="postcards", topic="Completing a postcard",
-    note="Your best scores and badges count toward postcards. Select a venue in your collection to see its three goals and which ones you have completed." },
+    tip="Your third five-stage match. Steep ground, thin air and small plates.",
+    visit="records", topic="Keeping track",
+    note="Records keeps your longest hit with each rifle, your best streak and your badges. Your best medal stays with each mission." },
 
   { name="Thin Air", mode="season", event=4, venue="alpine", marks={3,5,6},
     goal="Place in the top four",
-    tip="Score points against five Season rivals. Ties share a place. Your own season stays intact.",
-    visit="season", topic="Meet your rivals",
-    note="These exhibitions use the Season field. In a full Season each place earns championship points. Rivals tracks your record against each competitor across six events." },
+    tip="Score points against five rivals. Ties share a place.",
+    visit="records", topic="Meet your rivals",
+    note="All five shoot your rifle at your targets in your weather. They also get the same wobble and plate settings, so easier settings help them too." },
   { name="Sunset Circuit", mode="prs", venue="desert", marks={6,9,12},
     tip="Six points across three stages. That is twice your first PRS goal.",
-    visit="cup", topic="A rematch with a friend",
-    note="A Local Cup plays today's challenge and the two previous dates. A rematch keeps those dates. Leaving mid-cup ends it. Your campaign progress stays here." },
+    visit="practice", topic="Heat and the long shot",
+    note="Hot days speed up the powder and stir up the mirage. The calculator allows for the temperature. Check it again if the day warms up while you shoot." },
   { name="Mojave Heat", mode="season", event=5, venue="desert", marks={4,5,6},
     goal="Reach the podium",
-    tip="Earn points and finish third or better. This exhibition leaves the Season table alone.",
-    visit="standings", topic="Season standings",
-    note="Season standings rank players by championship points, then wins and total score. After a final, Records keeps your last five finishes. Campaign exhibitions have their own results." },
+    tip="Earn points and finish third or better.",
+    visit="logbook", topic="Six shooters, one podium",
+    note="The highest score wins and equal scores share the better place. You need at least one point to place. Rivals score the same way you do." },
   { name="Desert Open", mode="match", venue="desert", marks={60,80,100},
-    tip="Five stages to go. Earn a postcard stamp at 40 points. Reach 60 to finish the campaign.",
+    tip="Five stages to go. Reach 60 to finish the campaign.",
     visit="records", topic="After the finish",
-    note="Your best medal stays with each mission. Return to improve a bronze or silver, collect more stamps or play a full Season. Replays keep every unlocked mission." },
+    note="Return to improve a bronze or silver, or take any rifle to Range Day and see how far it will go. Replays keep every unlocked mission." },
 }
 
-local formats = { range="Range Day", daily="Daily", match="Match", field="Field Stage",
-  drill="Wind Drill", challenge="Challenge", prs="PRS course", season="Season exhibition" }
+local formats = { range="Range Day", stage="Timed stage", match="Match", field="Field Stage",
+  drill="Wind Drill", challenge="Challenge", prs="PRS course", season="Head to head" }
 for i, m in ipairs(C.missions) do
   m.chapter = math.ceil(i / 4)
   m.format = formats[m.mode]
@@ -108,10 +107,7 @@ function C.sanitize(value)
   if out[1] ~= nil then return out end
 end
 
-function C.venue(m, app)
-  if m.venue then return m.venue end
-  return D.venues[tonumber(app:daily_key()) % #D.venues + 1].id
-end
+function C.venue(m) return m.venue end
 
 function C.status(app)
   local best = app.career.campaign or {}

@@ -31,9 +31,7 @@ return function(app,capture,step,press)
     local card = Story.card(app,i)
     assert(card.rival and #card.quote>0 and card.silver<card.total)
     seen[card.rival.id] = true
-    if i==3 then assert(card.wins==1) end
-    if i==4 then assert(card.losses==1) end
-    if i==6 then assert(card.ties==1) end
+    assert(card.wins+card.losses+card.ties==0, "Season results show while Season is off")
     if i==8 then
       app:go_campaign(i); press("back"); capture("road_midway")
     end

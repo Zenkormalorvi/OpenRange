@@ -13,6 +13,7 @@ local Spotter = require("src.spotter")
 local Duel = require("src.duel")
 local Prs = require("src.prs")
 local Season = require("src.season")
+local Modes = require("src.modes")
 local SeasonResult = require("src.season_result")
 local Story = require("src.season_story")
 local Props = require("src.props")
@@ -148,7 +149,7 @@ function R.new(opts)
     }
     self:start_brief()
   elseif self.mode == "challenge" or self.mode == "daily" or self.mode == "field" or self.mode == "versus"
-    or self.mode == "season" or self.mode == "arcade" then
+    or self.mode == "season" or self.mode == "arcade" or self.mode == "stage" then
     -- One synthetic stage run through the match machinery.
     local st
     if self.mode == "challenge" then
@@ -182,6 +183,10 @@ function R.new(opts)
       local ev = Season.EVENTS[opts.event]
       st = { name = ev.name, short = ev.short, pos = ev.pos, time = ev.time, seq = self:pick_targets(ev.rounds, ev.movers),
         info = ev.info, front = ev.front, heat = ev.heat }
+    elseif self.mode == "stage" then
+      -- A single campaign stage.
+      st = { name = "Timed Stage", pos = "prone", time = 240, seq = self:pick_targets(6, false),
+        info = "Six targets, near to far, and one clock." }
     elseif self.mode == "arcade" then
       self.arcade, self.guest = opts.arcade, true
       st = require("src.arcade").stage(self)
@@ -241,7 +246,8 @@ function R:note_reward(points, money, unlocked)
   if #unlocked > 0 then
     r.unlocks = (r.unlocks and r.unlocks .. ", " or "Unlocked    ") .. table.concat(unlocked, ", ")
   end
-  r.text = string.format("+%d career points    +%s", r.points, Shop.money(r.money))
+  r.text = string.format("+%d career points", r.points)
+  if Modes.all then r.text = r.text .. "    +" .. Shop.money(r.money) end
   self.reward = r
 end
 
@@ -346,6 +352,8 @@ function R:finish_match()
   elseif self.mode == "prs" then
     if m.score >= Prs.BADGE_HITS then m.badge = app:award("positional") end
     app:record_prs(self.venue.id, self.preset.id, m.score)
+  elseif self.mode == "stage" then
+    app:add_points(m.score, "Timed stage")
   elseif self.mode == "season" then
     app:add_points(m.score, self.campaign and "Exhibition" or "Season event")
   else
@@ -580,7 +588,8 @@ function R:fire()
   res.wind_call = self.calc.touched and self:calc_cross() or nil
   res.pos = self.pos.id
   self.heat = math.min(1, self.heat + (0.04 + self.preset.recoil * 0.012) * (self.preset.heat_k or 1))
-  if self.preset.custom then D.wear_shot(self.preset) end
+  -- Only the Workshop can fit a new barrel, so without it they do not wear.
+  if self.preset.custom and Modes.all then D.wear_shot(self.preset) end
   if self.versus and (self.vmode == "duel" or (self.vmode == "spotter" and self.vrole == "shooter")) then
     self.versus:event("fired")
   end
@@ -1836,7 +1845,7 @@ function R:draw_hud()
       label("YOUR SPOT", RX, 160)
       value(Duel.SPOT_NAME[d.mine], RX, 176, amber, Fonts.medium)
     else
-      if self.campaign and self.season then label("EXHIBITION", RX, 116)
+      if self.campaign and self.season then label("VS 5 RIVALS", RX, 116)
       elseif self.mode == "season" then label("EVENT " .. self.event .. "/" .. #Season.EVENTS, RX, 116)
       else label("STAGE " .. m.i .. "/" .. #m.stages, RX, 116) end
       value(st.short or st.name, RX, 130, nil, Fonts.medium)
@@ -1882,7 +1891,7 @@ function R:draw_hud()
     label(I.prompt("{select}: debrief"), RX, self.vmode == "duel" and 406 or 392, { 0.55, 0.7, 0.85 })
   end
   label(self.venue.name, RX, 420)
-  label(({ match = "Match", prs = "PRS", drill = "Wind Drill", versus = "Versus", challenge = "Challenge", daily = "Daily", field = "Field Stage", season = "Season", arcade = "Quick Play" })[self.mode] or "Range Day", RX, 434)
+  label(({ match = "Match", prs = "PRS", drill = "Wind Drill", versus = "Versus", challenge = "Challenge", daily = "Daily", field = "Field Stage", season = self.campaign and "Head to Head" or "Season", stage = "Timed Stage", arcade = "Quick Play" })[self.mode] or "Range Day", RX, 434)
 
   if self.campaign and self.mode == "range" then
     G.setFont(Fonts.medium)
@@ -2063,7 +2072,7 @@ function R:draw_match_overlay()
     panel(103, y, 434, 298, 0.97)
     G.setFont(Fonts.medium)
     G.setColor(0.72, 0.81, 0.77)
-    G.print(self.campaign and self.season and "CAMPAIGN EXHIBITION" or self.duel and ("BEST OF " .. Duel.ROUNDS) or (self.mode == "season" and ("EVENT " .. self.event .. " OF " .. #Season.EVENTS))
+    G.print(self.campaign and self.season and "HEAD TO HEAD" or self.duel and ("BEST OF " .. Duel.ROUNDS) or (self.mode == "season" and ("EVENT " .. self.event .. " OF " .. #Season.EVENTS))
       or ("STAGE " .. m.i .. " OF " .. #m.stages), 119, y+13)
     G.setFont(Fonts.title)
     G.setColor(1, 0.85, 0.4)

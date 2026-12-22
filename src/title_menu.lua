@@ -4,6 +4,7 @@ local Campaign = require("src.campaign")
 local D = require("src.data")
 local Fonts = require("src.fonts")
 local I = require("src.input")
+local Modes = require("src.modes")
 local Shop = require("src.shop")
 local Tour = require("src.tour")
 local UI = require("src.guide")
@@ -45,6 +46,20 @@ local pages = {
   },
 }
 
+if not Modes.all then
+  Title.items = { "Campaign", "Range Day", "Records", "Settings" }
+  pages = {
+    ["Range Day"] = {
+      {"Quick Start", "Prairie Flats", quick=true},
+      {"Choose your setup", "Any rifle", mode="range"},
+    },
+    Records = {
+      {"Logbook", "Recent results", screen="logbook"},
+      {"Records and Badges", "Career bests", screen="records"},
+    },
+  }
+end
+
 function Title.daily_venue(key)
   return D.venues[(tonumber(key) or 0) % #D.venues + 1]
 end
@@ -77,7 +92,7 @@ function Title.update(self)
     return
   end
   if not self.page then
-    if I.pressed("x") then return require("src.arcade").start(app) end
+    if Modes.all and I.pressed("x") then return require("src.arcade").start(app) end
     if I.pressed("y") and app.career.checkpoint then return require("src.checkpoint").resume(app) end
   end
   if not (I.pressed("a") or I.pressed("start")) then return end
@@ -129,7 +144,7 @@ local function home(self)
   if not self.cover then
     self.cover = c.venue
     local pin = app.settings.postcard
-    if pin and pin ~= "" then
+    if Modes.all and pin and pin ~= "" then
       for _, card in ipairs(Tour.snapshot(app).cards) do
         if card.venue.id == pin and card.count == #card.stops then self.cover = pin end
       end
@@ -143,8 +158,9 @@ local function home(self)
     UI.footer("{a} Quit", "{b} Cancel")
     return
   end
+  local few = #Title.items < 6
   for i, item in ipairs(Title.items) do
-    local y, on = 157 + (i-1)*36, self.sel == i
+    local y, on = (few and 169 or 157) + (i-1)*(few and 50 or 36), self.sel == i
     if on then
       G.setColor(UI.gold)
       G.rectangle("fill", 146, y, 348, 34, 5)
@@ -166,7 +182,8 @@ local function home(self)
   elseif app.career_msg then
     center(Fonts.menu, UI.muted, app.career_msg.summary, 401)
   end
-  UI.footer("{a} Select", "{x} Quick Play", "{b} Quit")
+  if Modes.all then UI.footer("{a} Select", "{x} Quick Play", "{b} Quit")
+  else UI.footer("{a} Select", "{b} Quit") end
   G.setColor(UI.muted)
   G.setFont(Fonts.medium)
   G.printf("v" .. Version.number, 528, 446, 92, "right")
@@ -189,9 +206,9 @@ function Title.draw(self)
     G.setFont(Fonts.menu)
     G.printf(row[2], 313, y+14, 260, "right")
   end
-  if self.page == "Clubhouse" then
+  if self.page == "Clubhouse" or self.page == "Records" then
     center(Fonts.menu, UI.mint, D.rank_for(app:points()) .. "    /    " .. app:points()
-      .. " pts    /    " .. Shop.money(Shop.cash(app)), 398)
+      .. " pts" .. (Modes.all and "    /    " .. Shop.money(Shop.cash(app)) or ""), 398)
   end
   UI.footer("{a} Select", "{b} Back")
 end

@@ -234,6 +234,12 @@ dofile(GAME .. "/conf.lua")
 love.conf({ window = {}, modules = {} })
 local real_time = os.time
 os.time = function(t) if t then return real_time(t) end return 1234567 end -- deterministic sessions
+-- These scripts test the older modes, which the menus leave out. The rest run
+-- the game as it ships.
+for name in ("tour features workshop modes goals parts shop handload versus duel netver season share season_menu "
+  .. "season_flow daily_flow results arcade_flow clubroom tour_flow guide regressions balance"):gmatch("%S+") do
+  if name == SCRIPT then require("src.modes").all = true end
+end
 local app = dofile(GAME .. "/main.lua")
 love.load()
 
@@ -580,7 +586,11 @@ function scripts.features()
   press("a"); press("dpdown"); press("a"); capture("31_rifles_locked")
   press("dpup"); press("dpup")  -- .308 -> 6.5? (index 3 -> 1)
   press("a")
-  assert(app.scene.screen == "rifle", "locked rifle must not start")
+  assert(app.scene.screen == "venue", "Range Day opens every rifle")
+  app:set_scene(require("src.menu").new(app, "rifle", { mode = "match" }))
+  app.scene.sel = 1
+  press("a")
+  assert(app.scene.screen == "rifle", "locked rifle must not start a match")
   app:add_points(35, "test")
   check(app:unlocked(D.rifles[1]), "6.5 Creedmoor unlocked at 35 points")
   check(app.career_msg and app.career_msg.text:find("6.5"), "unlock message names the rifle")
@@ -4569,6 +4579,8 @@ local function guide_checks(module)
   assert(atlas_count == 1 and quad_count == 5 and tex_count == 0, "art should be reused without terrain")
 end
 
+function scripts.simple_menus() require("tests.simple_menus")(app, capture, step, press) end
+
 function scripts.regressions()
   require("tests.regressions")(app, capture, step, press, { files = files, aim_at = aim_at })
 end
@@ -4669,7 +4681,7 @@ function scripts.handheld()
   assert(app.scene.sel == 1 and screen("campaign_swapped"):find("Start Campaign"))
   app.settings.swap_ab = false; app:apply_settings()
   app.storage_notice, app.storage_error = nil, false
-  for _ = 1, 6 do
+  for _ = 1, app.scene:count() do
     press("dpdown")
     love.draw()
   end
