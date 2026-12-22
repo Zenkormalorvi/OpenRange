@@ -29,7 +29,7 @@ return function(app, capture, step, press)
         press("a"); assert(m.state=="live")
         local stages=#m.stages
         m.stage_points=math.floor(score/stages)+(k<=score%stages and 1 or 0)
-        if event.challenge and score==24 then m.stage_gongs=3 end
+        if event.challenge and score==24 then m.stage_hits=3 end
         event:end_stage("complete")
         press("a")
       end
@@ -60,7 +60,7 @@ return function(app, capture, step, press)
 
   -- Open every optional side visit on the way through the route.
   local pages = { "settings","logbook","rifle","records","logbook","rifle","records","rifle",
-    "settings","rifle","rifle","records","records","rifle","logbook","records" }
+    "settings","rifle","rifle","rifle","records","rifle","logbook","records" }
   for i,m in ipairs(C.missions) do
     at(i)
     assert(C.status(app).done==i-1)
@@ -123,7 +123,7 @@ return function(app, capture, step, press)
       press("x")
       assert(app.scene.mode=="stage" and not finish(15).fresh)
     elseif i==5 then
-      assert(app.career.badges.ch_gongs)
+      assert(app.career.badges.ch_crossing)
       local earned=app:points()
       press("x"); assert(not finish(24).fresh and app:points()==earned)
     end

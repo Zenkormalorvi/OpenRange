@@ -147,9 +147,9 @@ head-to-head events also progress by distance.
 | Chapter | What to expect |
 | --- | --- |
 | First Steps | Start in Range Day. Finish a Wind Drill and your first timed stage, then earn 10 points in a five-stage match. |
-| Canyon | Try two badge challenges and a Field Stage with fewer assists. Qualify in the Canyon Classic with 20 points. |
-| High Country | Learn the three-stage PRS format, double the Field Stage goal and earn 30 points in the Summit Cup. |
-| Finals | Place in the top four against five rivals, score six in a PRS course, reach the podium and earn 60 points in the Desert Open. |
+| Canyon | Lead a walking target with the 6mm Dasher, try a Field Stage with fewer assists and a badge challenge. Qualify in the Canyon Classic with 20 points. |
+| High Country | Shoot two three-stage PRS courses, read the wind without a meter and earn 30 points in the Summit Cup. |
+| Finals | Place in the top four against five rivals, ring the 2,500 yd gong with the .50 BMG, reach the podium and earn 150 points in the Desert Open. |
 
 - Use **up and down** to browse missions, **left and right** to change
   chapters, and **Y** to jump to your current mission. **A** starts an
@@ -264,6 +264,8 @@ as there is no Workshop to fit a new barrel.
   the calculator is not, and the rangefinder has three lases. Mil-range off the
   target sizes. Four hits earn the Hunter badge.
 - **Challenge** missions are one short stage with a badge of their own.
+  Crossing Fire hands you the 6mm Dasher and Two Miles the .50 BMG, which you
+  keep for the Desert Open. Other missions use the .308.
 - **Head to head** is one stage against five named rivals. They shoot your
   rifle at your targets in your weather, and get your wobble setting and
   forgiving plates too.
@@ -297,7 +299,8 @@ Settings → Forgiving plates makes targets 30% larger.
   1 mph, after 100 within 0.4 mph and notes gusts. He keeps quiet about the
   wind in matches and drills.
 - **Records and badges** (Records → Records and Badges): longest hit per
-  rifle, best streak, wind-call accuracy and your badges.
+  rifle, best streak, wind-call accuracy, your badges
+  and a trophy for each campaign chapter you clear.
 
 ## Realism you have to manage
 

@@ -17,8 +17,13 @@ v0.32.0. The game reads its release number from `src/version.lua`. The handheld 
   a removed mode. The list of scripts in `tests/headless.lua` that run with the
   older menus is next to where the game is loaded.
 - Next step if the simple game stays: delete the unused code.
-- Known: at Mojave the .308 cannot dial the 2,500 yd plate, which is 5 of the 17
-  steps in the campaign final. Passing does not need it.
+- Missions 5, 10, 14 and 16 changed event or rifle. `C.migrate` runs once per
+  profile (`career.campaign_v`) and resets a cleared one to its new bronze, as
+  the old score means nothing on the new marks. If a mission's event changes
+  again, raise `C.VERSION` and extend that function.
+- The Desert Open marks come from a modelled shooter with each rifle: 60, 80 and
+  100 with the .308 sat about where 150, 200 and 240 do with the .50. Nobody has
+  played it yet, so check it by hand.
 
 ## 0.31.1 bug fixes
 

@@ -100,6 +100,7 @@ function app:load_save()
       if type(self.career[k]) ~= "table" then self.career[k] = {} end
     end
     self.career.daily = History.sanitize(self.career.daily)
+    Campaign.migrate(self.career)
     self.career.campaign = Campaign.sanitize(self.career.campaign)
     self.career.season = Season.sanitize(self.career.season)
     self.career.season_book = Book.sanitize(self.career.season_book)

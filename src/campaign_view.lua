@@ -104,7 +104,10 @@ local function route(self,m)
     end
   end
   local venue = D.venue_by_id(C.venue(m,self.app))
-  text(F.medium, UI.mint, m.format .. "    /    " .. venue.name,289,198)
+  local heading = m.format .. "    /    " .. venue.name
+  local rifle = C.rifle(m)
+  if rifle.id ~= "308" then heading = heading .. "    /    " .. rifle.name end
+  text(F.medium, UI.mint, heading,289,198)
   text(F.title, UI.gold, m.goal,287,222)
   wrap(UI.ink,m.tip,289,265,327)
   if locked then

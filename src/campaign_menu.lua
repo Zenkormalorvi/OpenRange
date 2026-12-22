@@ -62,8 +62,13 @@ local function start(app, index)
   -- A stable draw for each mission allows fair retries. Exhibition events
   -- borrow the existing Season field with a private, unsaved table.
   local opts = { campaign=run, seed=8071 + index * 7919 }
-  if m.challenge then opts.challenge = D.challenge_by_id(m.challenge) end
-  local preset = D.rifle_by_id(opts.challenge and opts.challenge.rifle or "308")
+  if m.challenge then
+    -- The same badge and rules, with the mission's own briefing and targets.
+    opts.challenge = {}
+    for k, v in pairs(D.challenge_by_id(m.challenge)) do opts.challenge[k] = v end
+    opts.challenge.info, opts.challenge.seq = m.info or opts.challenge.info, m.seq or opts.challenge.seq
+  end
+  local preset = C.rifle(m)
   if m.event then
     opts.season = Season.new(preset.id, opts.seed)
     opts.event = m.event

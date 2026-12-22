@@ -1,6 +1,7 @@
 -- One local score per mission. A chapter is a group of four events.
 -- The first mark is the required result. Silver and gold are optional.
 local U = require("src.util")
+local D = require("src.data")
 local C = {}
 C.chapters = { "First Steps", "Canyon", "High Country", "Finals" }
 C.missions = {
@@ -24,10 +25,11 @@ C.missions = {
     visit="records", topic="Career and badges",
     note="Career points raise your rank and unlock Range Day venues. Campaign events open in order. Visit Records to see your badges and career totals." },
 
-  { name="Gong Run", mode="challenge", challenge="gongs", venue="prairie", marks={8,16,24},
-    tip="Three hits on the 800 yard gong. Ring it all three times for gold and a badge.",
+  { name="Crossing Fire", mode="challenge", challenge="crossing", venue="canyon", marks={8,16,24}, max=32,
+    info="Four hits on the walker at 800 yd, and he will not wait. Three earn a badge.",
+    tip="Borrow the 6mm Dasher for a walking target. Aim ahead of him, and lead more the farther he is.",
     visit="logbook", topic="Learning from a miss",
-    note="After a shot, press {select} for the debrief. It splits the miss into your hold, the wind, spin drift and more, so you know what to change." },
+    note="After a shot, press {select} for the debrief. It splits the miss into your hold, the wind, the target's walk and more, so you know what to change." },
   { name="Off the Map", mode="field", venue="canyon", marks={5,10,15},
     tip="Field Stage gives you fewer assists. Reach the goal in one short event.",
     visit="practice", topic="Judging distance",
@@ -45,35 +47,37 @@ C.missions = {
     tip="Three timed stages, shot off props. Each hit is worth one point.",
     visit="settings", topic="Find your settings",
     note="Use {zoomout} and {zoomin} in Settings to change pages. You can pause a mission and open Settings without losing your place. Try low scenery detail for a lighter draw on the handheld." },
-  { name="High Valley", mode="field", venue="alpine", marks={10,15,20},
-    tip="Another short Field Stage. This time the qualifying score doubles.",
-    visit="practice", topic="Shooting up and down",
-    note="A bullet drops less than you expect on a steep shot, uphill or down. The steeper the angle, the less you dial. If in doubt, watch where your first round lands." },
+  { name="No Meter", mode="challenge", challenge="nometer", venue="prairie", marks={18,26,36}, max=36,
+    info="No weather meter, and the wind will turn. Read the flags and the mirage. Three hits earn a badge.",
+    tip="Your weather meter stays home and the wind turns part way through. Trust the flags.",
+    visit="practice", topic="When the wind turns",
+    note="A gust front crosses the range a zone at a time. Flags at one end change before the rest. When they swing, wait for them all to settle, then work out your hold again." },
   { name="Ridge Circuit", mode="prs", venue="alpine", marks={4,7,10},
     tip="Keep a total across three stages. Every hit counts for one point.",
     visit="practice", topic="Steady off the props",
     note="Wait a few seconds after you reach a prop for the rifle to settle, then hold your breath with {breath}. If the bubble leans, so does your shot. Range Day lets you try kneeling and standing from the pause menu." },
   { name="Summit Cup", mode="match", venue="alpine", marks={30,45,60},
     tip="Your third five-stage match. Steep ground, thin air and small plates.",
-    visit="records", topic="Keeping track",
-    note="Records keeps your longest hit with each rifle, your best streak and your badges. Your best medal stays with each mission." },
+    visit="practice", topic="Shooting up and down",
+    note="A bullet drops less than you expect on a steep shot, uphill or down. The steeper the angle, the less you dial. If in doubt, watch where your first round lands." },
 
   { name="Thin Air", mode="season", event=4, venue="alpine", marks={3,5,6},
     goal="Place in the top four",
     tip="Score points against five rivals. Ties share a place.",
     visit="records", topic="Meet your rivals",
     note="All five shoot your rifle at your targets in your weather. They also get the same wobble and plate settings, so easier settings help them too." },
-  { name="Sunset Circuit", mode="prs", venue="desert", marks={6,9,12},
-    tip="Six points across three stages. That is twice your first PRS goal.",
-    visit="practice", topic="Heat and the long shot",
-    note="Hot days speed up the powder and stir up the mirage. The calculator allows for the temperature. Check it again if the day warms up while you shoot." },
+  { name="Two Miles", mode="challenge", challenge="twomiles", venue="desert", marks={25,50,75}, max=75, seq={7,7,7},
+    info="Three hits on the 2,500 yd gong. Each is worth 25 points, and the first earns a badge.",
+    tip="Meet the .50 BMG. Ring the farthest gong in the game: 25 points a hit.",
+    visit="practice", topic="The very long shot",
+    note="The bullet needs about four seconds to get there, so a small wind mistake grows large. Wait for a steady wind, and use each miss to correct the next shot." },
   { name="Mojave Heat", mode="season", event=5, venue="desert", marks={4,5,6},
     goal="Reach the podium",
     tip="Earn points and finish third or better.",
     visit="logbook", topic="Six shooters, one podium",
     note="The highest score wins and equal scores share the better place. You need at least one point to place. Rivals score the same way you do." },
-  { name="Desert Open", mode="match", venue="desert", marks={60,80,100},
-    tip="Five stages to go. Reach 60 to finish the campaign.",
+  { name="Desert Open", mode="match", venue="desert", rifle="50bmg", marks={150,200,240},
+    tip="Five stages with the .50 BMG. The far gong pays most. Reach 150 to finish the campaign.",
     visit="records", topic="After the finish",
     note="Return to improve a bronze or silver, or take any rifle to Range Day and see how far it will go. Replays keep every unlocked mission." },
 }
@@ -96,11 +100,29 @@ end
 -- Reject gaps, out-of-order unlocks and invalid values. No save field is
 -- needed until a player actually posts a campaign result.
 local limits = { season=6, prs=18, drill=13, challenge=24 }
+local function limit(m) return m.max or limits[m.mode] end
+
+-- Missions that became a different event in version 2 of the campaign, with
+-- the score that used to clear them. A cleared one stays cleared, at bronze.
+C.VERSION = 2
+local changed = { [5]=8, [10]=10, [14]=6, [16]=60 }
+function C.migrate(career)
+  local best = career.campaign
+  if career.campaign_v ~= C.VERSION and type(best) == "table" then
+    for i, needed in pairs(changed) do
+      if type(best[i]) == "number" then
+        best[i] = best[i] >= needed and C.missions[i].marks[1] or 0
+      end
+    end
+  end
+  career.campaign_v = C.VERSION
+end
+
 function C.sanitize(value)
   if type(value) ~= "table" then return end
   local out = {}
   for i, m in ipairs(C.missions) do
-    if not U.valid_score(value[i], limits[m.mode]) then break end
+    if not U.valid_score(value[i], limit(m)) then break end
     out[i] = value[i]
     if C.grade(m, out[i]) == 0 then break end
   end
@@ -108,6 +130,11 @@ function C.sanitize(value)
 end
 
 function C.venue(m) return m.venue end
+
+-- The rifle a mission hands you.
+function C.rifle(m)
+  return D.rifle_by_id(m.rifle or (m.challenge and D.challenge_by_id(m.challenge).rifle) or "308")
+end
 
 function C.status(app)
   local best = app.career.campaign or {}
@@ -129,11 +156,11 @@ end
 -- score, including an unsuccessful attempt at the current mission.
 function C.record(app, index, score)
   local m, before = C.missions[index], C.status(app)
-  if not m or index > before.current or not U.valid_score(score, limits[m.mode]) then return end
+  if not m or index > before.current or not U.valid_score(score, limit(m)) then return end
   local best = app.career.campaign or {}
   local previous = best[index]
   best[index] = math.max(previous or 0, score)
-  app.career.campaign = best
+  app.career.campaign, app.career.campaign_v = best, C.VERSION
   local grade = C.grade(m, score)
   local fresh = grade > 0 and index > before.done
   return { index=index, score=score, previous=previous, best=best[index], grade=grade,

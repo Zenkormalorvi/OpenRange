@@ -1245,8 +1245,8 @@ function M:draw()
     G.setFont(Fonts.small)
     G.setColor(0.6, 0.66, 0.7)
     G.print(string.format("%d of %d", earned, #list), 540, 36)
-    local rows = 15
-    local top = math.max(0, math.min(self.sel - 8, #list - rows))
+    local rows = Modes.all and 15 or 11
+    local top = math.max(0, math.min(self.sel - math.ceil(rows / 2), #list - rows))
     for k = 1, rows do
       local b = list[top + k]
       if not b then break end
@@ -1263,7 +1263,20 @@ function M:draw()
     local b = list[self.sel]
     if b then
       G.setColor(0.85, 0.87, 0.9)
-      G.printf(b.info .. string.format("  (%d points)", b.points or 0), 350, 330, 256)
+      G.printf(b.info .. string.format("  (%d points)", b.points or 0), 350, Modes.all and 330 or 262, 256)
+    end
+    if not Modes.all then
+      -- One trophy for each campaign chapter.
+      local Room, done = require("src.clubroom"), Campaign.status(app).done
+      G.setColor(0.6, 0.66, 0.7)
+      G.print("CHAPTER TROPHIES", 350, 322)
+      for i, name in ipairs({ "Prairie", "Canyon", "Summit", "Desert" }) do
+        local x, won = 344 + (i - 1) * 66, done >= i * 4
+        Room.cup(i, x + 9, 342, won)
+        G.setFont(Fonts.small)
+        G.setColor(won and 0.6 or 0.5, won and 1 or 0.52, won and 0.65 or 0.55)
+        G.printf(name, x, 396, 66, "center")
+      end
     end
     G.setColor(0.6, 0.66, 0.7)
     G.print(I.prompt("Up/down badges   {b} back"), 350, 436)

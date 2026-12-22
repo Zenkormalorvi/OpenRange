@@ -7,7 +7,11 @@ The version number lives in `src/version.lua`.
 - A simpler game. The title screen now has four choices: Campaign, Range Day, Records and Settings.
 - Every rifle is open in Range Day from the start. Career points still raise your rank and unlock the venues.
 - Off the menus: Season, Quick Match, PRS on its own, Daily, Local Cup, Quick Play, Skill Challenges, Field Stage and Wind Drill on their own, Wi-Fi play, the Workshop, Postcards and the Trophy Room. Saves keep everything from them.
-- The campaign still has all 16 missions, and your medals carry over. The Daily mission is now On the Clock, a timed stage at Prairie Flats, and First Stamp is now Gong Run.
+- The campaign still has 16 missions. The Daily mission is now On the Clock, a timed stage at Prairie Flats.
+- Three missions are new, two of them with other rifles: Crossing Fire (a walking target, 6mm Dasher), No Meter (the wind turns and you have only the flags) and Two Miles (the 2,500 yd gong, .50 BMG). They replace First Stamp, High Valley and Sunset Circuit.
+- The Desert Open is now shot with the .50 BMG. The .308 could not dial far enough for the 2,500 yd gong. Bronze, silver and gold are now 150, 200 and 240 points.
+- Your campaign progress carries over. If you had cleared one of those four missions it stays cleared at bronze, with new silver and gold scores to go for.
+- Records shows a trophy for each campaign chapter you clear.
 - Mission tips are new, with advice on wind, distance, steep shots and props in place of tours of the old modes.
 - Rifles you built in the Workshop are still in Range Day and no longer wear out.
 - Records lists the badges you can still earn, plus any you already have.
