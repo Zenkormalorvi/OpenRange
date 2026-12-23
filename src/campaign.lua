@@ -108,11 +108,10 @@ C.VERSION = 2
 local changed = { [5]=8, [10]=10, [14]=6, [16]=60 }
 function C.migrate(career)
   local best = career.campaign
-  if career.campaign_v ~= C.VERSION and type(best) == "table" then
-    for i, needed in pairs(changed) do
-      if type(best[i]) == "number" then
-        best[i] = best[i] >= needed and C.missions[i].marks[1] or 0
-      end
+  if career.campaign_v == C.VERSION or type(best) ~= "table" then return end
+  for i, needed in pairs(changed) do
+    if type(best[i]) == "number" then
+      best[i] = best[i] >= needed and C.missions[i].marks[1] or 0
     end
   end
   career.campaign_v = C.VERSION
