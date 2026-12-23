@@ -10,9 +10,7 @@ local G = love.graphics
 local View = {}
 local gradeName = { [0]="Try again", "Bronze", "Silver", "Gold" }
 local metals = { {1,0.65,0.4}, {0.76,0.87,0.98}, UI.gold }
-local pages = { settings="Settings", logbook="Logbook", records="Records", history="History",
-  postcards="Postcards", workshop="Workshop", challenges="Challenges", cup="Local Cup", wifi="Wi-Fi Play",
-  season="Season", standings="Season" }
+local pages = { settings="Settings", logbook="Logbook", records="Records", practice="Range Day" }
 local icons, pins
 local function pin(n, x, y)
   if not icons then
@@ -71,7 +69,7 @@ local function guide(self,m)
   text(F.title,UI.gold,m.topic,24,195)
   wrap(UI.ink,m.note,25,233,588)
   marks(m,320)
-  hint(self,"Bronze opens the next mission. Side visits are optional and use the regular mode.")
+  hint(self,"Bronze opens the next mission. Side visits are optional.")
   UI.footer("{a} Visit " .. pages[m.visit],"{b} Mission","{x} Close guide")
 end
 
@@ -106,7 +104,10 @@ local function route(self,m)
     end
   end
   local venue = D.venue_by_id(C.venue(m,self.app))
-  text(F.medium, UI.mint, m.format .. "    /    " .. venue.name,289,198)
+  local heading = m.format .. "    /    " .. venue.name
+  local rifle = C.rifle(m)
+  if rifle.id ~= "308" then heading = heading .. "    /    " .. rifle.name end
+  text(F.medium, UI.mint, heading,289,198)
   text(F.title, UI.gold, m.goal,287,222)
   wrap(UI.ink,m.tip,289,265,327)
   if locked then

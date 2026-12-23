@@ -17,10 +17,15 @@
 --     elevation and windage relative to the line of sight;
 --   * integration: classical RK4 with step-doubling error control, ranges
 --     and wind boundaries landed on with the Illinois method on the step
---     length (trajectory.rs).
+--     length (trajectory.rs);
+--   * spin: the modified point-mass model with the classical yaw of repose,
+--     McCoy (9.57), (9.59) and (9.60), when a shot has `spin`
+--     (trajectory/modified.rs, stability.rs).
 --
--- Not ported: ballistic-coefficient bands, height-varying wind, normal
--- gravity, the modified point-mass and 6-DOF models, aerodynamic jump.
+-- Matches the library at v0.13.0 (tests/compare.lua). Not ported:
+-- ballistic-coefficient bands, height-varying wind, normal gravity, the
+-- Magnus terms and yaw drag of the modified point-mass model, the 6-DOF
+-- model, aerodynamic jump.
 --
 -- Units are SI throughout: m, s, m/s, kg, K, Pa, rad. Ballistic
 -- coefficients are given in lb/in^2 as published.
@@ -173,6 +178,24 @@ do
   }
 end
 
+-- An aerodynamic coefficient against Mach number, linear between points
+-- (stability.rs CoefficientTable). Returns nil outside the points, or the
+-- end value when `hold` is set, which the library never does: the game has
+-- to fly shots that start faster and end slower than the measurements.
+function B.coefficient_table(points, hold)
+  local xs, ys = {}, {}
+  for i, p in ipairs(points) do xs[i], ys[i] = p[1], p[2] end
+  local min, max = xs[1], xs[#xs]
+  return function(mach)
+    if not (mach >= min and mach <= max) then
+      if not hold or mach ~= mach then return nil end
+      return mach < min and ys[1] or ys[#ys]
+    end
+    local i = interval_of(xs, mach)
+    return ys[i] + (ys[i + 1] - ys[i]) * ((mach - xs[i]) / (xs[i + 1] - xs[i]))
+  end
+end
+
 ---------------------------------------------------------------------------
 -- Site atmosphere (atmosphere.rs SiteAtmosphere).
 ---------------------------------------------------------------------------
@@ -291,6 +314,9 @@ local function dot(a, b) return a[1] * b[1] + a[2] * b[2] + a[3] * b[3] end
 --   earth        { latitude=rad, azimuth=rad } for Coriolis, or nil
 --   gravity      m/s^2 (default 9.80665)
 --   mass         kg (for energy), optional
+--   spin         { mass=kg, diameter=m, ix=, iy=kg m^2, twist=m per turn (+ right hand),
+--                  damping=, lift=, overturning= B.coefficient_table(...) }
+--                for spin drift, or nil for a plain point mass
 --   rtol, atol   tolerances (defaults 1e-10, 1e-9 as the library)
 --   max_steps    safety limit (default 200000)
 local Solver = {}
@@ -332,6 +358,7 @@ function B.new_solver(shot)
   self.atol = shot.atol or 1e-9
   self.max_steps = shot.max_steps or 200000
   self.steps = 0
+  self.spin = shot.spin
   return self
 end
 
@@ -344,6 +371,51 @@ function Solver:closing(s)
   return s.vx * self.along[1] + s.vy * self.along[2] + s.vz * self.along[3]
 end
 
+local YAW_LIMIT = sin(5 * pi / 180)
+
+-- Gyroscopic stability factor, McCoy (10.85): stable above 1.
+local function gyroscopic(sp, p, rho, v, cma)
+  local d = sp.diameter
+  return sp.ix * sp.ix * p * p / (2 * rho * sp.iy * (pi * d * d / 4) * d * v * v * cma)
+end
+
+-- Spin damping, McCoy (9.60), and the lift of the yaw of repose, McCoy
+-- (9.59) with (9.57), added to the rates `r`. (ux, uy, uz) is the velocity
+-- relative to the air. Returns false outside the coefficients' range.
+function Solver:add_spin(r, s, rho, ux, uy, uz, v, mach)
+  local sp = self.spin
+  local clp, cla, cma = sp.damping(mach), sp.lift(mach), sp.overturning(mach)
+  if not (clp and cla and cma) then return false end
+  local d, m, p = sp.diameter, sp.mass, s.spin
+  local area = pi * d * d / 4
+  r.spin = 0.5 * rho * v * area * d * d * clp * p / sp.ix
+  -- The model holds only for a gyroscopically stable bullet.
+  if gyroscopic(sp, p, rho, v, cma) <= 1 then
+    error("ob: gyroscopically unstable", 0)
+  end
+  -- What turns the flight path apart from the air, and the inertial spin.
+  local gx, gy, gz, pg = 0, -self.g, 0, p
+  local o = self.rot
+  if o then
+    gx = gx - 2 * (o[2] * s.vz - o[3] * s.vy) + (o[2] * uz - o[3] * uy)
+    gy = gy - 2 * (o[3] * s.vx - o[1] * s.vz) + (o[3] * ux - o[1] * uz)
+    gz = gz - 2 * (o[1] * s.vy - o[2] * s.vx) + (o[1] * uy - o[2] * ux)
+    pg = pg + (o[1] * ux + o[2] * uy + o[3] * uz) / v
+  end
+  local lift = rho * area * cla * v * v / (2 * m)
+  local f = -2 * sp.ix * pg / (v * v)
+  local rx, ry, rz = f * (uy * gz - uz * gy), f * (uz * gx - ux * gz), f * (ux * gy - uy * gx)
+  local ix, iy, iz = ux / v, uy / v, uz / v
+  local cx, cy, cz = iy * rz - iz * ry, iz * rx - ix * rz, ix * ry - iy * rx
+  local P = rho * v * v * area * d * cma
+  local Q = 2 * sp.ix * pg / v * lift
+  local n = P * P + Q * Q
+  local ax, ay, az = (P * rx - Q * cx) / n, (P * ry - Q * cy) / n, (P * rz - Q * cz) / n
+  if sqrt(ax * ax + ay * ay + az * az) > YAW_LIMIT then error("ob: yaw of repose too large", 0) end
+  r.vx, r.vy, r.vz = r.vx + lift * ax, r.vy + lift * ay, r.vz + lift * az
+  return true
+end
+
 -- Right-hand side; k is the index of the wind segment held over the step.
 -- Returns the rate table, or nil outside a model's domain.
 function Solver:derivative(s, k)
@@ -352,7 +424,8 @@ function Solver:derivative(s, k)
   local w = self.wind[k]
   local ux, uy, uz = s.vx - w.down, s.vy - w.vert, s.vz - w.cross
   local airspeed = sqrt(ux * ux + uy * uy + uz * uz)
-  local cd = self.shot.drag.cd(airspeed / a)
+  local mach = airspeed / a
+  local cd = self.shot.drag.cd(mach)
   if not cd then return nil end
   local kk = rho * pi * cd / (8 * self.c) * airspeed
   local r = { x = s.vx, y = s.vy, z = s.vz, vx = -kk * ux, vy = -kk * uy - self.g, vz = -kk * uz }
@@ -362,12 +435,14 @@ function Solver:derivative(s, k)
     r.vy = r.vy - 2 * (o[3] * s.vx - o[1] * s.vz)
     r.vz = r.vz - 2 * (o[1] * s.vy - o[2] * s.vx)
   end
+  if self.spin and not self:add_spin(r, s, rho, ux, uy, uz, airspeed, mach) then return nil end
   return r
 end
 
 local function advanced(s, r, h)
   return { x = s.x + h * r.x, y = s.y + h * r.y, z = s.z + h * r.z,
-           vx = s.vx + h * r.vx, vy = s.vy + h * r.vy, vz = s.vz + h * r.vz }
+           vx = s.vx + h * r.vx, vy = s.vy + h * r.vy, vz = s.vz + h * r.vz,
+           spin = s.spin and s.spin + h * r.spin }
 end
 
 function Solver:rk4(s, h, k)
@@ -382,6 +457,7 @@ function Solver:rk4(s, h, k)
     vx = (k1.vx + 2 * k2.vx + 2 * k3.vx + k4.vx) / 6,
     vy = (k1.vy + 2 * k2.vy + 2 * k3.vy + k4.vy) / 6,
     vz = (k1.vz + 2 * k2.vz + 2 * k3.vz + k4.vz) / 6,
+    spin = s.spin and (k1.spin + 2 * k2.spin + 2 * k3.spin + k4.spin) / 6,
   }
   return advanced(s, w, h)
 end
@@ -392,7 +468,8 @@ function Solver:propagate(s, h, k)
   return self:rk4(mid, h / 2, k)
 end
 
-local COMPONENTS = { "x", "y", "z", "vx", "vy", "vz" }
+-- The spin rate comes last and is compared only when the shot has one.
+local COMPONENTS = { "x", "y", "z", "vx", "vy", "vz", "spin" }
 
 function Solver:count()
   self.steps = self.steps + 1
@@ -412,7 +489,7 @@ function Solver:step(s, t, h, k)
       if h < 1e-12 * (abs(t) + 1) then error("ob: step too small (domain)", 0) end
     else
       local norm = 0
-      for i = 1, 6 do
+      for i = 1, s.spin and 7 or 6 do
         local c = COMPONENTS[i]
         local a, b, y0 = half[c], full[c], s[c]
         local scale = atol + rtol * fmax(abs(a), abs(y0))
@@ -479,6 +556,7 @@ function Solver:point(s, t, range, k)
   local speed = sqrt(s.vx * s.vx + s.vy * s.vy + s.vz * s.vz)
   local d = { s.x - self.sight[1], s.y - self.sight[2], s.z - self.sight[3] }
   local m = self.shot.mass
+  local cma = self.spin and a and self.spin.overturning(airspeed / a)
   return {
     range = range,
     horizontal_range = s.x,
@@ -491,6 +569,8 @@ function Solver:point(s, t, range, k)
     airspeed = airspeed,
     mach = a and airspeed / a or nil,
     energy = m and 0.5 * m * speed * speed or nil,
+    spin_rate = s.spin,
+    stability = cma and gyroscopic(self.spin, s.spin, rho, airspeed, cma) or nil,
   }
 end
 
@@ -501,11 +581,13 @@ local function wind_landing_tolerance(start, finish, boundary)
 end
 
 -- Trajectory points at the given distances along the line of sight
--- (ascending, metres).
+-- (ascending, metres). If the flight cannot be finished this raises an error;
+-- the points reached before that stay in self.out.
 function Solver:run(ranges)
   local v0 = self.shot.mv
   local b = self.bore
-  local s = { x = 0, y = 0, z = 0, vx = v0 * b[1], vy = v0 * b[2], vz = v0 * b[3] }
+  local s = { x = 0, y = 0, z = 0, vx = v0 * b[1], vy = v0 * b[2], vz = v0 * b[3],
+    spin = self.spin and 2 * pi * v0 / self.spin.twist or nil }
   local t = 0
   local wind = self.wind
   local k = 1
@@ -513,6 +595,7 @@ function Solver:run(ranges)
   local wind_to = next_start(k)
   local h = 1e-4
   local out = {}
+  self.out = out
   local ti = 1
   if ranges[1] and ranges[1] <= 0 then
     out[1] = self:point(s, t, 0, k)

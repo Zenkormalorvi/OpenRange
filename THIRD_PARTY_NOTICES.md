@@ -3,7 +3,8 @@
 ## OpenBallistics
 
 The Lua port in `ob/ballistics.lua` and generated tables in `ob/tables.lua`
-derive from [OpenBallistics](https://github.com/Zenkormalorvi/openballisticsgame).
+and `ob/spin_tables.lua` derive from
+[OpenBallistics](https://github.com/apollo-orbit-dev/openballistics) v0.13.0.
 Both are distributed under the [Mozilla Public License 2.0](LICENSE).
 The Lua files are included as source inside `openrange.love`, a ZIP archive.
 Keep the original notices when redistributing these files.

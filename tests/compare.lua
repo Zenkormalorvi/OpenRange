@@ -31,3 +31,20 @@ out("c3", B.trajectory({drag=B.G7, bc=0.381, mv=2750*FPS, atmosphere=atm(1500,84
 local r4 = {} for i = 1, 6 do r4[#r4+1] = 50*i*YD end
 out("c4", B.trajectory({drag=B.G1, bc=0.138, mv=1070*FPS, atmosphere=atm(300,97000,268.15,0.5),
   elevation=25*MIL, sight_height=1.5*IN, wind={{start=0,down=0,vert=0,cross=-2}}}, r4))
+-- The modified point-mass model with the measured 168 gr match bullet.
+local ref = require("ob.spin_tables")[1]
+local function spun(twist)
+  local mass, dia = 0.01089, ref.diameter -- kg, m, as the report gives them
+  local md2 = mass * dia * dia
+  return { mass = mass, diameter = dia, ix = ref.ix * md2, iy = ref.iy * md2, twist = twist * IN,
+    damping = B.coefficient_table(ref.damping), lift = B.coefficient_table(ref.lift),
+    overturning = B.coefficient_table(ref.overturning) }
+end
+local r5 = {} for i = 0, 8 do r5[#r5+1] = 100*i*YD end
+local a5 = atm(0, 101325, 288.15, 0)
+local c5 = B.trajectory({drag=B.G7, bc=0.243, mv=2400*FPS, atmosphere=a5, elevation=8*MIL, sight_height=1.6*IN, spin=spun(10)}, r5)
+out("c5", c5)
+for _, p in ipairs(c5) do print(f("s5 %.17e %.17e", p.spin_rate, p.stability)) end
+out("c6", B.trajectory({drag=B.G7, bc=0.243, mv=2400*FPS, atmosphere=a5, elevation=8*MIL, sight_height=1.6*IN,
+  cant=math.rad(2), los_angle=math.rad(-10), earth={latitude=math.rad(45), azimuth=math.rad(90)},
+  wind={{start=0, down=-2, vert=0, cross=4.47}}, spin=spun(-12)}, r5))

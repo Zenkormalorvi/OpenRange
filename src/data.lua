@@ -3,6 +3,7 @@
 -- Ballistic coefficients and muzzle velocities are typical published
 -- figures for these loads, rounded; they are game presets, not load data.
 local Load = require("src.handload")
+local Modes = require("src.modes")
 local D = {}
 
 -- dia/length in inches, mass in grains, twist in inches per turn (right hand),
@@ -488,6 +489,13 @@ function D.finish_custom(r)
   return r
 end
 
+-- Rimfire rifles sound small, whoever built them.
+function D.rimfire(r)
+  local case = r.hand and Load.case(r.hand.case)
+  if case then return case.rimfire == true end
+  return r.id == "22lr" or (r.custom == true and r.dia < 0.23 and r.mv < 1400)
+end
+
 -- Rounds a barrel lasts: hot loads burn the throat faster. Custom rifles
 -- wear as they are shot; a worn barrel loses velocity and accuracy.
 function D.barrel_life(r)
@@ -498,6 +506,8 @@ end
 -- How much of the barrel's life is used (1 = worn out). Saves from before
 -- handloading only count rounds, so those are measured against the load.
 function D.wear(r)
+  -- Without the Workshop nobody can fit a new barrel, so none is worn.
+  if not Modes.all then return 0 end
   if r.worn then return r.worn end
   if not r.rounds or r.rounds <= 0 then return 0 end
   return r.rounds / D.barrel_life(r)

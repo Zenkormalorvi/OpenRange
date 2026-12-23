@@ -4,8 +4,6 @@ return function(app, capture, step, press)
   local Season = require("src.season")
   local D = require("src.data")
   local originalMatches = U.serialize(D.matches)
-  local day = "20280229"
-  function app:daily_key() return day end
   local function key(k)
     love.keypressed(k); step(1); love.keyreleased(k); step(1)
   end
@@ -31,7 +29,7 @@ return function(app, capture, step, press)
         press("a"); assert(m.state=="live")
         local stages=#m.stages
         m.stage_points=math.floor(score/stages)+(k<=score%stages and 1 or 0)
-        if event.challenge and score==24 then m.stage_gongs=3 end
+        if event.challenge and score==24 then m.stage_hits=3 end
         event:end_stage("complete")
         press("a")
       end
@@ -61,8 +59,8 @@ return function(app, capture, step, press)
   assert(app.career.campaign==nil,"unplayed mission must stay open")
 
   -- Open every optional side visit on the way through the route.
-  local pages = { "settings","logbook","daily","records","postcards","workshop","challenges","daily",
-    "settings","workshop","versus","postcards","season","daily","season","records" }
+  local pages = { "settings","rifle","rifle","records","logbook","rifle","records","rifle",
+    "settings","rifle","rifle","rifle","records","rifle","logbook","records" }
   for i,m in ipairs(C.missions) do
     at(i)
     assert(C.status(app).done==i-1)
@@ -70,7 +68,6 @@ return function(app, capture, step, press)
     capture("campaign_guide"..i)
     press("a")
     assert(app.scene.screen==pages[i], "wrong guide activity for "..i)
-    if i==3 or i==8 or i==14 then assert(app.scene.tab==(i==3 and 2 or 3)) end
     love.draw()
     press("b")
     at(i)
@@ -97,8 +94,8 @@ return function(app, capture, step, press)
       end
     end
     if i==3 then
-      assert(event.daily_key==day)
-      day="20280301"
+      assert(not event.daily_key and #event.match.stages==1 and #event.match.stages[1].seq==6)
+      for _,n in ipairs(event.match.stages[1].seq) do assert(not event.world.targets[n].motion) end
     elseif i==4 then
       press("b"); at(i); press("a")
       local miss=finish(9)
@@ -122,13 +119,11 @@ return function(app, capture, step, press)
     if m.event then assert(result.place==(i==13 and 4 or 3) and result.cutoff==20) end
     capture("campaign_finish"..i)
     if i==3 then
-      assert(app.career.daily.best["20280229"]==0 and not app.career.daily.best[day])
-      local earned=app:points()
+      assert(not next(app.career.daily.best), "a mission wrote to the Daily")
       press("x")
-      assert(app.scene.daily_key=="20280229")
-      assert(not finish(15).fresh and app:points()==earned)
+      assert(app.scene.mode=="stage" and not finish(15).fresh)
     elseif i==5 then
-      assert(app.career.badges.ch_gongs)
+      assert(app.career.badges.ch_crossing)
       local earned=app:points()
       press("x"); assert(not finish(24).fresh and app:points()==earned)
     end

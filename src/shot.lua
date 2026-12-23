@@ -1,6 +1,7 @@
 -- src/shot.lua: rifles as the solver sees them, zeroing, DOPE cards and
 -- the flight of one shot through the world.
 local B = require("ob.ballistics")
+local SpinTables = require("ob.spin_tables")
 local U = require("src.util")
 local Targets = require("src.targets")
 
@@ -40,10 +41,8 @@ function S.set_temp(rifle, temp_k)
   rifle.mv = rifle.mv_ref * (1 + (rifle.preset.mv_temp or 0.001) * (temp_k - 288.15))
 end
 
--- Miller's stability formula with velocity and air corrections, and Litz's
--- empirical spin drift. These are not part of the OpenBallistics port (the
--- library computes spin drift from full aerodynamic data, which these
--- presets do not have).
+-- Miller's stability formula with velocity and air corrections. Not part of
+-- the OpenBallistics port: the game's group sizes and build goals use it.
 function S.stability(rifle, world)
   local p = rifle.preset
   local d = p.dia
@@ -56,9 +55,75 @@ function S.stability(rifle, world)
   return sg
 end
 
-function S.spin_drift(sg, tof, dir)
+-- The measured bullet whose spin data can stand in for this one, or nil:
+-- nearly the same diameter, and a length within the 0.33 calibres that
+-- OpenBallistics' own comparison of similar bullets covers
+-- (STUDY_SPAN_TOTAL_LENGTH_CALIBERS).
+local MAX_LENGTH_DIFF, MAX_DIAMETER_DIFF = 0.33, 0.10
+function S.spin_reference(preset)
+  local best, best_diff
+  for _, ref in ipairs(SpinTables) do
+    local diff = math.abs(preset.length / preset.dia - ref.length)
+    if diff <= MAX_LENGTH_DIFF and math.abs(preset.dia * IN / ref.diameter - 1) <= MAX_DIAMETER_DIFF
+      and (not best or diff < best_diff) then
+      best, best_diff = ref, diff
+    end
+  end
+  return best
+end
+
+-- Spin drift against time of flight ({ t, metres / t^2 } rows, a ratio that
+-- changes slowly enough for a few rows to do) in today's air,
+-- from the solver's spinning-bullet model and the measured data. nil when
+-- no measured bullet is close enough or the twist cannot keep it stable.
+-- `shot` is the calm shot; one flight here saves integrating the spin for
+-- every shot, DOPE row and debrief.
+local DRIFT_STEP, DRIFT_REACH = 400, { 3600, 2400, 1200, 400 }
+local function drift_curve(rifle, shot)
+  local p = rifle.preset
+  local ref = S.spin_reference(p)
+  if not ref then return nil end
+  local dia = p.dia * IN
+  local md2 = rifle.mass * dia * dia
+  local calm = {}
+  for k, v in pairs(shot) do calm[k] = v end
+  calm.earth, calm.wind, calm.windage, calm.elevation = nil, nil, 0, 0.03
+  calm.rtol, calm.atol = 1e-6, 1e-5
+  calm.spin = {
+    mass = rifle.mass, diameter = dia, ix = ref.ix * md2, iy = ref.iy * md2,
+    twist = p.twist * IN * rifle.twist_dir,
+    damping = B.coefficient_table(ref.damping, true), lift = B.coefficient_table(ref.lift, true),
+    overturning = B.coefficient_table(ref.overturning, true),
+  }
+  for _, reach in ipairs(DRIFT_REACH) do
+    local ranges = {}
+    for d = DRIFT_STEP, reach, DRIFT_STEP do ranges[#ranges + 1] = d end
+    local ok, pts = pcall(B.trajectory, calm, ranges)
+    if ok then
+      local rows = {}
+      for i, pt in ipairs(pts) do rows[i] = { pt.time, pt.windage / pt.time ^ 2 } end
+      return rows
+    end
+  end
+  return nil
+end
+
+-- Sideways spin drift (m, + right) after `tof` seconds. `r` is a rifle, or
+-- a fired round's `inp`, with its stability, twist direction and drift
+-- curve. Bullets without measured data use Litz's empirical formula.
+function S.spin_drift(r, tof)
   if tof <= 0 then return 0 end
-  return (dir or 1) * 1.25 * (sg + 1.2) * tof ^ 1.83 * IN
+  local rows = r.drift_rows
+  if not rows then return r.twist_dir * 1.25 * ((r.sg or 1.5) + 1.2) * tof ^ 1.83 * IN end
+  local a = rows[1]
+  local k = a[2]
+  for i = 2, #rows do
+    local b = rows[i]
+    if tof <= a[1] then break end
+    k = U.lerp(a[2], b[2], math.min(1, (tof - a[1]) / (b[1] - a[1])))
+    a = b
+  end
+  return k * tof * tof
 end
 
 local function base_shot(rifle, world, settings)
@@ -82,10 +147,11 @@ function S.zero(rifle, world, settings)
   rifle.bc_k = (sg >= 1.0) and 1 or math.max(0.6, 1 - (1.0 - sg) * 0.5)
   local shot = base_shot(rifle, world, settings)
   local e, w = B.zero(shot, rifle.zero_dist)
+  rifle.drift_rows = settings.spin and drift_curve(rifle, shot) or nil
   if settings.spin then
     shot.elevation, shot.windage = e, w
     local p = B.trajectory(shot, { rifle.zero_dist })[1]
-    w = w - S.spin_drift(rifle.sg, p.time, rifle.twist_dir) / rifle.zero_dist
+    w = w - S.spin_drift(rifle, p.time) / rifle.zero_dist
   end
   rifle.zero_e, rifle.zero_w = e, w
 end
@@ -117,7 +183,7 @@ function S.dope(rifle, world, settings, max_m)
   calm, windy = calm or {}, windy or {}
   local rows = {}
   for i, p in ipairs(calm) do
-    local sd = settings.spin and S.spin_drift(rifle.sg, p.time, rifle.twist_dir) or 0
+    local sd = settings.spin and S.spin_drift(rifle, p.time) or 0
     rows[i] = {
       range = p.range,
       elev = -p.height_above_los / p.range * 1000,
@@ -145,7 +211,7 @@ function S.solve(rifle, world, settings, range, angle, down, cross, yaw)
   local ok, pts = pcall(B.trajectory, shot, { range })
   if not ok or not pts[1] then return nil end
   local p = pts[1]
-  local sd = settings.spin and S.spin_drift(rifle.sg or 1.5, p.time, rifle.twist_dir) or 0
+  local sd = settings.spin and S.spin_drift(rifle, p.time) or 0
   local ke = 0.5 * rifle.mass * p.velocity ^ 2 * 0.737562
   return {
     elev = -p.height_above_los / range * 1000,
@@ -230,12 +296,15 @@ function S.fire(rifle, world, settings, aim, dial, rng, called, cond)
   for _, c in ipairs(cands) do ranges[#ranges + 1] = c.rho; tag[c.rho] = c end
   table.sort(ranges)
 
-  local ok, pts = pcall(B.trajectory, shot, ranges)
-  if not ok then
-    -- The solver stopped (e.g. the bullet no longer closes on the line of
-    -- sight); keep what can be shown.
-    pts = {}
-  end
+  local solver
+  local ok, pts = pcall(function()
+    solver = B.new_solver(shot)
+    return solver:run(ranges)
+  end)
+  -- A slow bullet falls out of the solver's reach before the far end of the
+  -- range. It has met the ground or a plate long before that, so keep the
+  -- part that was flown.
+  if not ok then pts = solver and solver.out or {} end
 
   -- Shot-frame (muzzle origin) to world (eye origin).
   local sa, ca = math.sin(pitch), math.cos(pitch)
@@ -245,9 +314,10 @@ function S.fire(rifle, world, settings, aim, dial, rng, called, cond)
   local flight = {}
   local impact, call
   local sg = rifle.sg or 1.5
+  local spin = { sg = sg, twist_dir = rifle.twist_dir, drift_rows = rifle.drift_rows }
   for i, p in ipairs(pts) do
     local x, y, z = p.x - sx, p.y - sy, p.z
-    if settings.spin then z = z + S.spin_drift(sg, p.time, rifle.twist_dir) end
+    if settings.spin then z = z + S.spin_drift(spin, p.time) end
     local wx = x * cy - z * sy_
     local wz = x * sy_ + z * cy
     local pt = { t = p.time, x = wx, y = y, z = wz, v = p.velocity, range = p.range }
@@ -271,8 +341,10 @@ function S.fire(rifle, world, settings, aim, dial, rng, called, cond)
       local bx, bz = math.cos(tg.bearing), math.sin(tg.bearing)
       -- A moving target is where it will be when the bullet arrives.
       local tx, tz = world:target_pos(tg, (world.time or 0) + p.time)
+      -- Walking along a slope also takes it up or down.
+      local rise = tg.motion and world:ground(tx, tz) - world:ground(c.tx, c.tz) or 0
       local lat = (wx - tx) * (-bz) + (wz - tz) * bx
-      local vert = y - tg.y
+      local vert = y - (tg.y + rise)
       local hit = Targets.test(tg, lat, vert, settings.forgiving and 1.3 or 1)
       if not impact and hit then
         impact = { kind = "target", target = tg, t = p.time, x = wx, y = y, z = wz, lat = lat, vert = vert,
@@ -281,14 +353,14 @@ function S.fire(rifle, world, settings, aim, dial, rng, called, cond)
       if (called and tg == called) or (not called and (not call or c.off < call.off)) then
         local moved = (tx - c.tx) * (-bz) + (tz - c.tz) * bx
         call = { target = tg, rho = c.rho, off = c.off, up = vert / c.rho * 1000, right = lat / c.rho * 1000,
-          tx = c.tx, ty = tg.y, tz = c.tz, moved = moved }
+          tx = c.tx, ty = tg.y, tz = c.tz, moved = moved, rise = rise }
       end
     end
   end
   return {
     flight = flight, impact = impact, call = call, mv = shot.mv,
     tof = impact and impact.t or (flight[#flight] and flight[#flight].t or 0),
-    inp = { shot = shot, dial = dial, heat = heat, yaw = yaw, pitch = pitch, now_wind = now_wind, sg = sg },
+    inp = { shot = shot, dial = dial, heat = heat, yaw = yaw, pitch = pitch, now_wind = now_wind, spin = spin },
   }
 end
 
@@ -334,7 +406,7 @@ function S.analyze(rifle, world, settings, res)
       sh.windage = sh.windage - inp.dial.w * (tk - 1) / 1000
     end)
   end
-  local spin_h = settings.spin and S.spin_drift(inp.sg, actual.time, rifle.twist_dir) / rho * 1000 or 0
+  local spin_h = settings.spin and S.spin_drift(inp.spin, actual.time) / rho * 1000 or 0
   -- The hold: where the crosshair was, against the centre of the plate.
   local tg = c.target
   local ttx, tty, ttz = c.tx or tg.x, c.ty or tg.y, c.tz or tg.z
@@ -345,7 +417,8 @@ function S.analyze(rifle, world, settings, res)
   -- Whatever is left is what the dialled solution did not cancel.
   -- A moving target walks out from under the bullet: that is a cause too.
   local move_h = (c.moved and c.moved ~= 0) and -c.moved / rho * 1000 or nil
-  local dial_v = c.up - (hold_v + wind_v + cor_v + cant_v + rifle_v + track_v)
+  local move_v = move_h and -(c.rise or 0) / rho * 1000 or 0
+  local dial_v = c.up - (hold_v + wind_v + cor_v + cant_v + rifle_v + move_v + track_v)
   local dial_h = c.right - (hold_h + wind_h + cor_h + cant_h + rifle_h + spin_h + (move_h or 0) + track_h)
 
   local rows = {
@@ -355,7 +428,7 @@ function S.analyze(rifle, world, settings, res)
   if settings.spin then rows[#rows + 1] = { key = "spin", name = "Spin drift", v = 0, h = spin_h } end
   if inp.shot.earth then rows[#rows + 1] = { key = "cor", name = "Coriolis", v = cor_v, h = cor_h } end
   if inp.shot.cant and inp.shot.cant ~= 0 then rows[#rows + 1] = { key = "cant", name = "Rifle cant", v = cant_v, h = cant_h } end
-  if move_h then rows[#rows + 1] = { key = "move", name = "Target moved", v = 0, h = move_h } end
+  if move_h then rows[#rows + 1] = { key = "move", name = "Target moved", v = move_v, h = move_h } end
   if track_v ~= 0 or track_h ~= 0 then rows[#rows + 1] = { key = "track", name = "Scope tracking", v = track_v, h = track_h } end
   rows[#rows + 1] = { key = "rifle", name = "Rifle and load", v = rifle_v, h = rifle_h }
   rows[#rows + 1] = { key = "dial", name = "Dialed solution", v = dial_v, h = dial_h }
@@ -405,7 +478,7 @@ function S.ghost(rifle, settings, res)
   local out = {}
   for _, p in ipairs(pts) do
     local x, y, z = p.x - sx, p.y - sy, p.z
-    if settings.spin then z = z + S.spin_drift(inp.sg, p.time, rifle.twist_dir) end
+    if settings.spin then z = z + S.spin_drift(inp.spin, p.time) end
     out[#out + 1] = { t = p.time, x = x * cy - z * sy_, y = y, z = x * sy_ + z * cy, range = p.range }
   end
   return out

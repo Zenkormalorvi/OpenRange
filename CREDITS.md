@@ -5,7 +5,7 @@ Thanks to the [contributors](https://github.com/Zenkormalorvi/OpenRange/graphs/c
 and everyone who tests handheld builds and reports device compatibility.
 
 - **Game and tools** — Open Range contributors, building on
-  [OpenBallistics](https://github.com/Zenkormalorvi/openballisticsgame).
+  [OpenBallistics](https://github.com/apollo-orbit-dev/openballistics).
 - **Artwork** — Open Range contributors. The Python scripts in `tools/`
   generate the landscapes, portraits, menu illustrations and sprite sheets
   using [Pillow](https://python-pillow.org/) and [NumPy](https://numpy.org/).

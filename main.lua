@@ -19,6 +19,7 @@ local Range = require("src.range")
 local Load = require("src.handload")
 local Shop = require("src.shop")
 local Season = require("src.season")
+local Modes = require("src.modes")
 local Book = require("src.season_book")
 local Prs = require("src.prs")
 local Storage = require("src.storage")
@@ -99,6 +100,7 @@ function app:load_save()
       if type(self.career[k]) ~= "table" then self.career[k] = {} end
     end
     self.career.daily = History.sanitize(self.career.daily)
+    Campaign.migrate(self.career)
     self.career.campaign = Campaign.sanitize(self.career.campaign)
     self.career.season = Season.sanitize(self.career.season)
     self.career.season_book = Book.sanitize(self.career.season_book)
@@ -139,6 +141,7 @@ function app:load_save()
   -- A career saved before the parts budget keeps what it had.
   Shop.ensure(self)
   Clubroom.sync(self, true)
+  self:settle_season()
   self.career.checkpoint = Checkpoint.validate(self, self.career.checkpoint)
   local lb = log:load()
   if lb then
@@ -169,6 +172,12 @@ function app:all_rifles()
   for _, r in ipairs(D.rifles) do t[#t + 1] = r end
   for _, r in ipairs(self.custom) do t[#t + 1] = r end
   return t
+end
+
+-- The name for a rifle in old records, which may since have been deleted.
+function app:rifle_name(id)
+  local r = self:rifle_by_id(id)
+  return r.id == id and r.name or "Deleted rifle"
 end
 
 function app:rifle_by_id(id)
@@ -242,7 +251,7 @@ function app:close_settings()
 end
 
 function app:start_range(mode, rifle, venue, extra)
-  local opts = { app = self, mode = mode, rifle = rifle, venue = venue, seed = os.time() }
+  local opts = { app = self, mode = mode, rifle = rifle, venue = venue, seed = U.fresh_seed(os.time()) }
   for k, v in pairs(extra or {}) do opts[k] = v end
   A.clear()
   self:set_scene(Range.new(opts))
@@ -311,6 +320,31 @@ function app:record_season(s, k, you, rivals)
   return info
 end
 
+-- The event being shot, kept in the save with its score so far, so that
+-- closing the game does not give another try at it.
+function app:mark_season(s, k, you, rivals)
+  if self.career.season ~= s or Season.next_event(s) ~= k then return end
+  local o = s.open
+  if o and o.k == k and o.you == you and o.r == rivals then return end
+  s.open = { k = k, you = you, r = rivals }
+  self:save()
+end
+
+-- An event the game was closed in the middle of: it counts as it stood.
+function app:settle_season()
+  local s = self.career.season
+  local o = s and s.open
+  if not o then return end
+  s.open = nil
+  if Season.next_event(s) ~= o.k then return end
+  local ev = Season.EVENTS[o.k]
+  self:add_points(ev.prs and o.you * 2 or o.you, "Season event")
+  local info = self:record_season(s, o.k, o.you, o.r)
+  local text = string.format("%s recorded: %d %s, %s place", ev.name, o.you,
+    ev.prs and (o.you == 1 and "hit" or "hits") or (o.you == 1 and "point" or "points"), Season.ordinal(info.place))
+  self.career_msg = { text = text, summary = text, t = 8 }
+end
+
 function app:go_season(tab, previous_result)
   end_session(self)
   local menu = Menu.new(self, "season")
@@ -352,7 +386,8 @@ function app:add_points(n, why)
   self.career.points = before + n
   local money = Shop.earn(self, n)
   local new = {}
-  for _, r in ipairs(D.rifles) do
+  -- Range Day opens every rifle, so only the older menus announce them.
+  for _, r in ipairs(Modes.all and D.rifles or {}) do
     if (r.unlock or 0) > before and (r.unlock or 0) <= self.career.points then new[#new + 1] = r.name end
   end
   for _, v in ipairs(D.venues) do
@@ -420,7 +455,7 @@ function app:note_hit(range, tg, zone)
   rec.longest = rec.longest or {}
   local id = range.preset.id or "custom"
   if yd > (rec.longest[id] or 0) then
-    if (rec.longest[id] or 0) > 0 and yd >= 200 then note = string.format("New longest hit with this rifle: %d yd", yd) end
+    if (rec.longest[id] or 0) > 0 and yd >= 200 then note = "New longest hit with this rifle: " .. U.dist(yd * B.M_PER_YD) end
     rec.longest[id] = yd
   end
   if yd > (rec.longest_any or 0) then rec.longest_any = yd end
@@ -501,7 +536,16 @@ function love.load()
   app:go_title()
 end
 
+-- The session in progress, also while its Settings are open.
+local function current_range()
+  local s = app.scene
+  if s and s.screen == "settings" then s = app.settings_return end
+  if getmetatable(s) == Range then return s end
+end
+
 function love.quit()
+  local r = current_range()
+  if r then r:bank() end
   app:save_log()
   app:save()
 end
@@ -509,7 +553,12 @@ end
 -- The SDL callbacks vary by firmware. A long gap also protects solo play
 -- on machines which freeze the process without sending focus events.
 local unfocused, hidden = false, false
-local function interrupt()
+local function interrupt(leaving)
+  -- A handheld may never wake up again after its battery runs down.
+  if leaving then
+    app:save_log()
+    app:save()
+  end
   I.reset()
   A.music(false, 1)
   local s = app.scene
@@ -519,23 +568,29 @@ local function interrupt()
   end
 end
 function love.focus(active)
+  local first = not active and not (unfocused or hidden)
   unfocused = not active
-  if not active then interrupt() end
+  if not active then interrupt(first) end
 end
 function love.visible(active)
+  local first = not active and not (unfocused or hidden)
   hidden = not active
-  if not active then interrupt() end
+  if not active then interrupt(first) end
 end
 
 function love.update(elapsed)
   if elapsed >= 5 and getmetatable(app.scene) == Range and not app.scene.versus then interrupt() end
-  if (unfocused or hidden) and app.scene and not (app.scene.versus or app.scene.sess or app.scene.vs) then
+  -- Settings opened from a Wi-Fi match: the match goes on behind them.
+  local behind = current_range()
+  if behind and (behind == app.scene or not behind.versus) then behind = nil end
+  if (unfocused or hidden) and app.scene and not (app.scene.versus or app.scene.sess or app.scene.vs or behind) then
     I.reset()
     return
   end
   Adaptive.update(elapsed, app.settings.detail, app.scene)
   Perf.update(elapsed, app.settings.perf)
   local dt = math.min(elapsed, 1 / 20)
+  if behind then behind:run_behind(dt, elapsed) end
   -- Time spent in results, gameplay or a submenu cannot use up a title notice.
   if app.career_msg and app.scene.screen == "title" and not app.scene.page and not app.scene.quitting and not app.storage_notice then
     app.career_msg.t = app.career_msg.t - dt

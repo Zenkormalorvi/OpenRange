@@ -29,7 +29,7 @@ return function(app, capture, step, press)
   assert(I.last_device == "keys" and not r.overlay)
   key("right")
   local menus = screen("controls_shortcuts")
-  assert(menus:find("Quick Play") and menus:find("Resume save") and menus:find("Road map"))
+  assert(not menus:find("Quick Play") and menus:find("Resume save") and menus:find("Road map"))
   key("backspace")
   assert(r.pause and not r.pause.view and r.pause.sel == 1)
   for _=1,4 do key("down") end

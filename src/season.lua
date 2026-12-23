@@ -68,6 +68,12 @@ local function whole(v, lo, hi) return type(v) == "number" and v == math.floor(v
 function Season.sanitize(s)
   if type(s) ~= "table" or type(s.rifle) ~= "string" or not whole(s.seed, 0, 2147483646) then return nil end
   local out = { n = whole(s.n, 1, 100000) and s.n or 1, rifle = s.rifle, seed = s.seed, results = {} }
+  local o = s.open
+  if type(o) == "table" and whole(o.k, 1, #Season.EVENTS) and whole(o.you, 0, 100000) and type(o.r) == "table" then
+    local field = {}
+    for i = 1, #Season.RIVALS do field[i] = whole(o.r[i], 0, 100000) and o.r[i] or 0 end
+    out.open = { k = o.k, you = o.you, r = field }
+  end
   if type(s.results) ~= "table" then return out end
   for k = 1, #Season.EVENTS do
     local r = s.results[k]
@@ -141,6 +147,7 @@ function Season.add(s, k, you, rivals)
   local r = {}
   for i = 1, #Season.RIVALS do r[i] = rivals[i] or 0 end
   s.results[k] = { you = math.max(0, math.floor(you)), r = r }
+  s.open = nil
   return true
 end
 

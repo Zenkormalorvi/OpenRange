@@ -50,6 +50,7 @@ love.graphics = {
   pop = function() tf = table.remove(stack) end,
   translate = function(x, y) tf.tx = tf.tx + x * tf.s; tf.ty = tf.ty + y * tf.s end,
   scale = function(s) tf.s = tf.s * s end,
+  transformPoint = function(x, y) return X(x), Y(y) end,
   origin = function() tf = { tx = 0, ty = 0, s = 1 } end,
   rectangle = function(mode, x, y, w, h, rx)
     ncalls = ncalls + 1
@@ -233,6 +234,12 @@ dofile(GAME .. "/conf.lua")
 love.conf({ window = {}, modules = {} })
 local real_time = os.time
 os.time = function(t) if t then return real_time(t) end return 1234567 end -- deterministic sessions
+-- These scripts test the older modes, which the menus leave out. The rest run
+-- the game as it ships.
+for name in ("tour features workshop modes goals parts shop handload versus duel netver season share season_menu "
+  .. "season_flow daily_flow results arcade_flow clubroom tour_flow guide regressions balance"):gmatch("%S+") do
+  if name == SCRIPT then require("src.modes").all = true end
+end
 local app = dofile(GAME .. "/main.lua")
 love.load()
 
@@ -381,7 +388,8 @@ function scripts.tour()
   press("start"); capture("13_pause")
   press("dpdown"); press("dpdown"); press("dpdown"); press("a"); capture("14_settings")
   press("b"); step(2)
-  assert(app.scene == sc, "did not return to the range")
+  assert(app.scene == sc and sc.pause, "did not return to the pause menu")
+  press("b")
   -- Units: metric + MIL, DOPE again.
   app.settings.units = "m_mil"; app:apply_settings(); sc:settings_changed()
   press("y"); capture("15_dope_metric"); press("y")
@@ -578,7 +586,11 @@ function scripts.features()
   press("a"); press("dpdown"); press("a"); capture("31_rifles_locked")
   press("dpup"); press("dpup")  -- .308 -> 6.5? (index 3 -> 1)
   press("a")
-  assert(app.scene.screen == "rifle", "locked rifle must not start")
+  assert(app.scene.screen == "venue", "Range Day opens every rifle")
+  app:set_scene(require("src.menu").new(app, "rifle", { mode = "match" }))
+  app.scene.sel = 1
+  press("a")
+  assert(app.scene.screen == "rifle", "locked rifle must not start a match")
   app:add_points(35, "test")
   check(app:unlocked(D.rifles[1]), "6.5 Creedmoor unlocked at 35 points")
   check(app.career_msg and app.career_msg.text:find("6.5"), "unlock message names the rifle")
@@ -4567,6 +4579,13 @@ local function guide_checks(module)
   assert(atlas_count == 1 and quad_count == 5 and tex_count == 0, "art should be reused without terrain")
 end
 
+function scripts.coach() require("tests.coach")(app, capture, step, press) end
+function scripts.simple_menus() require("tests.simple_menus")(app, capture, step, press) end
+
+function scripts.regressions()
+  require("tests.regressions")(app, capture, step, press, { files = files, aim_at = aim_at })
+end
+
 function scripts.score_flow() require("tests.score_flow")(app, capture, step, press) end
 function scripts.arcade_flow() require("tests.arcade_flow")(app, capture, step, press) end
 function scripts.clubroom() require("tests.clubroom")(app, capture, step, press) end
@@ -4663,7 +4682,7 @@ function scripts.handheld()
   assert(app.scene.sel == 1 and screen("campaign_swapped"):find("Start Campaign"))
   app.settings.swap_ab = false; app:apply_settings()
   app.storage_notice, app.storage_error = nil, false
-  for _ = 1, 6 do
+  for _ = 1, app.scene:count() do
     press("dpdown")
     love.draw()
   end

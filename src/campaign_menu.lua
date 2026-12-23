@@ -3,7 +3,6 @@
 local A = require("src.audio")
 local C = require("src.campaign")
 local D = require("src.data")
-local Daily = require("src.daily_menu")
 local I = require("src.input")
 local Menu = require("src.menu")
 local Season = require("src.season")
@@ -51,31 +50,25 @@ local function visit(self)
   local page = m.visit
   app.campaign_visit = self.index
   if page == "settings" then app:open_settings()
-  elseif page == "history" then app:go_daily(2)
-  elseif page == "cup" then app:go_daily(3)
-  elseif page == "postcards" then app:go_postcards()
-  elseif page == "season" or page == "standings" then
-    local season = app.career.season
-    local tab = 2
-    if page == "season" and season then tab = #season.results > 0 and 4 or 1 end
-    if page == "standings" and not season then tab = 1 end
-    app:go_season(tab)
-  else
-    app:set_scene(Menu.new(app, page == "wifi" and "versus" or page, {from_guide=true}))
-  end
+  elseif page == "practice" then app:set_scene(Menu.new(app, "rifle", {mode="range"}))
+  else app:set_scene(Menu.new(app, page, {from_guide=true})) end
 end
 
-local function start(app, index, date)
+local function start(app, index)
   local m = C.missions[index]
   if not m or index > C.status(app).current then return A.play("beep", 0.3) end
   local run = { index=index, goal=m.goal }
   if m.marks[1] > 0 and not m.event then run.target = m.marks[1] end
-  if m.mode == "daily" then return Daily.start(app, date or app:daily_key(), nil, nil, run) end
   -- A stable draw for each mission allows fair retries. Exhibition events
   -- borrow the existing Season field with a private, unsaved table.
   local opts = { campaign=run, seed=8071 + index * 7919 }
-  if m.challenge then opts.challenge = D.challenge_by_id(m.challenge) end
-  local preset = D.rifle_by_id(opts.challenge and opts.challenge.rifle or "308")
+  if m.challenge then
+    -- The same badge and rules, with the mission's own briefing and targets.
+    opts.challenge = {}
+    for k, v in pairs(D.challenge_by_id(m.challenge)) do opts.challenge[k] = v end
+    opts.challenge.info, opts.challenge.seq = m.info or opts.challenge.info, m.seq or opts.challenge.seq
+  end
+  local preset = C.rifle(m)
   if m.event then
     opts.season = Season.new(preset.id, opts.seed)
     opts.event = m.event
@@ -113,7 +106,7 @@ function M.finish(range)
     local needed = 7 - C.missions[run.index].marks[1]
     receipt.cutoff = math.max(1,field[needed])
   end
-  receipt.venue, receipt.date = range.venue.id, range.daily_key
+  receipt.venue = range.venue.id
   receipt.reward = range.reward and range.reward.text
   receipt.badge = range.match and range.match.badge or range.first_badge
   A.clear()
@@ -129,7 +122,7 @@ local function results(self)
     app.scene.map = true
   elseif I.pressed("b") then app:go_campaign(r.index)
   elseif I.pressed("x") or ((I.pressed("a") or I.pressed("start")) and r.grade == 0) then
-    start(app, r.index, r.date)
+    start(app, r.index)
   elseif I.pressed("a") or I.pressed("start") then
     app:go_campaign(r.fresh and r.status.current or r.index)
   end

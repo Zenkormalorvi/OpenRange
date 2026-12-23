@@ -236,7 +236,7 @@ local layout = {
 for i=1,5 do layout["cup"..i] = {160+(i-1)*24,192,24,24,136+(i-1)*22,7} end
 for i=0,3 do layout["fire"..i] = {i*56,212,56,44,165,32} end
 
-local function sprite(id,x,y)
+local function sprite(id,x,y,shade)
   if not frames then
     atlas = G.newImage("src/art/clubroom.png")
     atlas:setFilter("nearest","nearest")
@@ -244,9 +244,12 @@ local function sprite(id,x,y)
     for name, v in pairs(layout) do frames[name]=G.newQuad(v[1],v[2],v[3],v[4],320,256) end
   end
   local v = layout[id]
-  G.setColor(1,1,1)
+  G.setColor(shade or 1,shade or 1,shade or 1)
   G.draw(atlas,frames[id],x or v[5]*2,y or v[6]*2,0,2,2)
 end
+
+-- A chapter trophy (1 to 4) for the Records screen. Dark until it is won.
+function Room.cup(n,x,y,won) sprite("cup"..n,x,y,not won and 0.22 or nil) end
 
 local function cabin(self,n)
   local app = self.app

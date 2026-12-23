@@ -2,6 +2,52 @@
 
 The version number lives in `src/version.lua`.
 
+## 0.32.0
+
+- A simpler game. The title screen now has four choices: Campaign, Range Day, Records and Settings.
+- Every rifle is open in Range Day from the start. Career points still raise your rank and unlock the venues.
+- Off the menus: Season, Quick Match, PRS on its own, Daily, Local Cup, Quick Play, Skill Challenges, Field Stage and Wind Drill on their own, Wi-Fi play, the Workshop, Postcards and the Trophy Room. Saves keep everything from them.
+- The campaign still has 16 missions. The Daily mission is now On the Clock, a timed stage at Prairie Flats.
+- Three missions are new, two of them with other rifles: Crossing Fire (a walking target, 6mm Dasher), No Meter (the wind turns and you have only the flags) and Two Miles (the 2,500 yd gong, .50 BMG). They replace First Stamp, High Valley and Sunset Circuit.
+- The Desert Open is now shot with the .50 BMG. The .308 could not dial far enough for the 2,500 yd gong. Bronze, silver and gold are now 140, 190 and 225 points.
+- Your campaign progress carries over. If you had cleared one of those four missions it stays cleared at bronze, with new silver and gold scores to go for.
+- Ten Rounds now teaches the first long shot step by step: measure, open the calculator, set the scope, breathe, fire and correct.
+- Gold takes more in four missions that were giving it away: On the Clock (30), Prairie Open (60), Canyon Classic (75) and Summit Cup (95). Your best scores are kept, so a gold below that now shows as silver.
+- When a shot needs more than the scope can dial, the calculator says how much higher to aim instead of stopping silently at the limit.
+- Range Day weather varies from one session to the next, even when you start them close together.
+- A match saved part way through a mission that has since changed rifle is dropped, so the mission starts over with the right one.
+- Records shows a trophy for each campaign chapter you clear.
+- Mission tips are new, with advice on wind, distance, steep shots and props in place of tours of the old modes.
+- Rifles you built in the Workshop are still in Range Day. They no longer wear out, and worn ones shoot like new. A home-built .22 now sounds like one, and a home-built .50 is as slow to reload as the standard one.
+- A target keeps its last 40 bullet marks, so a long session stays smooth.
+- Career news on the title screen shows even when a match is saved.
+- Records lists the badges you can still earn, plus any you already have.
+
+## 0.31.1
+
+- The .22 LR works at Prairie Flats, the canyon and the Mojave again. Its shots used to disappear there without a hit, a splash or a call. The same went for very slow or draggy Workshop loads.
+- Opening Settings during a Wi-Fi match no longer drops the other player.
+- Quitting from the last scorecard of a match, PRS course, challenge or mission now keeps the result.
+- A Season event counts as soon as its clock starts, even if the game is closed or the battery runs out. The score so far is saved, and the title screen shows what was recorded.
+- Progress is saved when the device goes to sleep.
+- Closing Settings in the middle of a stage returns to the pause menu instead of starting the clock.
+- An open calculator follows a changed setting straight away.
+- Pausing a Wi-Fi duel no longer stops its round clock.
+- A lost Wi-Fi player is noticed even when a third device is searching nearby.
+- Walking targets on a slope are scored at the height they have when the bullet arrives, up to 27 cm from where they were at the shot.
+- Shots with a deleted Workshop rifle say so in the Logbook instead of showing as a 6.5 Creedmoor.
+- Metric units now cover the Logbook, records, venue cards, wind calls, Workshop and load bench. In metric the DOPE card shows wind holds per 5 m/s.
+- The spotter's picture is clipped correctly on screens other than 640x480.
+- Both players need this version for Wi-Fi play.
+
+## 0.31.0
+
+- Caught up with OpenBallistics 0.13.0. Its flight solver gives the same results as the version the game was built on, so drops and wind holds stay as they were.
+- Spin drift now comes from measured bullet data for the .308 Winchester, the .50 BMG and Workshop bullets close to them in diameter and length. The .308 drifts less than before: about 10 in instead of 13 in at 1,000 yd in standard air. The .50 BMG drifts about 5 in instead of 6 in.
+- The other rifles keep the earlier formula, because no measured bullet is close enough to theirs.
+- The DOPE card, calculator, debrief and ghost line all follow the new numbers. For a .308 or .50 BMG, read the drift again instead of holding from memory.
+- Both players need this version for Wi-Fi play.
+
 ## 0.30.0
 
 - New range art made with Gemini: photo-style ground, horizons, plants and targets at twice the resolution, with rock and scree on steep ground, drifting cloud shadows and finer hillside shading.
