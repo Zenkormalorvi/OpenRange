@@ -138,7 +138,9 @@ The highlighted target stays the same until a hit counts. A miss, a
 different plate or a non-scoring edge leaves that step open. Look for
 **Retry T2** or the current target number. Timed stages still end at zero.
 
-**Ten Rounds** picks up after T1 with T2, T3 and T4. Clear all ten steps
+**Ten Rounds** walks you through your first long shot: measure the distance,
+open the calculator, set the scope, hold your breath, fire and correct. Then
+it carries on with T3 and T4. Clear all ten steps
 to finish. Each first-try hit earns one point, plus the usual drill bonus
 when eligible. Retries count toward completion. Some steps repeat the same
 target before moving farther out. **On the Clock**, Field Stages and the two
@@ -149,7 +151,7 @@ head-to-head events also progress by distance.
 | First Steps | Start in Range Day. Finish a Wind Drill and your first timed stage, then earn 10 points in a five-stage match. |
 | Canyon | Lead a walking target with the 6mm Dasher, try a Field Stage with fewer assists and a badge challenge. Qualify in the Canyon Classic with 20 points. |
 | High Country | Shoot two three-stage PRS courses, read the wind without a meter and earn 30 points in the Summit Cup. |
-| Finals | Place in the top four against five rivals, ring the 2,500 yd gong with the .50 BMG, reach the podium and earn 150 points in the Desert Open. |
+| Finals | Place in the top four against five rivals, ring the 2,500 yd gong with the .50 BMG, reach the podium and earn 140 points in the Desert Open. |
 
 - Use **up and down** to browse missions, **left and right** to change
   chapters, and **Y** to jump to your current mission. **A** starts an
@@ -217,8 +219,9 @@ do not match, open **Settings → Select → Face buttons** to check the layout.
    (come-ups and a 10 mph hold printed at the start, rows in orange are close
    to transonic) or for nothing at all. The wind you enter is also your wind
    call: the debrief compares it with what the wind did.
-3. Dial the come-up with the D-pad. Check the flags downrange, the mirage at
-   high power, and the weather meter (it only knows the wind where you lie).
+3. Dial the come-up with the D-pad. The turret stops at 35 mil. If a shot
+   needs more, the calculator says how much higher to aim. Check the flags
+   downrange, the mirage at high power, and the weather meter (it only knows the wind where you lie).
 4. Hold a wind correction with the reticle, or dial it.
 5. Hold your breath (L2), let the wobble settle, press R2.
 6. Watch for the splash or listen for the steel. Every sound from downrange
@@ -452,6 +455,7 @@ texlua tests/local_cup.lua
 texlua tests/controller.lua
 texlua tests/headless.lua . /tmp/shots score_flow
 texlua tests/headless.lua . /tmp/shots simple_menus
+texlua tests/headless.lua . /tmp/shots coach
 texlua tests/headless.lua . /tmp/shots regressions
 texlua tests/headless.lua . /tmp/shots handheld_hud
 texlua tests/headless.lua . /tmp/shots controls

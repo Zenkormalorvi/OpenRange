@@ -9,11 +9,18 @@ The version number lives in `src/version.lua`.
 - Off the menus: Season, Quick Match, PRS on its own, Daily, Local Cup, Quick Play, Skill Challenges, Field Stage and Wind Drill on their own, Wi-Fi play, the Workshop, Postcards and the Trophy Room. Saves keep everything from them.
 - The campaign still has 16 missions. The Daily mission is now On the Clock, a timed stage at Prairie Flats.
 - Three missions are new, two of them with other rifles: Crossing Fire (a walking target, 6mm Dasher), No Meter (the wind turns and you have only the flags) and Two Miles (the 2,500 yd gong, .50 BMG). They replace First Stamp, High Valley and Sunset Circuit.
-- The Desert Open is now shot with the .50 BMG. The .308 could not dial far enough for the 2,500 yd gong. Bronze, silver and gold are now 150, 200 and 240 points.
+- The Desert Open is now shot with the .50 BMG. The .308 could not dial far enough for the 2,500 yd gong. Bronze, silver and gold are now 140, 190 and 225 points.
 - Your campaign progress carries over. If you had cleared one of those four missions it stays cleared at bronze, with new silver and gold scores to go for.
+- Ten Rounds now teaches the first long shot step by step: measure, open the calculator, set the scope, breathe, fire and correct.
+- Gold takes more in four missions that were giving it away: On the Clock (30), Prairie Open (60), Canyon Classic (75) and Summit Cup (95). Your best scores are kept, so a gold below that now shows as silver.
+- When a shot needs more than the scope can dial, the calculator says how much higher to aim instead of stopping silently at the limit.
+- Range Day weather varies from one session to the next, even when you start them close together.
+- A match saved part way through a mission that has since changed rifle is dropped, so the mission starts over with the right one.
 - Records shows a trophy for each campaign chapter you clear.
 - Mission tips are new, with advice on wind, distance, steep shots and props in place of tours of the old modes.
-- Rifles you built in the Workshop are still in Range Day and no longer wear out.
+- Rifles you built in the Workshop are still in Range Day. They no longer wear out, and worn ones shoot like new. A home-built .22 now sounds like one, and a home-built .50 is as slow to reload as the standard one.
+- A target keeps its last 40 bullet marks, so a long session stays smooth.
+- Career news on the title screen shows even when a match is saved.
 - Records lists the badges you can still earn, plus any you already have.
 
 ## 0.31.1

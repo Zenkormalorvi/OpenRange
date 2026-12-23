@@ -4579,6 +4579,7 @@ local function guide_checks(module)
   assert(atlas_count == 1 and quad_count == 5 and tex_count == 0, "art should be reused without terrain")
 end
 
+function scripts.coach() require("tests.coach")(app, capture, step, press) end
 function scripts.simple_menus() require("tests.simple_menus")(app, capture, step, press) end
 
 function scripts.regressions()

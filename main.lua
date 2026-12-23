@@ -251,7 +251,7 @@ function app:close_settings()
 end
 
 function app:start_range(mode, rifle, venue, extra)
-  local opts = { app = self, mode = mode, rifle = rifle, venue = venue, seed = os.time() }
+  local opts = { app = self, mode = mode, rifle = rifle, venue = venue, seed = U.fresh_seed(os.time()) }
   for k, v in pairs(extra or {}) do opts[k] = v end
   A.clear()
   self:set_scene(Range.new(opts))

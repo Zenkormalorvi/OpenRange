@@ -170,10 +170,10 @@ return function(app, capture, step, press)
   app.career.campaign, app.career.campaign_v = { (table.unpack or unpack)(old_best) }, nil
   app:save(); app:load_save()
   local now = app.career.campaign
-  assert(C.status(app).complete and now[5] == 8 and now[10] == 18 and now[14] == 25 and now[16] == 150 and now[12] == 158)
-  now[16] = 240
+  assert(C.status(app).complete and now[5] == 8 and now[10] == 18 and now[14] == 25 and now[16] == 140 and now[12] == 158)
+  now[16] = 225
   app:save(); app:load_save()
-  assert(app.career.campaign[16] == 240, "carried over twice")
+  assert(app.career.campaign[16] == 225, "carried over twice")
   app.career.campaign, app.career.campaign_v = { 5, 13, 58, 196, 7 }, nil
   app:save(); app:load_save()
   assert(C.status(app).done == 4 and C.status(app).current == 5)

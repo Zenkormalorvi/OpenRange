@@ -50,6 +50,14 @@ function U.rng(seed)
   return r
 end
 
+-- A seed for a new session. Clock times close together would start the
+-- generator in nearly the same place, and give nearly the same weather.
+function U.fresh_seed(t)
+  local s = math.floor(t) % 2147483647
+  for _ = 1, 3 do s = (s * 48271 + math.floor(s / 1009) + 11) % 2147483647 end
+  return s
+end
+
 ---------------------------------------------------------------------------
 -- Units. settings.units is one of "yd_mil", "m_mil", "yd_moa".
 ---------------------------------------------------------------------------

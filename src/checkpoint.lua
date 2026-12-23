@@ -23,7 +23,8 @@ function Checkpoint.validate(app, card)
   if venue.id ~= card.venue or preset.id ~= card.preset then return end
   if card.mission then
     local m = C.missions[card.mission]
-    if not m or m.mode ~= card.mode or m.venue ~= card.venue or card.mission > C.status(app).current then return end
+    if not m or m.mode ~= card.mode or m.venue ~= card.venue or card.mission > C.status(app).current
+        or card.preset ~= C.rifle(m).id then return end   -- the mission has since changed rifle
   end
   for i=1,card.next-1 do
     local row = card.stages[i]

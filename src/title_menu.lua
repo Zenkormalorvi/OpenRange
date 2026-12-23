@@ -171,16 +171,17 @@ local function home(self)
   end
   local checkpoint = app.career.checkpoint
   local notice = app.storage_notice or app.career_msg or checkpoint
+  -- News first, for its few seconds. The saved match stays until it is used.
   center(Fonts.menu, UI.mint, c.progress, notice and 377 or 389)
   if app.storage_notice then
     center(Fonts.menu, app.storage_error and UI.danger or UI.gold, app.storage_notice, 401)
+  elseif app.career_msg then
+    center(Fonts.menu, UI.muted, app.career_msg.summary, 401)
   elseif checkpoint then
     local title = checkpoint.mission and Campaign.missions[checkpoint.mission].name
         or (checkpoint.mode=="prs" and "PRS" or "Quick Match")
     center(Fonts.menu, UI.gold, I.prompt("{y} Resume   /   ") .. title .. "   /   "
       .. D.venue_by_id(checkpoint.venue).name .. "   /   Stage " .. checkpoint.next, 401)
-  elseif app.career_msg then
-    center(Fonts.menu, UI.muted, app.career_msg.summary, 401)
   end
   if Modes.all then UI.footer("{a} Select", "{x} Quick Play", "{b} Quit")
   else UI.footer("{a} Select", "{b} Quit") end

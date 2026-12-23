@@ -59,7 +59,7 @@ return function(app, capture, step, press)
   assert(app.career.campaign==nil,"unplayed mission must stay open")
 
   -- Open every optional side visit on the way through the route.
-  local pages = { "settings","logbook","rifle","records","logbook","rifle","records","rifle",
+  local pages = { "settings","rifle","rifle","records","logbook","rifle","records","rifle",
     "settings","rifle","rifle","rifle","records","rifle","logbook","records" }
   for i,m in ipairs(C.missions) do
     at(i)

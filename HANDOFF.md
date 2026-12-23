@@ -21,9 +21,13 @@ v0.32.0. The game reads its release number from `src/version.lua`. The handheld 
   profile (`career.campaign_v`) and resets a cleared one to its new bronze, as
   the old score means nothing on the new marks. If a mission's event changes
   again, raise `C.VERSION` and extend that function.
-- The Desert Open marks come from a modelled shooter with each rifle: 60, 80 and
-  100 with the .308 sat about where 150, 200 and 240 do with the .50. Nobody has
-  played it yet, so check it by hand.
+- Medal marks were checked by a scripted shooter playing the real game, ten runs
+  at three skill levels on the final. It always gets the calculator right, so a
+  beginner will do worse. Nobody has played them by hand yet.
+- `src/coach.lua` is the guided first shot in mission 2. It reads the state of
+  the range and never blocks a button. It shows until the mission is cleared.
+- `U.fresh_seed` spreads out clock seeds for new sessions. `U.rng` itself is
+  unchanged, because mission weather and Wi-Fi play depend on it.
 
 ## 0.31.1 bug fixes
 

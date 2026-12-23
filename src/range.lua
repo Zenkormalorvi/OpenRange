@@ -21,6 +21,7 @@ local Shop = require("src.shop")
 local Daily = require("src.daily_menu")
 local Campaign = require("src.campaign_menu")
 local Checkpoint = require("src.checkpoint")
+local Coach = require("src.coach")
 local UI = require("src.guide")
 
 local G = love.graphics
@@ -28,6 +29,7 @@ local atan2 = math.atan2 or math.atan
 
 local R = {}
 R.__index = R
+R.MAX_MARKS = 40   -- bullet marks kept on a target, the oldest go first
 
 
 -- opts: { rifle = preset, venue = venue, mode = "range"|"match", app = app }
@@ -124,6 +126,7 @@ function R.new(opts)
       for i = 1, 10 do seq[i] = pool[1 + math.floor(self.rng.next() * #pool) % #pool] end
     end
     self.drill = { n = 1, total = 10, hits = 0, pending = 0, seq = seq, state = "live", errs = {}, strength = {} }
+    self.coach = Coach.new(self)
     self:message(self.campaign and "Follow the gold marker to T2. Each hit clears one step."
       or I.prompt("Wind Drill: open the calculator with {y}."), 6)
   elseif self.mode == "match" then
@@ -598,7 +601,7 @@ function R:fire()
   self._last_res = res
   self.shots = self.shots + 1
   local pitch = 1.15 - math.min(0.4, self.preset.recoil / 30)
-  A.play(self.preset.id == "22lr" and "rimfire" or "shot", (self.preset.brake and 1.0 or 0.9) * (self.preset.suppressed and 0.35 or 1), pitch)
+  A.play(D.rimfire(self.preset) and "rimfire" or "shot", (self.preset.brake and 1.0 or 0.9) * (self.preset.suppressed and 0.35 or 1), pitch)
   if self.preset.brake then
     -- The brake blasts sideways: louder, and a cloud of dust that hangs in
     -- front of the scope for a moment.
@@ -623,7 +626,7 @@ function R:fire()
   self.yaw = self.yaw + self.rng.gauss() * self.preset.recoil * 0.03 / 1000
   self.pitch = self.pitch + self.rng.gauss() * self.preset.recoil * 0.03 / 1000
   self.smoke = self.preset.suppressed and 0.45 or (self.preset.brake and 1.0 or 0.8)
-  self.bolt = (self.preset.id == "50bmg") and 2.0 or 1.1
+  self.bolt = self.preset.dia >= 0.5 and 2.0 or 1.1   -- a .50 is slow to work
   A.later(0.55, "bolt", 0.6)
   if self.drill then
     if not self.campaign then self.drill.n = self.drill.n + 1 end
@@ -763,6 +766,7 @@ function R:resolve(fl)
     tg.swing_v = tg.swing_v + U.clamp(imp.lat / tg.w * 6, -2, 2) + 1.5
     tg.flash = 0.12
     tg.marks[#tg.marks + 1] = { imp.lat, imp.vert }
+    if #tg.marks > R.MAX_MARKS then table.remove(tg.marks, 1) end
     local d = math.sqrt(imp.x ^ 2 + imp.y ^ 2 + imp.z ^ 2)
     local delay = d / w.sound_speed
     local vol = U.clamp(1.2 - d / 2500, 0.25, 1)
@@ -887,6 +891,7 @@ function R:resolve(fl)
   elseif not self.guest then
     self.app:note_miss()
   end
+  Coach.landed(self, res)
 
   if self.drill then
     local d = self.drill
@@ -1313,6 +1318,7 @@ function R:update(dt, elapsed)
   end
   A.update(dt)
   if self.msg_t > 0 then self.msg_t = self.msg_t - dt end
+  Coach.update(self, dt)
   do -- wind noise follows the wind at the shooter, gusts included
     local z = w.zones[1]
     A.set_ambient(U.clamp(z.speed / (14 * B.MPS_PER_MPH), 0.05, 1) * (self.settings.detail == "low" and 0.6 or 1))
@@ -1567,6 +1573,7 @@ function R:do_lase()
   else
     self.lase = { d = nil, t = 3 }
   end
+  Coach.lase(self, tg)
 end
 
 ---------------------------------------------------------------------------
@@ -1623,11 +1630,23 @@ function R:update_calc()
   if I.pressed("a") then
     if c.sol then
       local click = U.click_mil()
-      self.dial_e = U.clamp(U.round(c.sol.elev / click) * click, -5, 35)
-      self.dial_w = U.clamp(U.round(c.sol.drift / click) * click, -12, 12)
+      local e, w = U.round(c.sol.elev / click) * click, U.round(c.sol.drift / click) * click
+      self.dial_e, self.dial_w = U.clamp(e, -5, 35), U.clamp(w, -12, 12)
       c.touched = true
       A.play("click", 0.5); A.later(0.06, "click", 0.5)
-      self:message("Turrets set from the calculator.", 2.5)
+      Coach.dialled(self)
+      -- Past the end of a turret the rest has to be held with the reticle.
+      local up, right = e - self.dial_e, w - self.dial_w
+      if math.max(math.abs(up), math.abs(right)) < click / 2 then
+        self:message("Turrets set from the calculator.", 2.5)
+      elseif math.abs(up) > 10 or math.abs(right) > 10 then
+        self:message("Too far for this scope and load. The turrets are at their limit.", 6)
+      else
+        local hold = {}
+        if math.abs(up) >= click / 2 then hold[1] = U.ang(math.abs(up)) .. " " .. U.angle_name() .. (up > 0 and " high" or " low") end
+        if math.abs(right) >= click / 2 then hold[#hold + 1] = U.ang(math.abs(right)) .. " " .. U.angle_name() .. (right > 0 and " right" or " left") end
+        self:message("Turrets at their limit. Also aim " .. table.concat(hold, " and ") .. ".", 8)
+      end
     end
     I.consume("a")
   end
@@ -2741,6 +2760,7 @@ function R:draw()
     popups = self.popups, slowing = self.slowing, no_reticle = no_reticle,
   })
   self:draw_hud()
+  if self.coach then Coach.draw(self) end
   self:draw_level()
   if self.overlay == "kestrel" then self:draw_kestrel()
   elseif self.overlay == "dope" then self:draw_dope()
