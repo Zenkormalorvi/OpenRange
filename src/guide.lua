@@ -20,10 +20,10 @@ local function load_art()
   logo = G.newQuad(0, 288, 154, 24, 320, 312)
 end
 
-function UI.landscape(id,x,y)
+function UI.landscape(id,x,y,scale)
   if not atlas then load_art() end
   G.setColor(1,1,1)
-  G.draw(atlas, strips[id] or strips.prairie,x,y)
+  G.draw(atlas, strips[id] or strips.prairie,x,y,0,scale or 1,scale or 1)
 end
 
 function UI.banner(id, title, kicker)

@@ -76,6 +76,18 @@ end
 
 function Title.update(self)
   local app = self.app
+  if self.preview_index then
+    if I.pressed("b") or I.pressed("x") or I.pressed("start") then
+      self.preview_index = nil
+    elseif I.pressed("left") or I.pressed("right") then
+      local delta = I.pressed("left") and -1 or 1
+      self.preview_index = (self.preview_index - 1 + delta) % #D.venues + 1
+    else
+      return
+    end
+    A.play("click", 0.3)
+    return
+  end
   if self.quitting then
     if I.pressed("b") then self.quitting = false
     elseif I.pressed("a") then love.event.quit() end
@@ -92,7 +104,13 @@ function Title.update(self)
     return
   end
   if not self.page then
-    if Modes.all and I.pressed("x") then return require("src.arcade").start(app) end
+    if I.pressed("x") then
+      if Modes.all then return require("src.arcade").start(app) end
+      local _, index = D.venue_by_id(Campaign.status(app).venue)
+      self.preview_index = index
+      A.play("click", 0.3)
+      return
+    end
     if I.pressed("y") and app.career.checkpoint then return require("src.checkpoint").resume(app) end
   end
   if not (I.pressed("a") or I.pressed("start")) then return end
@@ -137,6 +155,46 @@ local function campaign(self)
       Campaign.missions[c.current].chapter, c.current, c.total, c.name)
   self.campaign = c
   return c
+end
+
+local function badge()
+  G.setColor(UI.gold)
+  G.rectangle("fill", 515, 16, 103, 30, 5)
+  G.setColor(UI.dark)
+  G.setFont(Fonts.menu)
+  G.printf("v" .. Version.number, 515, 21, 103, "center")
+end
+
+local function preview(self)
+  local i = self.preview_index
+  local v = D.venues[i]
+  G.setFont(Fonts.big)
+  G.setColor(UI.gold)
+  G.print("OPEN RANGE", 22, 18)
+  G.setColor(UI.muted)
+  G.print("/   Range preview", 172, 18)
+  badge()
+
+  -- Frame the right side of the original pixel art, where the landmarks sit.
+  UI.landscape(v.id, -320, 62, 3)
+  G.setColor(UI.gold)
+  G.rectangle("fill", 0, 278, 640, 3)
+  G.setColor(UI.ink)
+  G.setFont(Fonts.banner)
+  G.print(v.name, 22, 293)
+  G.setFont(Fonts.big)
+  G.setColor(UI.mint)
+  G.print(v.region, 24, 342)
+  G.setFont(Fonts.menu)
+  G.setColor(UI.muted)
+  G.printf(string.format("%02d  /  %02d", i, #D.venues), 400, 309, 216, "right")
+  G.printf(self.app:unlocked(v) and "Available" or ("Unlock at " .. v.unlock .. " pts"),
+    360, 346, 256, "right")
+  for j = 1, #D.venues do
+    G.setColor(i == j and UI.gold or UI.line)
+    G.rectangle("fill", 22 + (j-1)*150, 392, 144, i == j and 8 or 4)
+  end
+  UI.footer("{b} Back", "Left / Right   Browse")
 end
 
 local function home(self)
@@ -184,13 +242,18 @@ local function home(self)
       .. D.venue_by_id(checkpoint.venue).name .. "   /   Stage " .. checkpoint.next, 401)
   end
   if Modes.all then UI.footer("{a} Select", "{x} Quick Play", "{b} Quit")
-  else UI.footer("{a} Select", "{b} Quit") end
+  else
+    badge()
+    UI.footer("{a} Select", "{x} Preview", "{b} Quit")
+    return
+  end
   G.setColor(UI.muted)
   G.setFont(Fonts.medium)
   G.printf("v" .. Version.number, 528, 446, 92, "right")
 end
 
 function Title.draw(self)
+  if self.preview_index then return preview(self) end
   if not self.page then return home(self) end
   local app, rows = self.app, pages[self.page]
   UI.banner(app.settings.venue, self.page, "OPEN RANGE")

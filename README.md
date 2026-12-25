@@ -14,7 +14,7 @@ in LÖVE 11. You lie behind a rifle with a 5–25× first-focal-plane scope, las
 steel plates, dial elevation and windage, read flags and mirage, and ring steel
 out past a mile. Every shot is flown by a Lua port of the
 [OpenBallistics](https://github.com/apollo-orbit-dev/openballistics) point-mass
-solver, checked against its version 0.13.0. Current version: see `src/version.lua` (shown at the bottom right of the
+solver, checked against its version 0.13.0. Current version: see `src/version.lua` (shown at the upper right of the
 title screen). See `HANDOFF.md` for how the project is organised and `CHANGELOG.md`
 for what changed.
 
@@ -38,6 +38,10 @@ clock. Every rifle is open in Range Day from the start. In **Settings**, press
 
 Screens captured in desktop LÖVE at 640×480 using test careers, dates and results.
 
+## Range preview
+
+Look for the gold version badge on the title screen. Choose **Preview** (X by default, F on keyboard), then press Left or Right to browse all four landscapes. B or Backspace returns to the menu. Previewing a locked venue keeps your career and range selection unchanged.
+
 ## Install or update
 
 For a pull request build, download **OpenRange-handheld-test** from the
@@ -45,7 +49,7 @@ For a pull request build, download **OpenRange-handheld-test** from the
 to get `openrange.zip`, then follow the manual steps below. The Wi-Fi catalog
 only carries published builds. Back up `ports/openrange/save/` before testing.
 
-Update through the PortMaster catalog or extract openrange.zip using the manual install instructions below. Keep your career data and settings. Verify the version at the lower right of the title screen.
+Update through the PortMaster catalog or extract openrange.zip using the manual install instructions below. Keep your career data and settings. Verify the version in the gold badge at the upper right of the title screen.
 
 ## Install or update over Wi-Fi on muOS
 
