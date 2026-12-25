@@ -2,7 +2,7 @@
 # Run from a clean checkout of main. A published catalog pins its matching ZIP.
 set -eu
 cd "$(dirname "$0")/.."
-repo=Zenkormalorvi/OpenRange
+repo=${GITHUB_REPOSITORY:-Zenkormalorvi/OpenRange}
 commit=$(git rev-parse HEAD)
 tag="portmaster-$commit"
 
@@ -35,10 +35,11 @@ manifest["source"] = {
 catalog = {"ports": {package.name: manifest}, "utils": {}}
 Path("dist/ports.json").write_text(json.dumps(catalog, indent=2) + "\n")
 PY
+(cd dist && sha256sum openrange.zip > SHA256SUMS)
 if [ "$draft" != true ]; then
     gh release create "$tag" -R "$repo" --target "$commit" --draft \
         --title "Open Range for PortMaster ($(git rev-parse --short HEAD))" \
         --notes "Install the source file once to receive Open Range updates on your handheld."
 fi
-gh release upload "$tag" -R "$repo" dist/openrange.zip dist/ports.json port/030_openrange.source.json --clobber
+gh release upload "$tag" -R "$repo" dist/openrange.zip dist/SHA256SUMS dist/ports.json port/030_openrange.source.json --clobber
 gh release edit "$tag" -R "$repo" --draft=false --latest

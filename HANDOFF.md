@@ -1,5 +1,7 @@
 # Open Range: handoff
 
+Automatic PortMaster releases publish openrange.zip and SHA256SUMS from checked main builds. Verify the first download after merge. Device testing is pending.
+
 ## Current build
 
 v0.32.0. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
