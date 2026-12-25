@@ -592,7 +592,7 @@ function love.update(elapsed)
   local dt = math.min(elapsed, 1 / 20)
   if behind then behind:run_behind(dt, elapsed) end
   -- Time spent in results, gameplay or a submenu cannot use up a title notice.
-  if app.career_msg and app.scene.screen == "title" and not app.scene.page and not app.scene.quitting and not app.storage_notice then
+  if app.career_msg and app.scene.screen == "title" and not app.scene.page and not app.scene.preview_index and not app.scene.quitting and not app.storage_notice then
     app.career_msg.t = app.career_msg.t - dt
     if app.career_msg.t <= 0 then app.career_msg = nil end
   end

@@ -2,6 +2,11 @@
 
 The version number lives in `src/version.lua`.
 
+## 0.33.0
+
+- Browse all four landscapes from the title with Preview, including locked venues. Left and Right change the view. Back returns to the same menu row.
+- A gold badge shows the installed version on the title and preview screens.
+
 ## 0.32.0
 
 - A simpler game. The title screen now has four choices: Campaign, Range Day, Records and Settings.

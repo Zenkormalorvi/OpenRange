@@ -4,7 +4,7 @@ Automatic PortMaster releases publish openrange.zip and SHA256SUMS from checked 
 
 ## Current build
 
-v0.32.0. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
+v0.33.0 adds a read-only range preview to the title. Check the gold badge, browse all four landscapes, then return to the same row on the handheld. Physical device testing is pending. The game reads its release number from `src/version.lua`. The handheld build is `dist/openrange.zip`.
 
 ## 0.32.0 simpler menus
 

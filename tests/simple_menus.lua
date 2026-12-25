@@ -29,6 +29,25 @@ return function(app, capture, step, press)
   assert(app.scene:count() == 4)
   press("x"); assert(app.scene.screen == "title", "X still starts Quick Play")
 
+  has(title, "v" .. require("src.version").number)
+  local start, venue = app.scene.preview_index, app.settings.venue
+  assert(start)
+  press("dpdown")
+  for i = 1, #D.venues do
+    local v = D.venues[app.scene.preview_index]
+    local text = look("preview_" .. v.id)
+    has(text, v.name)
+    has(text, v.region)
+    if v.unlock > 0 then has(text, "Unlock at") end
+    press("dpright")
+  end
+  assert(app.scene.preview_index == start)
+  press("dpleft")
+  assert(app.scene.preview_index == (start - 2) % #D.venues + 1)
+  press("b")
+  assert(not app.scene.preview_index and not app.scene.quitting and app.scene.sel == 1)
+  assert(app.settings.venue == venue and app.career.points == 0)
+
   -- Range Day: a fresh career can take any rifle.
   press("dpdown"); press("a")
   assert(app.scene.page == "Range Day" and app.scene:count() == 2)

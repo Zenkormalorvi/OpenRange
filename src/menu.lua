@@ -382,7 +382,7 @@ function M:update(dt)
     if self.handheld then return SettingsMenu.update_handheld(self, dt) end
   end
   if self.screen == "versus" then return self:update_versus(dt) end
-  if self.quitting then return Title.update(self) end
+  if self.quitting or self.preview_index then return Title.update(self) end
   local n = self:count()
   if I.pressed("up") then self.sel = (self.sel - 2) % n + 1; A.play("click", 0.3) end
   if I.pressed("down") then self.sel = self.sel % n + 1; A.play("click", 0.3) end
