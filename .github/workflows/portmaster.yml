@@ -2,24 +2,6 @@ name: Publish PortMaster update
 on:
   push:
     branches: [main]
-    paths:
-      - 'main.lua'
-      - 'conf.lua'
-      - 'ob/**'
-      - 'src/**'
-      - 'port/**'
-      - 'README.md'
-      - 'LICENSE'
-      - 'ASSETS-LICENSE.md'
-      - 'CREDITS.md'
-      - 'DISCLAIMER.md'
-      - 'THIRD_PARTY_NOTICES.md'
-      - 'TRADEMARKS.md'
-      - 'tools/build.sh'
-      - 'tools/check_release.py'
-      - 'tools/publish-portmaster.sh'
-      - 'tools/run_checks.sh'
-      - '.github/workflows/portmaster.yml'
   workflow_dispatch:
 
 permissions:
@@ -31,6 +13,7 @@ concurrency:
 
 jobs:
   publish:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

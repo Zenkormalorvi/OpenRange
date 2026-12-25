@@ -1,5 +1,9 @@
 # Open Range
 
+[Download openrange.zip for PortMaster](https://github.com/Zenkormalorvi/OpenRange/releases/latest/download/openrange.zip)
+
+Back up your saves. Copy the unopened ZIP into PortMaster’s `autoinstall` folder and start PortMaster. Each successful main build publishes the ZIP and SHA256SUMS.
+
 [![Code license: MPL-2.0](https://img.shields.io/badge/code-MPL--2.0-blue)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/Zenkormalorvi/OpenRange?label=release&display_name=release)](https://github.com/Zenkormalorvi/OpenRange/releases/latest)
 [![PortMaster build](https://github.com/Zenkormalorvi/OpenRange/actions/workflows/portmaster.yml/badge.svg?branch=main)](https://github.com/Zenkormalorvi/OpenRange/actions/workflows/portmaster.yml)
