@@ -1,5 +1,7 @@
 #!/bin/sh
 # Run from a clean checkout of main. A published catalog pins its matching ZIP.
+# Builds publish as pre-releases. Handhelds follow the release marked Latest, which
+# the owner sets by hand after a device test.
 set -eu
 cd "$(dirname "$0")/.."
 repo=${GITHUB_REPOSITORY:-Zenkormalorvi/OpenRange}
@@ -42,4 +44,4 @@ if [ "$draft" != true ]; then
         --notes "Install the source file once to receive Open Range updates on your handheld."
 fi
 gh release upload "$tag" -R "$repo" dist/openrange.zip dist/SHA256SUMS dist/ports.json port/030_openrange.source.json --clobber
-gh release edit "$tag" -R "$repo" --draft=false --latest
+gh release edit "$tag" -R "$repo" --draft=false --prerelease --latest=false

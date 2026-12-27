@@ -1,6 +1,6 @@
 # Open Range: handoff
 
-Automatic PortMaster releases publish openrange.zip and SHA256SUMS from checked main builds. Verify the first download after merge. Device testing is pending.
+Automatic PortMaster releases publish openrange.zip and SHA256SUMS from checked main builds as pre-releases. Only the owner marks one Latest, after a device test. Verify the first download after merge. Device testing is pending.
 
 ## Current build
 
