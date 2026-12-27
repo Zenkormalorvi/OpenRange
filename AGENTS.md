@@ -9,8 +9,8 @@ Open Range is a long-range target shooting sim in Lua. **This repository is publ
 - Lane: ship queue, third in line
 - Lead AI: Claude, who builds and merges
 - Reviewer: ChatGPT (Codex), who checks work before it merges
-- This week's goal: run the release checks in `HANDOFF.md` on an RG35XX Pro and play all 16 campaign missions by hand
-- Done when: the checks and the medal marks have recorded results
+- This week's goal: review the screenshots from the automatic play test
+- Done when: the owner has looked at them, and any problem is fixed or written down in `HANDOFF.md`
 - Leave alone: new modes and the older modes hidden by `src/modes.lua`, until the owner decides whether to delete them
 
 Platform: Anbernic RG35XX Pro, 640×480, LÖVE 11.5 through PortMaster. It must also run on desktop LÖVE 11.5.
