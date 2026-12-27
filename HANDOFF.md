@@ -277,8 +277,7 @@ version check between two real handhelds, the cost of drawing the PRS props
 (`stress` does not cover it), the pause while a season event works out the
 rivals' scores, and typing a rifle code on the D-pad. Since 0.18.0 also: dives
 between two real handhelds, and how visible a small duel silhouette is on the
-real screen. `NOTES-FOR-OWNER.md` has
-the checklist.
+real screen.
 
 ## Continuing from 0.25.0
 
