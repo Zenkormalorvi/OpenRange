@@ -2,7 +2,7 @@
 
 [Download openrange.zip for PortMaster](https://github.com/Zenkormalorvi/OpenRange/releases/latest/download/openrange.zip)
 
-Back up your saves. Copy the unopened ZIP into PortMaster’s `autoinstall` folder and start PortMaster. Each successful main build publishes the ZIP and SHA256SUMS as a pre-release. After a build passes on a real handheld, open it under Releases, choose Edit, clear **Set as a pre-release** and tick **Set as the latest release**. The download link above always serves the Latest build.
+Back up your saves. Copy the unopened ZIP into PortMaster’s `autoinstall` folder and start PortMaster. Each successful main build publishes the ZIP and SHA256SUMS as a pre-release. To send one to players, open it under Releases, choose Edit, clear **Set as a pre-release** and tick **Set as the latest release**. The download link above always serves the Latest build.
 
 [![Code license: MPL-2.0](https://img.shields.io/badge/code-MPL--2.0-blue)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/Zenkormalorvi/OpenRange?label=release&display_name=release)](https://github.com/Zenkormalorvi/OpenRange/releases/latest)

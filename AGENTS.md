@@ -23,7 +23,7 @@ Platform: Anbernic RG35XX Pro, 640×480, LÖVE 11.5 through PortMaster. It must 
 
 ## What may go straight to `main`
 
-Small changes to text and documentation may, when the owner asks for it. Game code always goes on a branch and gets a review first. **Every push to `main` publishes a new PortMaster build as a public pre-release.** Players' handhelds follow the release marked Latest. Only the owner marks one Latest, after a device test. Do not replace the game with a web app, and do not let a web builder such as Google AI Studio commit to `main`. That overwrote another game once.
+Small changes to text and documentation may, when the owner asks for it. Game code always goes on a branch and gets a review first. **Every push to `main` publishes a new PortMaster build as a public pre-release.** Players' handhelds follow the release marked Latest. Only the owner marks one Latest. Do not replace the game with a web app, and do not let a web builder such as Google AI Studio commit to `main`. That overwrote another game once.
 
 ## While you work
 
@@ -50,9 +50,23 @@ Small changes to text and documentation may, when the owner asks for it. Game co
 sh tools/run_checks.sh      # QUICK=1 skips the long scenarios
 sh tools/build.sh
 python3 tools/check_release.py
+python3 tests/boot.py       # needs LÖVE 11; installs the ZIP and plays it
 ```
 
 GitHub runs the checks on pull requests and again before publishing. Merge only when the checks pass and the reviewer has looked at the change.
+
+## When a handheld test is needed
+
+Testing on the RG35XX Pro is the most expensive step, and only the owner can do it. Do not ask for it when an automatic check can answer the question. Add the check instead. `tests/boot.py` installs the package, starts it with its launcher and plays every mission in real LÖVE. Its screenshots are attached to each pull request run.
+
+Ask for a handheld test only for:
+
+- changes to the launcher, packaging, LÖVE version or button handling
+- large changes to graphics or memory use
+- changes to sleep and resume
+- a bug that only happens on the device
+
+Say which of these applies and list the few things to check. Everything else can go to players once the checks pass and the reviewer has looked at it.
 
 ## Before you stop
 
