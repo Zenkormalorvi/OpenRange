@@ -23,7 +23,7 @@ Platform: Anbernic RG35XX Pro, 640×480, LÖVE 11.5 through PortMaster. It must 
 
 ## What may go straight to `main`
 
-Small changes to text and documentation may, when the owner asks for it. Game code always goes on a branch and gets a review first. **Pushing game files, `README.md` or the licence files to `main` publishes a new PortMaster build to the public.** The full list is in `.github/workflows/portmaster.yml`. Do not replace the game with a web app, and do not let a web builder such as Google AI Studio commit to `main`. That overwrote another game once.
+Small changes to text and documentation may, when the owner asks for it. Game code always goes on a branch and gets a review first. **Every push to `main` publishes a new PortMaster build as a public pre-release.** Players' handhelds follow the release marked Latest. Only the owner marks one Latest, after a device test. Do not replace the game with a web app, and do not let a web builder such as Google AI Studio commit to `main`. That overwrote another game once.
 
 ## While you work
 
