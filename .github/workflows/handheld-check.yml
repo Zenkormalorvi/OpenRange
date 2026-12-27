@@ -13,16 +13,27 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Install Lua
+      - name: Install Lua and LÖVE
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y lua5.3
+          sudo apt-get install -y lua5.3 luajit love libgl1-mesa-dri libegl1 libegl-mesa0 libgles2
+      - name: Compile every game file with LuaJIT, the Lua that LÖVE runs
+        run: find main.lua conf.lua ob src -name '*.lua' -print0 | xargs -0 -n1 luajit -bl > /dev/null
       - name: Run every regression check
         run: sh tools/run_checks.sh
       - name: Verify the PortMaster package
         run: |
           sh tools/build.sh
           python3 tools/check_release.py
+      - name: Install and play the package in real LÖVE
+        run: python3 tests/boot.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: OpenRange-screens
+          path: dist/screens
+          if-no-files-found: ignore
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
           name: OpenRange-handheld-test

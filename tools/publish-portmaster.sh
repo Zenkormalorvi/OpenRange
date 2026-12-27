@@ -1,7 +1,7 @@
 #!/bin/sh
 # Run from a clean checkout of main. A published catalog pins its matching ZIP.
 # Builds publish as pre-releases. Handhelds follow the release marked Latest, which
-# the owner sets by hand after a device test.
+# the owner sets by hand.
 set -eu
 cd "$(dirname "$0")/.."
 repo=${GITHUB_REPOSITORY:-Zenkormalorvi/OpenRange}

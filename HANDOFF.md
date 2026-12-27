@@ -1,6 +1,12 @@
 # Open Range: handoff
 
-Automatic PortMaster releases publish openrange.zip and SHA256SUMS from checked main builds as pre-releases. Only the owner marks one Latest, after a device test. Verify the first download after merge. Device testing is pending.
+Automatic PortMaster releases publish openrange.zip and SHA256SUMS from checked main builds as pre-releases. Only the owner marks one Latest. [AGENTS.md](AGENTS.md#when-a-handheld-test-is-needed) says when that needs a handheld test. Verify the first download after merge. Device testing is pending.
+
+## Automatic play test
+
+`python3 tests/boot.py` installs `dist/openrange.zip`, starts it with `Open Range.sh` and plays it in real LÖVE: every range preview, a Range Day shot, sleep and wake, Records, Settings and all 16 missions. It then restarts and checks that progress was kept. GitHub runs it on every pull request and before publishing, and attaches the screenshots.
+
+It uses a system LÖVE with software graphics, not PortMaster's `love_11.5` runtime or an ARM processor. It cannot judge frame rate, sound or the feel of the buttons. When a screen or mission is added, add it to `tests/boot.lua`.
 
 ## Current build
 
