@@ -87,6 +87,14 @@ function M.new(app, screen, opts)
 end
 
 local LOG_ROWS = 22
+local short_names = { ["308"] = ".308 Win", ["65cm"] = "6.5 CM",
+  ["338lm"] = ".338 LM", ["300wm"] = ".300 WM" }
+
+-- Keep long custom names and large misses inside their own columns.
+local function log_cell(value, x, y, width)
+  local scale = math.min(1, width / math.max(1, Fonts.small:getWidth(value)))
+  G.print(value, x, y, 0, scale, 1)
+end
 
 -- Every rifle is open in Range Day. Elsewhere career points unlock them.
 function M:rifle_open(r) return self.opts.mode == "range" or self.app:unlocked(r) end
@@ -1231,9 +1239,13 @@ function M:draw()
     G.setColor(0.6, 0.66, 0.7)
     G.print("LONGEST BY RIFLE", 36, y); y = y + 16
     G.setColor(0.95, 0.95, 0.9)
+    local firstRow = y
     for _, r in ipairs(app:all_rifles()) do
       local v = rec.longest and rec.longest[r.id]
       if v then G.print(string.format("%-18s %s", r.name, U.dist(v * B.M_PER_YD)), 36, y); y = y + 15 end
+    end
+    if y == firstRow then
+      G.print("Land a hit to record your best distance.", 36, y + 4)
     end
     panel(334, 20, 286, 440)
     G.setFont(Fonts.big)
@@ -1253,11 +1265,13 @@ function M:draw()
       local yy = 62 + (k - 1) * 17
       local on = (top + k == self.sel)
       if on then
-        G.setColor(1, 0.8, 0.3, 0.18)
+        G.setColor(1, 0.8, 0.36)
         G.rectangle("fill", 344, yy - 2, 266, 16, 3, 3)
       end
       local got = c.badges[b.id] == true
-      G.setColor(got and 0.6 or 0.5, got and 1 or 0.52, got and 0.65 or 0.55)
+      if on then G.setColor(.05, .12, .12)
+      elseif got then G.setColor(.55, 1, .76)
+      else G.setColor(.77, .83, .84) end
       G.print((got and "[x] " or "[ ] ") .. b.name, 352, yy)
     end
     local b = list[self.sel]
@@ -1274,7 +1288,7 @@ function M:draw()
         local x, won = 344 + (i - 1) * 66, done >= i * 4
         Room.cup(i, x + 9, 342, won)
         G.setFont(Fonts.small)
-        G.setColor(won and 0.6 or 0.5, won and 1 or 0.52, won and 0.65 or 0.55)
+        if won then G.setColor(.55, 1, .76) else G.setColor(.77, .83, .84) end
         G.printf(name, x, 396, 66, "center")
       end
     end
@@ -1421,7 +1435,8 @@ function M:draw()
     local y = 97
     G.setFont(Fonts.medium)
     G.setColor(0.92, 0.92, 0.88)
-    G.print(string.format("%d shots, %d hits (%.0f%%)", shots, hits, shots > 0 and hits / shots * 100 or 0), 36, y)
+    G.print(string.format("%d shot%s, %d hit%s (%.0f%%)", shots, shots == 1 and "" or "s",
+      hits, hits == 1 and "" or "s", shots > 0 and hits / shots * 100 or 0), 36, y)
     y = y + 24
     G.setFont(Fonts.small)
     G.setColor(0.6, 0.66, 0.7)
@@ -1463,8 +1478,8 @@ function M:draw()
     G.print("Recent shots", 310, 30)
     G.setFont(Fonts.small)
     G.setColor(0.6, 0.66, 0.7)
-    G.print("rifle", 310, 58); G.print(U.dist_unit(), 414, 58); G.print("result", 446, 58)
-    G.print("miss " .. U.angle_name(), 494, 58); G.print(U.speed_unit(), 574, 58)
+    G.print("rifle", 310, 58); G.print(U.dist_unit(), 395, 58); G.print("result", 434, 58)
+    G.print("miss " .. U.angle_name(), 481, 58); G.print(U.speed_unit(), 574, 58)
     G.setFont(Fonts.small)
     local sc = self.scroll or 0
     for row = 1, LOG_ROWS do
@@ -1472,16 +1487,16 @@ function M:draw()
       if not e then break end
       local yy = 72 + (row - 1) * 16
       G.setColor(e.hit and 0.6 or 0.92, e.hit and 1 or 0.7, e.hit and 0.6 or 0.65)
-      local rn = self.app:rifle_name(e.rifle):gsub("%.", ""):sub(1, 13)
-      G.print(rn, 310, yy)
-      G.print(e.rng and string.format("%.0f", U.dist_value(e.rng * B.M_PER_YD)) or "--", 414, yy)
-      G.print(e.hit and "HIT" or "miss", 450, yy)
+      local rn = short_names[e.rifle] or self.app:rifle_name(e.rifle)
+      log_cell(rn, 310, yy, 78)
+      G.print(e.rng and string.format("%.0f", U.dist_value(e.rng * B.M_PER_YD)) or "--", 395, yy)
+      G.print(e.hit and "HIT" or "miss", 434, yy)
       G.setColor(0.85, 0.85, 0.8)
       if e.up then
-        G.print(string.format("%s %s  %s %s", e.up >= 0 and "U" or "D", U.ang(math.abs(e.up)),
-          e.right >= 0 and "R" or "L", U.ang(math.abs(e.right))), 494, yy)
+        log_cell(string.format("%s%s  %s%s", e.up >= 0 and "U" or "D", U.ang(math.abs(e.up)),
+          e.right >= 0 and "R" or "L", U.ang(math.abs(e.right))), 481, yy, 86)
       end
-      if e.eff then G.print(string.format(U.metric() and "%+.1f" or "%+.0f", U.speed_value(e.eff * B.MPS_PER_MPH)), 578, yy) end
+      if e.eff then log_cell(string.format(U.metric() and "%+.1f" or "%+.0f", U.speed_value(e.eff * B.MPS_PER_MPH)), 574, yy, 40) end
     end
     G.setColor(0.6, 0.66, 0.7)
     G.setFont(Fonts.small)

@@ -211,6 +211,7 @@ local function ground_prepare(world)
   local snow = v.snowline
   if shader then
     Ground.shader:send("u_haze", far)
+    Ground.shader:send("u_desert_scale", v.id == "desert" and S or 0)
     Ground.shader:send("u_shadow_tint", SHADOW_TINTS[v.id] or SHADOW_TINTS.prairie)
     Ground.shader:send("u_rock_col", ROCK_COLS[v.id] or ROCK_COLS.prairie)
     local clk = cam.clock or 0
@@ -285,7 +286,7 @@ local function ground_prepare(world)
           local tint = far[c]/(tex and grass[c] or 1)
           vt[4+c]=math.min(1,base+(tint-base)*amount)
         end
-        vt[8]=1
+        vt[8] = v.id == "desert" and U.clamp((4350-d)/850, 0, 1) or 1
       end
     end
   end
@@ -855,6 +856,8 @@ end
 -- Nearby labels must not cover a second face, e.g. Alpine T1 and T8.
 local function tag_fits(targets, x, y, w, h)
   if y < 34 or y+h > 453 or x < 100 or x+w > 540 then return false end
+  if x < Scope.cx+6 and x+w > Scope.cx-6 then return false end
+  if y < Scope.cy+6 and y+h > Scope.cy-6 then return false end
   for _,t in ipairs(targets) do
     if t._sx and math.abs(t._sx-x-w/2)<(t._sw+w)/2+2 and
         math.abs(t._sy-y-h/2)<(t._sh+h)/2+1 then return false end
@@ -868,8 +871,14 @@ local function draw_tag(targets, t, font, called)
   local x = math.floor(t._sx-w/2)
   local y = math.floor(t._sy-math.max(t._sh,4)/2-h-5)
   if not tag_fits(targets,x,y,w,h) then
-    x = math.floor(t._sx+t._sw/2+5)
+    -- Reserve the right side of the vertical post for the gold badge.
+    if t._sx < Scope.cx+12 then
+      x = math.floor(math.min(t._sx-t._sw/2-5, Scope.cx-8)-w)
+    else
+      x = math.floor(t._sx+t._sw/2+5)
+    end
     y = math.floor(t._sy-h/2)
+    if math.abs(t._sy-Scope.cy) < h/2+6 then y = Scope.cy-h-7 end
     if not tag_fits(targets,x,y,w,h) then return end
   end
   G.setColor(.05,.09,.12,.76)

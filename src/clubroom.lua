@@ -249,7 +249,7 @@ local function sprite(id,x,y,shade)
 end
 
 -- A chapter trophy (1 to 4) for the Records screen. Dark until it is won.
-function Room.cup(n,x,y,won) sprite("cup"..n,x,y,not won and 0.22 or nil) end
+function Room.cup(n,x,y,won) sprite("cup"..n,x,y,not won and 0.62 or nil) end
 
 local function cabin(self,n)
   local app = self.app

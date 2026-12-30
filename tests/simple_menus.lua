@@ -97,7 +97,18 @@ return function(app, capture, step, press)
   press("dpdown"); press("dpdown"); press("a")
   assert(app.scene.page == "Records" and app.scene:count() == 2)
   look("simple_records_page")
-  press("a"); assert(app.scene.screen == "logbook"); look("simple_logbook"); press("b")
+  press("a"); assert(app.scene.screen == "logbook")
+  local saved = app.logbook
+  app.logbook = { {rifle="308", rng=300, hit=false} }
+  app.scene.totals = nil
+  local log = look("simple_logbook")
+  has(log, "1 shot, 0 hits")
+  has(log, ".308 Win\n")
+  app.logbook[1].hit = true
+  app.scene.totals = nil
+  has(look("simple_logbook_hit"), "1 shot, 1 hit ")
+  app.logbook = saved
+  press("b")
   press("dpdown"); press("a"); assert(app.scene.screen == "records")
   local list = app.scene:badge_list()
   for i, b in ipairs(list) do

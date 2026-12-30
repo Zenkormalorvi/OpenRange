@@ -1,5 +1,11 @@
 # Open Range: handoff
 
+## Handheld UI review
+
+The Logbook now fits rifle names and miss values into separate columns. Records highlights the active badge and explains empty rifle records. The compact HUD separates Pause from its button, labels the range action Measure and keeps tags clear of the reticle. Distant Mojave terrain fades into the painted mountains.
+
+All 54 LuaJIT checks, package verification and both desktop LÖVE 11.5 playtest launches passed. Review the Logbook, Records and missions 11, 12 and 16 before merging. Physical handheld performance remains untested.
+
 Automatic PortMaster releases publish openrange.zip and SHA256SUMS from checked main builds as pre-releases. Only the owner marks one Latest. [AGENTS.md](AGENTS.md#when-a-handheld-test-is-needed) says when that needs a handheld test. Verify the first download after merge. Device testing is pending.
 
 ## Automatic play test

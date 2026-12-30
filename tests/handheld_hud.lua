@@ -64,6 +64,8 @@ return function(app, capture, step, press)
 
   app:start_range("range",D.rifle_by_id("308"),D.venues[1],{seed=7567})
   r = app.scene
+  local hud = frame()
+  assert(hud:find("Measure") and hud:find("Start\nPause"))
   step(65) -- stable 30 fps
   local function slow() for i=1,25 do love.update(.04) end end
   slow()

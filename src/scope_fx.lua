@@ -94,6 +94,7 @@ local terrain_shader_cache
 
 local TERRAIN_GLSL = [[
 extern vec3 u_haze;
+extern float u_desert_scale;
 extern vec3 u_shadow_tint;
 extern vec3 u_rock_col;
 extern vec2 u_cloud_off;
@@ -159,7 +160,10 @@ vec4 effect(vec4 light, Image tile, vec2 uv, vec2 pixel) {
   float hollow_fog = (1.0 - lum) * smoothstep(0.12, 0.62, h) * (1.0 - smoothstep(0.75, 1.0, h)) * u_fog_amt;
   vec3 horizon = mix(u_haze, u_haze * vec3(1.14, 0.97, 0.84), clamp(u_warm, 0.0, 1.0) * h);
   vec3 col = mix(shaded, horizon, clamp(mix(h, hcurve, 0.45) + hollow_fog * 0.42, 0.0, 0.96));
-  return vec4(col, 1.0);
+  // Fade the distant Mojave slope into the painted foothills beyond the
+  // playable range. UVs are world coordinates divided by the tile size.
+  float opacity = 1.0 - smoothstep(3500.0, 4350.0, length(uv) * u_desert_scale);
+  return vec4(col, opacity);
 }
 ]]
 

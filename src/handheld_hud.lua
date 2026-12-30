@@ -61,7 +61,7 @@ local function status(r)
   local b = r.breath
   stat(left, 62, "ZOOM", string.format("%.0fx",r.mag))
   local range = r.lase and r.lase.d and U.dist(r.lase.d)
-  stat(left, 123, "RANGE", range or (r.lase and "—" or I.prompt("{a} Lase")), range and UI.ink or UI.mint)
+  stat(left, 123, "RANGE", range or (r.lase and "—" or I.prompt("{a} Measure")), range and UI.ink or UI.mint)
   if r.field then
     text(left,164,width,F.medium,UI.muted,r.lase_left .. " left")
   elseif r.lase and not range then
@@ -132,7 +132,8 @@ function H.draw(r)
   end
   status(r)
   score(r)
-  text(left,420,width,F.menu,UI.muted,I.prompt("{start} Pause"))
+  text(left,411,width,F.medium,UI.muted,I.prompt("{start}"))
+  text(left,427,width,F.menu,UI.mint,"Pause")
   if #r.debriefs > 0 and r.overlay ~= "debrief" then
     text(right,411,width,F.medium,UI.muted,I.prompt("{select}"))
     text(right,427,width,F.menu,UI.mint,"Debrief")

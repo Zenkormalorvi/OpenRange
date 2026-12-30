@@ -41,6 +41,9 @@ local function pointer(cx, cy, r, dx, dy, number, time)
   local dist = r - 14
   if dy > 0 then dist = min(dist, (r-42)/dy) end
   local pulse = 2 + 2*math.sin(time*5)
+  -- Mask the thick reticle posts behind the two chevrons.
+  G.setColor(ink)
+  G.circle("fill", cx+dx*(dist-10), cy+dy*(dist-10), 19)
   for i=0,1 do
     local offset = dist - 12 + i*(12+pulse)
     local x, y = cx + dx*offset, cy + dy*offset
@@ -52,7 +55,11 @@ local function pointer(cx, cy, r, dx, dy, number, time)
     G.setColor(gold)
     G.line(bx-11*dy, by+11*dx, x, y, bx+11*dy, by-11*dx)
   end
-  badge(cx + dx*(dist-54), cy + dy*(dist-54), number)
+  -- Keep the number clear of the crosshair without changing arrow direction.
+  local x, y = dx*(dist-54), dy*(dist-54)
+  if abs(y) < 24 then y = -24 end
+  if abs(x) < 32 then x = 32 end
+  badge(cx+x, cy+y, number)
 end
 
 function M.draw(cx, cy, r, x, y, w, h, number, time)
@@ -77,7 +84,8 @@ function M.draw(cx, cy, r, x, y, w, h, number, time)
     if tagY < 50 or (abs(dx)<40 and abs(tagY-cy)<22 and y+hh+36<428) then
       tagY = y+hh+20
     end
-    badge(x, tagY, number)
+    local tagX = abs(dx) < 32 and cx+32 or x
+    badge(tagX, tagY, number)
   end
   G.setLineWidth(1)
   G.setFont(font)
